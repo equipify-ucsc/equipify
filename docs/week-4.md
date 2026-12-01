@@ -1,5 +1,144 @@
 # Week 4: personnel and vehicle assignment
 
+## Independent review — 1 December 2026
+
+**NOT READY to push as a completed Maintenance Assignment module.** Reviewed all four modified paths and the sole untracked file on `feature/admin-ui-updates`, HEAD `ccf1299`. The maintenance page deliberately exposes an unavailable state. There is still no local maintenance request table/model/controller or list/assignment/reassignment route. Consequently maintenance request listing, request-specific category/availability matching, assignment/reassignment, booking races, request-area authorization and transactional technician assignment notifications are **BLOCKED, not passed**. Delivery tests below cannot establish those behaviors. No production assignment code was fabricated to bypass missing ownership/scheduling contracts.
+
+Fresh tests used a newly bootstrapped MariaDB instance at `127.0.0.1:13307`, with verified datadir under ignored `tmp/review-week4-6828bf7615a443d2a2f2b66ea918cd30/mysql-data`. The original `equipify` database was never selected or modified. Mail sending was disabled throughout. No real email, merge, pull, commit or push occurred.
+
+| Fresh check | Result |
+| --- | --- |
+| Week 4 backend/security; vehicle/lifecycle | PASS: 89 + 41 |
+| Actual multi-process delivery/resource concurrency | PASS: 14 checks, 22 worker transactions |
+| Delivery HTTP/security; vehicle HTTP/security | PASS: 162 + 116 |
+| Synthetic login production/database isolation guard | PASS: 62 |
+| Week 3 backend; notification/delivery HTTP | PASS: 129 + 88 |
+| Notification frontend/session | PASS: 63 |
+| Complaint offline; selected-database; controller | PASS: 118; 132; 39 (overlapping suites, not additive) |
+| Week 1 clean install; schema-only upgrade; integration/security | PASS: 34 migrations; pending migrations; 50 checks |
+| Week 1 HTTP via isolated PHP router | PASS: 66; suite's printed Apache label does not prove Apache execution |
+| Area model; area/registration/scoping HTTP | PASS: model suite; 168 + 116 = 284 |
+| Area Admin live-account/session security | PASS: 140 |
+| Complaint session/account-status security, corrected fixture | PASS: 664 assertions, 102 suspended/banned HTTP requests denied |
+| Offline email formatting; disabled-send fallback | PASS: 55 + 8 |
+| Syntax; whitespace | PASS: all 102 PHP and 66 JavaScript files; `git diff --check` |
+| Messaging regression | FAIL/BLOCKED: `messages_test.php --existing-data` stops on SQLSTATE 42S02, missing `conversation_participants` |
+| Maintenance assignment acceptance scenarios | BLOCKED: missing runtime/schema contracts described above |
+| Maintenance unavailable-state smoke checks | PASS: no sample request/forms; Refresh reports unavailable; roster link exists |
+| Visual browser QA and native Apache configuration | Not verified in this review |
+
+Migration review reconfirmed local/remote-snapshot numeric collisions at 029–035. No migration was applied outside synthetic databases, added or renumbered. Credential-signature and tracked-artifact checks found no exposed credential in the reviewed changes; `.env.example` has an empty SMTP password. The untracked `signments and SMTP configuration…` file contained only a 38-line colored diff summary; preserved it as ignored `tmp/review-preserved-terminal-output.txt` to remove the accidental root artifact without losing content. No application bug was identified beyond the missing maintenance functionality; the pre-existing runner repair passed unchanged. This review changes this document and relocates that temporary artifact; the existing runner and maintenance HTML/JavaScript edits remain intact.
+
+An initial complaint-security invocation against the area-only fixture failed at active complaint submission because that fixture intentionally lacks the complaints table. This was a fixture-selection error; the suite passed all 664 assertions when repeated against the fully migrated isolated Week 1 fixture. The initial failure is retained in `tmp/review-complaint-security.log`; the passing repeat uses `tmp/review-complaint-security-repeat.log`.
+
+Fresh evidence: ignored `tmp/review-week4-run.log`, `tmp/review-week3.log`, `tmp/review-week1.log`, `tmp/review-areas.log`, `tmp/review-*_test.php.log`, `tmp/review-notifications.log`, `tmp/review-complaints.log`, `tmp/review-email.log`, `tmp/review-mailer.log`, `tmp/review-messages.log`. Earlier dated results below are historical.
+
+### Current isolated manual browser instructions
+
+1. Use **http://127.0.0.1:18086**. Before login, verify the `X-Equipify-Test-Database` response header equals `tmp/week4-active.json`: `equipify_week4_test_20261201_033516_ea7e9076`, MariaDB port 13307. Do not use normal localhost/3306 or older database names below. The isolated server is retained; test DB process metadata is `tmp/review-week4-db.json`.
+2. Open http://127.0.0.1:18086/frontend/Area%20Manager/Login/index.html and use synthetic `area_manager@week4.test`, password **`Week4-Test-Only!42`**. Same-area peer: `manager_peer@week4.test`; foreign-area manager: `manager_foreign@week4.test`, same password. Use separate browser profiles for roles and managers.
+3. Open http://127.0.0.1:18086/frontend/Area%20Manager/Maintenance%20Assignments/index.html. Expect the explicit unavailable message, no sample requests/technicians and no assignment forms. Click Refresh: expect an unavailable status update, no success message and no assignment write request. Follow View maintenance technicians to the scoped roster. The generic maintenance fixture account has no technician subtype; an empty roster is not an eligibility pass.
+4. Check keyboard focus, navigation, notification bell and layout at desktop and 390px widths. Log out and revisit to verify session protection. These are manual checks still to perform.
+5. For delivery regression use http://127.0.0.1:18086/frontend/Area%20Manager/Delivery%20Assignments/index.html. Reserve a remaining pending request for a free future interval; verify overlapping resource rejection, reassignment, stale second-tab conflict and cancellation release using the detailed delivery steps below. Personnel login: http://127.0.0.1:18086/frontend/Delivery%20Personnel/Login/index.html, `delivery_personnel@week4.test` or `driver_two@week4.test`, same password; verify persisted notification bell state.
+6. Maintenance assignment/category/availability/concurrency/notification browser tests cannot proceed until the authoritative request-area, scheduling, migration and API decisions listed below are supplied and implemented. Passing placeholder-page checks is not acceptance of that module.
+
+## Maintenance assignment verification — 30 November 2026
+
+Reviewed `feature/admin-ui-updates` at `ccf1299`. **Maintenance assignment remains blocked on the authoritative request schema and API contract.** Per the task's explicit missing-schema restriction, only independent UI cleanup and regression-runner repairs were implemented. This section supersedes older readiness statements only for the maintenance phase. Week 5 was not started.
+
+### Delivered changes
+
+- `frontend/Area Manager/Maintenance Assignments/index.html`: removed hard-coded sample requests, technician names, filter counts and assignment forms. Added a visible, accessible unavailable state and a link to the existing technician roster. Retained the shared shell, styles, responsive structure, session guard, manager-area display and notification bell.
+- `frontend/Area Manager/Maintenance Assignments/script.js`: removed simulated assignment/reassignment and false refresh-success messages. Refresh now accurately reports the unavailable request integration through an `aria-live` status. No request data is loaded, mutated or presented as an empty database result.
+- `backend/tests/run_week4.ps1`: directed the two backend suites' expected notification-rollback diagnostics to ignored `tmp/week4-expected-errors.log`. Windows PowerShell with `ErrorActionPreference=Stop` previously terminated on that native stderr despite a passing PHP suite. Nonzero exit checks remain enforced. No application error handling was changed.
+- `docs/week-4.md`: this verification, contract/dependency record and manual test instructions.
+
+The initial unrelated untracked file named `signments and SMTP configuration…` was left untouched. No production PHP models/controllers/routes, migrations, SMTP settings or teammate modules were changed.
+
+### Repository and remote snapshot review
+
+Reviewed both Week 3 and Week 4 documents, current delivery models/controllers/fixtures/tests, maintenance technician registration/rosters, category tables, equipment identity/location, routes and `NotificationService`. No separate Equipify 10-Week Completion Plan was present in the checkout; the requested Week 4 requirements define this pass's scope.
+
+Read-only inspection used the existing remote-tracking snapshots; no fetch, pull or merge was performed:
+
+| Snapshot | Revision | Relevant finding |
+| --- | --- | --- |
+| `origin/dev` | `3baa197` | No authoritative maintenance request persistence/API implementation found. |
+| `origin/week-1-pasindu` | `5c24822` | Rental schema and `docs/rental-api-contract.md`; no maintenance assignment API. Rental migrations depend on integration with other owners. |
+| `origin/feature/week-1-trimasha` | `b63a1ae` | `030_create_maintenance_requests.sql` and `034_create_maintenance_request_photos.sql` exist only on that snapshot; no implemented request/assignment controller or route. |
+
+Migration collisions remain: local 029 areas vs remote equipment blackouts; local 030 personnel areas vs remote maintenance requests; local 031 complaints vs Pasindu wishlists; local 032 complaint actions vs rentals; local 033 notifications vs rental status log; local 034 login attempts vs maintenance photos; local 035 deliveries vs rental agreements. Trimasha's agreement/lifecycle tables additionally depend on the rental migration from Pasindu. No migration numbers or files were added, imported or renamed.
+
+### Existing schema and API contracts
+
+There is **no `maintenance_requests` migration/table definition, request model, assignment controller or assignment route on this branch**. The remote schema is design evidence, not an integrated runtime contract:
+
+- Remote request key: `request_id`; ownership: `requested_by -> renting_parties.user_id`, `equipment_id -> equipment.equipment_id`.
+- Remote assignment fields: nullable `assigned_to -> maintenance_techs.user_id`, `assigned_by -> area_managers.user_id`, `assigned_at`; lifecycle timestamps and `updated_at` also exist.
+- Remote statuses: `pending`, `assigned`, `in_progress`, `completed`, `cancelled`. It has only a nullable `preferred_date`, no scheduled interval, reservation version or assignment audit table.
+- Remote comments describe the category join correctly: `maintenance_requests.equipment_id -> equipment.type_id -> equipment_types.category_id -> maintenance_tech_categories.category_id`. Match the category ID, never `specialization` display text.
+- Local `maintenance_techs` has `area_id` after migration 030 and `availability_status` (`available`, `busy`, `unavailable`); linked users have role/account status. `maintenance_tech_categories` has a composite `(user_id, category_id)` primary key. Older technicians may have display specialization without category mappings and must not be assumed eligible.
+- Local equipment has a `district` string, **no `area_id`**. Local areas are not an authoritative equipment-district mapping. Inferring request area from district text, requester registration, or the assigning manager would introduce an unapproved access-control contract.
+- `NotificationService::notify(userId, type, title, body, link)` persists a notification through the shared database connection and throws on persistence failure. It is suitable for inclusion inside the eventual assignment transaction; it does not send email. Maintenance-specific notification events/recipients are not wired because no assignment transaction exists.
+
+Existing endpoints remain unchanged, under `/backend/api`:
+
+| Method/path | Existing contract |
+| --- | --- |
+| `GET /area-manager/area` | Current active operational area; session-derived identity. |
+| `GET /area-manager/technicians` | Real roster in the manager's current active area; **not request-specific eligibility**. |
+| `GET /area-manager/technicians/{id}` | Scoped technician detail; unavailable/foreign technicians are not exposed through an unscoped lookup. |
+| `POST /area-manager/technicians` | Existing technician registration with validated active `category_ids`; inherits the manager's area. |
+
+No maintenance list, eligibility, assignment or reassignment endpoint was invented. Existing routes require the area-manager role and operational-area guard. No API call can persist assignments from the cleaned-up page.
+
+### Required teammate decisions before assignment implementation
+
+1. Request/equipment owner: provide the authoritative request migration, creation/read contract and durable request-to-area relationship, including equipment moves and existing-request backfill rules.
+2. Maintenance owner: agree scheduled start/end and timezone semantics or a formally approved whole-job reservation policy. `preferred_date` alone cannot establish overlapping intervals. Agree how `busy` changes, unfinished work and adjacent windows affect eligibility/release.
+3. Group migration owner: reconcile the numbered collisions in one dependency-ordered manifest and provide a clean-install/upgrade strategy. Do not apply the remote 030 over the local 030 or renumber deployed migrations blindly.
+4. API owners: agree assignment/reassignment payloads, stale-write token, permissible status transitions, error responses, notification recipients and technician progress integration. The current second-resolution `updated_at` must not be assumed to provide reliable concurrency versioning.
+
+Once those contracts exist, the implementation must revalidate actor/area, request state, category, account status and availability inside a transaction; serialize competing assignments through a consistent shared locking protocol (including technician rows), recheck active holds under locks, reject stale edits and roll back notifications with the assignment. Advisory eligibility reads alone cannot prevent double booking. This is a design checklist for the next maintenance pass, **not implemented behavior**.
+
+### Test results for this pass
+
+All database work used a fresh separate MariaDB instance on loopback **13307**, with datadir under ignored `tmp/maintenance-verification-*`. Tests created only named `equipify_*_test_*` databases; the Week 1 upgrade fixture also used its separate `equipify_week1_upgrade_*` database. The original `equipify` database was never selected or modified. `EQUIPIFY_MAIL_ENABLE_SEND=0` was set for every fixture/server; offline mail tests sent no real email.
+
+| Suite | Result |
+| --- | --- |
+| `run_week4.ps1 -XamppRoot C:/xampp1 -KeepServer` | PASS after runner repair: 89 backend/security, 41 vehicle/lifecycle, 14 multi-process concurrency checks (22 transactions), 162 delivery HTTP/security, 116 vehicle HTTP/security, 62 fixture-login production/isolation checks. |
+| `week3_test.php` | PASS: 129 checks on `equipify_week3_test_20261130_080219_20e8bf7a`. |
+| `week3_http_test.php` | PASS: 88 checks through isolated PHP router. |
+| `notifications_frontend_test.js` | PASS: 63 notification/session checks. |
+| `complaints_test.php` | PASS: 118 offline checks. Week 1's selected-fixture run also passed 132 policy/database checks and 39 controller response checks. |
+| `complaints_security_test.php` | PASS: 664 assertions, including 102 suspended/banned HTTP requests denied. |
+| `week1_test.php` | PASS: 34 clean-install migrations, pending migrations on isolated clone and 50 integration/security checks; source was explicitly the new Week 3 fixture, never `equipify`. |
+| `week1_http_test.php` | PASS: 66 assertions through isolated PHP router; its printed Apache label does not establish Apache execution. |
+| `areas_test.php` | PASS: existing migrations and area persistence/uniqueness/status checks. |
+| `area_scope_http_test.php` | PASS on repeat with workspace-local temporary directories: 168 base API/role/registration plus 116 area-scoping assertions, 284 total. Fresh database `equipify_areas_test_20261130_081204_a113de3e`. |
+| `area_admin_security_test.php` | PASS: 140 live-account/session assertions through isolated PHP router. |
+| `email_format_test.php`, `mailer_test.php` | PASS: 55 offline formatting/template checks and 8 isolated disabled-send/fallback cases. |
+| Syntax/whitespace | PASS: all 102 PHP files, maintenance JavaScript syntax and `git diff --check`. |
+| Native Apache runners | BLOCKED: both existing Week 1/area runners reject this workspace's DocumentRoot. PHP-router HTTP results above are separate evidence and do not validate Apache configuration. |
+| Browser automation | NOT VERIFIED: existing `week4_frontend_test.js` attempted with disposable headless Chrome; DevTools connection refused/reset before completion. No browser pass or visual QA is claimed. |
+| Maintenance assignment/reassignment/category eligibility/overlap/area isolation/transactional notifications | BLOCKED: request schema and ownership/scheduling/API contracts absent. Existing technician registration/area tests do not prove request assignment behavior. |
+
+The first area-scope HTTP attempt also failed when PHP fell back from its configured upload temporary directory and emitted startup output before session headers. Repeating on a fresh fixture with workspace-local `upload_tmp_dir`/`sys_temp_dir` passed all 284 assertions and another 140 area Admin security assertions. Messaging remains blocked on missing authoritative `conversations`, `conversation_participants` and `messages` migrations as documented previously. Live SMTP delivery was not attempted.
+
+Passing Week 4 runner evidence: ignored `tmp/maintenance-week4-results.log`. Other available logs include `tmp/maintenance-week1-results.log`, `tmp/maintenance-week3-results.log`, `tmp/maintenance-areas-results.log` and `tmp/maintenance-chrome-error.log`; early runner logs record the environment failures described above. Temporary test data/logs were not staged.
+
+### Manual browser testing for this checkpoint
+
+1. Check `tmp/week4-active.json` and verify the server response header `X-Equipify-Test-Database` matches it. The passing runner retained `http://127.0.0.1:18086` for database `equipify_week4_test_20261130_080631_abc98228` on 13307. If the process has stopped, rerun `backend/tests/run_week4.ps1 -XamppRoot C:/xampp1 -KeepServer` against the separate 13307 instance and use its newly generated metadata. Do not use normal XAMPP/3306 or stale fixture names.
+2. Log in at `/frontend/Area%20Manager/Login/index.html` with synthetic `area_manager@week4.test`, password `Week4-Test-Only!42`.
+3. Open `/frontend/Area%20Manager/Maintenance%20Assignments/index.html`. Verify the explicit unavailable message, no sample requests/names, no assignment/reassignment forms and no apparent empty-database result.
+4. Click Refresh: expect an unavailable-status update, no success toast and no assignment write request. Follow View maintenance technicians to the existing real scoped roster. The standard Week 4 fixture may show no technicians because its generic maintenance account has no subtype row; this is not an eligibility test.
+5. At desktop and 390px mobile widths check the card, link, page actions and shared navigation. Verify keyboard focus, mobile drawer, logout/session protection and notification bell. These visual checks remain manual, not completed automated QA.
+6. Delivery regression remains available at `/frontend/Area%20Manager/Delivery%20Assignments/index.html`; use the earlier manual assignment/reassignment/conflict/notification instructions with a remaining synthetic request. Keep separate browser profiles for roles.
+
+Maintenance assignment cannot be tested end to end at this checkpoint. Obtain the four dependency decisions above before connecting request data or adding assignment actions. Stop here at Week 4.
+
 Verified on 28 November 2026 (Asia/Colombo), on `feature/admin-ui-updates`, based on pushed checkpoint `4465f9d`. No merge, commit or push was performed. The real `equipify` database was never selected or modified during implementation/testing.
 
 ## Scope and readiness

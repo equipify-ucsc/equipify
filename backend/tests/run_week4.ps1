@@ -10,9 +10,11 @@ try {
     $env:EQUIPIFY_DB_PORT = '13307'
     $env:EQUIPIFY_MAIL_ENABLE_SEND = '0'
     $env:EQUIPIFY_TEST_PHP = $php
-    & $php backend/tests/week4_test.php
+    # Notification rollback tests deliberately log a persistence failure.
+    # Windows PowerShell treats native stderr as terminating under Stop.
+    & $php -d error_log=tmp/week4-expected-errors.log backend/tests/week4_test.php
     if ($LASTEXITCODE -ne 0) { throw 'Week 4 backend tests failed.' }
-    & $php backend/tests/week4_vehicle_test.php
+    & $php -d error_log=tmp/week4-expected-errors.log backend/tests/week4_vehicle_test.php
     if ($LASTEXITCODE -ne 0) { throw 'Week 4 vehicle backend tests failed.' }
     node backend/tests/week4_concurrency_test.js
     if ($LASTEXITCODE -ne 0) { throw 'Week 4 concurrency tests failed.' }
