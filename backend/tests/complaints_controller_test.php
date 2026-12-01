@@ -60,8 +60,8 @@ foreach (['admin', 'area_manager'] as $role) {
     $_SESSION = ['user_id' => $activeUsers[$role], 'role' => $role];
     response(static function () { ComplaintController::store(); }, 403);
     $_GET = ['category' => 'Other', 'sort' => 'subject', 'direction' => 'asc'];
-    response(static function () { ComplaintController::index(); }, 200);
-    response(static function () { ComplaintController::metadata(); }, 200);
+    response(static function () { ComplaintController::index(); }, $role === 'area_manager' ? 403 : 200);
+    response(static function () { ComplaintController::metadata(); }, $role === 'area_manager' ? 403 : 200);
 }
 $_SESSION = ['user_id' => $activeUsers['area_manager'], 'role' => 'area_manager'];
 response(static function () { ComplaintController::updateStatus(['id' => 1]); }, 403);

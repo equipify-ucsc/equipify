@@ -12,7 +12,7 @@ function week4Safety(): void
     }
     putenv('EQUIPIFY_MAIL_ENABLE_SEND=0');
 }
-function week4Fixture(): array
+function week4Fixture(bool $notificationEvents = true): array
 {
     week4Safety();
     $server = new PDO('mysql:host=127.0.0.1;port=13307;charset=utf8mb4', DB_USER, DB_PASS, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
@@ -22,6 +22,7 @@ function week4Fixture(): array
     putenv('EQUIPIFY_DB_NAME=' . $name); $db = getDbConnection();
     if ($db->query('SELECT DATABASE()')->fetchColumn() !== $name) throw new RuntimeException('Isolation failed.');
     foreach (glob(__DIR__ . '/../../schema/[0-9][0-9][0-9]_*.sql') as $file) if (substr(basename($file), 0, 3) !== '000') $db->exec(file_get_contents($file));
+    if ($notificationEvents) $db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_notification_events.pending.sql'));
     $ids = []; $phone = 0;
     $hash = password_hash('Week4-Test-Only!42', PASSWORD_DEFAULT);
     foreach (['admin','area_manager','customer','renting_party','freelance_worker','delivery_personnel','maintenance_tech',

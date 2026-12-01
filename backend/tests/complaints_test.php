@@ -28,8 +28,8 @@ check(!ComplaintModel::canTarget(10, 'unknown', 20, 'customer'), 'Unknown compla
 check(!ComplaintModel::canTarget(10, 'customer', 20, 'unknown'), 'Unknown target role');
 $row = ['complainant_id' => 10];
 foreach (array_keys($expected) as $role) {
-    check(ComplaintModel::canView($row, 10, $role), 'Owner reads own complaint');
-    check(ComplaintModel::canView($row, 20, $role) === in_array($role, ['admin', 'area_manager'], true), 'Other-user visibility: ' . $role);
+    check(ComplaintModel::canView($row, 10, $role) === ($role !== 'area_manager'), 'Owner reads own complaint; Area Manager fails closed');
+    check(ComplaintModel::canView($row, 20, $role) === ($role === 'admin'), 'Other-user visibility: ' . $role);
 }
 check(is_string(Upload::prepare(['data' => 'not base64!'], Upload::DOCUMENTS, 5242880, 'Evidence')), 'Invalid base64 rejected');
 check(is_string(Upload::prepare(['data' => base64_encode('<script>alert(1)</script>')], Upload::DOCUMENTS, 5242880, 'Evidence')), 'Executable content rejected');

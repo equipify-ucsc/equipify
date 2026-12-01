@@ -139,24 +139,29 @@ $db->exec("INSERT INTO delivery_actions (delivery_id, actor_user_id, new_status,
 rejected(static fn() => $db->exec("DELETE FROM deliveries WHERE delivery_id = $delivery"), 'Delivery audit history retained');
 rejected(static fn() => $db->exec("INSERT INTO delivery_actions (delivery_id, new_status, description) VALUES (999999, 'pending', 'Invalid')"), 'Delivery action FK enforced');
 
+// Prompt 3 status contract requires both pending extensions in this isolated fixture.
+foreach (['classification','workflow','sanctions'] as $extension) $db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_'.($extension === 'sanctions' ? 'account_sanctions' : 'complaint_'.$extension).'.pending.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_sanction_status_compatibility.pending.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_notification_events.pending.sql'));
 $id = ComplaintModel::insert($users['customer'], 'customer', $users['renting_party'],
     ['category' => 'Payment / Billing', 'subject' => 'Week 1 fixture', 'description' => 'Synthetic complaint'], null);
 verify(ComplaintModel::find($id)['status'] === 'open', 'Existing complaint insert defaults to open');
 verify(ComplaintModel::listing($users['customer'], '', 'open', 'Payment / Billing', 'created_at', 'desc', 1, 10)['total'] === 1, 'Complaint filters and owner scope');
-ComplaintActionModel::changeStatus($id, 'under_review', $admin);
-ComplaintActionModel::changeStatus($id, 'under_review', $admin);
+ComplaintActionModel::changeStatus($id, 'under_review', $admin, 0);
+rejected(static fn()=>ComplaintActionModel::changeStatus($id, 'under_review', $admin, 0), 'Repeated stale status rejected');
 verify((int) $db->query('SELECT COUNT(*) FROM complaint_actions')->fetchColumn() === 1, 'Repeated status does not duplicate history');
-rejected(static fn() => ComplaintActionModel::changeStatus($id, 'resolved', 999999), 'Invalid audit actor rolls back transition');
+rejected(static fn() => ComplaintActionModel::changeStatus($id, 'resolved', 999999, 1, 'Synthetic resolution'), 'Invalid audit actor rolls back transition');
 verify(ComplaintModel::find($id)['status'] === 'under_review', 'Status rolled back with failed audit');
-ComplaintActionModel::changeStatus($id, 'resolved', $admin);
-ComplaintActionModel::changeStatus($id, 'open', $admin);
-verify(ComplaintModel::find($id)['status'] === 'open', 'All existing status updates retained');
+ComplaintActionModel::changeStatus($id, 'resolved', $admin, 1, 'Synthetic resolution');
+rejected(static fn()=>ComplaintActionModel::changeStatus($id, 'open', $admin, 2), 'Terminal reopening denied');
+verify(ComplaintModel::find($id)['status'] === 'resolved', 'Resolved is terminal');
 $db->beginTransaction();
-ComplaintActionModel::changeStatus($id, 'resolved', $admin);
+ComplaintActionModel::classify($id, $admin, 2, 'high', 'P1');
 $db->rollBack();
-verify(ComplaintModel::find($id)['status'] === 'open', 'Audit respects caller transaction');
+verify((int)ComplaintModel::find($id)['complaint_version'] === 2 && ComplaintModel::find($id)['severity'] === null, 'Audit respects caller transaction');
 rejected(static fn() => $db->exec("UPDATE complaints SET against_role = 'maintenance_tech' WHERE complaint_id = $id"), 'Complaint role CHECK enforced');
 
+NotificationModel::markRead($users['customer'], null);
 $notification = NotificationService::notify($users['customer'], 'complaint', 'Update', 'Review started', '/frontend/Customer/Complaints/index.html');
 verify(NotificationModel::listing($users['customer'], 1, 10, true)['total'] === 1, 'Notification persisted and listed');
 verify(NotificationModel::markRead($driver, $notification['notification_id']) === 0, 'Other user cannot mark notification');

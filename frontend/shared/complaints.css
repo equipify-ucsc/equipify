@@ -84,3 +84,19 @@ th[aria-sort="descending"] [data-complaint-sort]::after { content: ' ↓'; }
 
 
 #complaintMessage.form-error, #complaintDetailsContent .form-error { color: #b91c1c; }
+/* Week 5 classification controls reuse the shared responsive complaint layout. */
+.complaint-classification { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-block: 16px; }
+.complaint-classification label { font-weight: 600; }
+.complaint-classification select { max-width: 100%; }
+@media (max-width: 480px) {
+  .complaint-classification { flex-direction: column; align-items: stretch; }
+}
+
+.complaint-decision { display: grid; gap: 0.75rem; width: 100%; }
+.complaint-decision textarea { width: 100%; min-height: 7rem; box-sizing: border-box; }
+.complaint-timeline { padding-left: 1.5rem; overflow-wrap: anywhere; }
+.complaint-timeline li { border-left: 3px solid #d1d5db; padding: 0.25rem 0.75rem; margin-bottom: 0.75rem; }
+
+.complaint-sanctions { margin: 1rem 0; overflow-wrap: anywhere; }
+.complaint-sanction-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+.complaint-sanction-history li { margin-bottom: .75rem; }

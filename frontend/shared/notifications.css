@@ -88,3 +88,6 @@
   .equipify-notifications .eqn-spinner { animation: none; }
   .equipify-notifications .eqn-button { transition: none; }
 }
+
+.equipify-notifications .eqn-link { color: var(--eqn-green); border-color: #c9dfd4; text-decoration: none; }
+.equipify-notifications .eqn-link:hover { background: #e8f4ee; }

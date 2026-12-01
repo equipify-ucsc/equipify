@@ -7,9 +7,26 @@ require_once __DIR__ . '/../config/db_config.php';
 
 final class NotificationModel
 {
+    public static function eventKeysSupported(): bool
+    {
+        static $cached = null;
+        if (PHP_SAPI !== 'cli' && $cached !== null) return $cached;
+        $db = getDbConnection();
+        $column = $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='event_key'")->fetchColumn();
+        $index = $db->query("SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND INDEX_NAME='uq_notifications_user_event' AND NON_UNIQUE=0 ORDER BY SEQ_IN_INDEX")->fetchAll(PDO::FETCH_COLUMN);
+        return $cached = (bool)$column && $index === ['user_id','event_key'];
+    }
+
+    private static function visibility(): string
+    {
+        if (!self::eventKeysSupported()) return '1=1';
+        // New complaint events never become a side channel after a role change.
+        return "(event_key IS NULL OR event_key NOT LIKE 'complaint:%' OR EXISTS (SELECT 1 FROM users nr WHERE nr.user_id=notifications.user_id AND nr.role<>'area_manager' AND ((event_key NOT LIKE 'complaint:%:submitted' AND event_key NOT LIKE 'complaint:%:escalation') OR (nr.role='admin' AND nr.account_status='active'))))";
+    }
+
     public static function unreadCount(int $userId): int
     {
-        $stmt = getDbConnection()->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0');
+        $stmt = getDbConnection()->prepare('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0 AND ' . self::visibility());
         $stmt->execute([$userId]);
         return (int) $stmt->fetchColumn();
     }
@@ -18,7 +35,7 @@ final class NotificationModel
     {
         $page = max(1, $page);
         $perPage = max(1, min(50, $perPage));
-        $where = 'user_id = ?' . ($unread ? ' AND is_read = 0' : '');
+        $where = self::visibility() . ' AND user_id = ?' . ($unread ? ' AND is_read = 0' : '');
         $args = [$userId];
         if ($type !== '') { $where .= ' AND type = ?'; $args[] = $type; }
         $db = getDbConnection();
@@ -37,7 +54,7 @@ final class NotificationModel
     public static function markRead(int $userId, ?int $id): int
     {
         $stmt = getDbConnection()->prepare('UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP
-            WHERE user_id = ? AND is_read = 0' . ($id === null ? '' : ' AND notification_id = ?'));
+            WHERE user_id = ? AND is_read = 0 AND ' . self::visibility() . ($id === null ? '' : ' AND notification_id = ?'));
         $stmt->execute($id === null ? [$userId] : [$userId, $id]);
         return $stmt->rowCount();
     }
@@ -57,17 +74,11 @@ final class NotificationModel
     public static function insert(array $notification): array
     {
         $db = getDbConnection();
-        $stmt = $db->prepare(
-            'INSERT INTO notifications (user_id, type, title, body, link)
-             VALUES (:user_id, :type, :title, :body, :link)'
-        );
-        $stmt->execute([
-            ':user_id' => $notification['user_id'],
-            ':type'    => $notification['type'],
-            ':title'   => $notification['title'],
-            ':body'    => $notification['body'],
-            ':link'    => $notification['link'],
-        ]);
+        $eventKey = $notification['event_key'] ?? null;
+        $stmt = $db->prepare('INSERT INTO notifications (user_id,type,title,body,link' . ($eventKey === null ? '' : ',event_key') . ') VALUES (?,?,?,?,?' . ($eventKey === null ? '' : ',?') . ')' . ($eventKey === null ? '' : ' ON DUPLICATE KEY UPDATE notification_id=LAST_INSERT_ID(notification_id)'));
+        $values = [$notification['user_id'],$notification['type'],$notification['title'],$notification['body'],$notification['link']];
+        if ($eventKey !== null) $values[] = $eventKey;
+        $stmt->execute($values);
 
         $id = (int) $db->lastInsertId();
         $read = $db->prepare(

@@ -163,6 +163,14 @@ $router->add('POST', '/complaints', [ComplaintController::class, 'store'], $comp
 $router->add('GET', '/complaints/{id}', [ComplaintController::class, 'show'], $complaintReaders);
 $router->add('GET', '/complaints/{id}/attachment', [ComplaintController::class, 'attachment'], $complaintReaders);
 $router->add('POST', '/complaints/{id}/status', [ComplaintController::class, 'updateStatus'], ['admin']);
+$router->add('POST', '/complaints/{id}/suspend-target', [ComplaintController::class, 'suspendTarget'], ['admin']);
+$router->add('POST', '/complaints/{id}/ban-target', [ComplaintController::class, 'banTarget'], ['admin']);
+$router->add('GET', '/complaints/{id}/sanctions', [ComplaintController::class, 'sanctionHistory'], ['admin']);
+$router->add('POST', '/complaints/{id}/resolve', [ComplaintController::class, 'resolve'], ['admin']);
+$router->add('POST', '/complaints/{id}/dismiss', [ComplaintController::class, 'dismiss'], ['admin']);
+$router->add('POST', '/complaints/{id}/escalate', [ComplaintController::class, 'escalate'], ['admin']);
+$router->add('GET', '/complaints/{id}/history', [ComplaintController::class, 'history'], $complaintReaders);
+$router->add('POST', '/complaints/{id}/classification', [ComplaintController::class, 'classify'], ['admin']);
 
 // Operational messaging: role gates select the portal; membership controls conversation access.
 $router->add('GET', '/customer/conversations', [MessageController::class, 'conversations'], ['customer']);
@@ -193,3 +201,5 @@ $router->add('POST', '/technician/conversations', [MessageController::class, 'st
 $router->add('GET', '/admin/users', [AdminUserController::class, 'index'], ['admin']);
 $router->add('POST', '/admin/users/{id}/suspend', [AdminUserController::class, 'suspend'], ['admin']);
 $router->add('POST', '/admin/users/{id}/ban', [AdminUserController::class, 'ban'], ['admin']);
+
+$router->add('GET', '/admin/users/{id}/sanctions', [AdminUserController::class, 'history'], ['admin']);

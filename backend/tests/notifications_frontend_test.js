@@ -49,9 +49,9 @@ function environment(broadcast = true) {
   document.contains = n => n === document.body || document.body.querySelectorAll('*').includes(n);
   // Selector-independent tree walk for contains().
   document.contains = n => { function has(root) { return root === n || root.children.some(has); } return has(document.body); };
-  const window = new Events(); window.location = { reload() {} };
+  const window = new Events(); window.location = {origin:'http://127.0.0.1:18083', reload() {} };
   const timers = new Map(), channels = [], requests = [], observers = [];
-  let timerId = 0, identity = '1:admin', delayed = null, pending = null, failure = null, empty = false, unread = 2, deliveryResponse = null;
+  let timerId = 0, identity = '1:admin', delayed = null, pending = null, failure = null, empty = false, unread = 2, deliveryResponse = null, noticeLink = null;
   const readIds = new Set(), posts = [];
   const sandbox = { window, document, console, Math, Date, Promise, URL,
     localStorage: {setItem() {}},
@@ -63,7 +63,7 @@ function environment(broadcast = true) {
       const params = new URLSearchParams(pathname.split('?')[1] || '');
       let data = {count: unread};
       if (pathname.startsWith('/notifications?') || pathname.startsWith('/freelancer/notifications?')) {
-        data = {items: empty ? [] : [{notification_id: 1, title: 'Secret notification', body: '<script>Private body</script>', is_read: readIds.has(1) ? 1 : 0, created_at: '2026-11-28 10:30:00'}], page: empty ? 1 : Number(params.get('page') || 1), total_pages: empty ? 0 : 3, total: empty ? 0 : 21};
+        data = {items: empty ? [] : [{notification_id: 1, link: noticeLink, title: 'Secret notification', body: '<script>Private body</script>', is_read: readIds.has(1) ? 1 : 0, created_at: '2026-11-28 10:30:00'}], page: empty ? 1 : Number(params.get('page') || 1), total_pages: empty ? 0 : 3, total: empty ? 0 : 21};
       }
       if (pathname === '/notifications/read') {
         const body = JSON.parse(options.body); posts.push(body);
@@ -85,12 +85,22 @@ function environment(broadcast = true) {
   function run(file) { vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'shared', file), 'utf8'), context); }
   run('api.js'); sandbox.EquipifyApi = window.EquipifyApi;
   return {window, document, timers, channels, requests, observers, run, sandbox, posts,
+    link(value) { noticeLink = value; },
     deliveries(value) { deliveryResponse = value; },
     fail(path, status = 500) { failure = path ? {path, status} : null; }, empty(value) { empty = value; },
     delay(prefix) { delayed = prefix; }, release() { delayed = null; const reply = pending; pending = null; reply(); }, setIdentity(value) { identity = value; }};
 }
 async function flush() { for (let i = 0; i < 20; i++) await Promise.resolve(); }
 (async () => {
+  for (const [link,allowed] of [
+    ['/frontend/Admin/Complaints%20%26%20Users/index.html',true],
+    ['//evil.test',false],['https://evil.test',false],['javascript:alert(1)',false],
+    ['/%2fevil.test',false],['/%5cevil.test',false],['/%0aevil',false],['/bad%zz',false],['/raw space',false]
+  ]) {
+    const links=environment();const host=new Node();host.className='topbar-actions';links.document.body.append(host);links.link(link);links.run('notifications.js');await flush();links.document.querySelector('button[aria-label="Notifications"]').click();await flush();
+    const anchors=links.document.querySelectorAll('a');check(anchors.length===(allowed?1:0),'Notification link safety '+link);
+    if(allowed)check(anchors[0].href==='http://127.0.0.1:18083'+link,'Encoded local link keeps its origin and path');
+  }
   const e = environment();
   for (let i = 0; i < 2; i++) { const host = new Node(); host.className = 'topbar-actions'; e.document.body.append(host); }
   e.run('notifications.js'); await flush();

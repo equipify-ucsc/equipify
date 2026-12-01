@@ -78,7 +78,17 @@ try {
     $db->exec('SET FOREIGN_KEY_CHECKS = 0');
     try { foreach ($definitions as $definition) $db->exec($definition); }
     finally { $db->exec('SET FOREIGN_KEY_CHECKS = 1'); }
-    $db->exec("INSERT INTO $guard.users SELECT * FROM $name.users");
+    // Populated Week 5 users can reference Admin sanction actors. Break only the
+    // insert-order cycle with temporary NULLs, copy real subtype rows, then restore
+    // exact metadata with FK checks enabled throughout all data operations.
+    $columns = $db->query("SHOW COLUMNS FROM $name.users")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($columns as $column) if (!preg_match('/\A[a-z0-9_]+\z/i', $column)) throw new RuntimeException('Unexpected user column.');
+    $columnSql = implode(',', array_map(static fn($column) => '`'.$column.'`', $columns));
+    $selectSql = implode(',', array_map(static fn($column) => $column === 'status_changed_by' ? 'NULL' : '`'.$column.'`', $columns));
+    $db->exec("INSERT INTO $guard.users ($columnSql) SELECT $selectSql FROM $name.users");
+    $db->exec("INSERT INTO $guard.admins SELECT * FROM $name.admins");
+    $db->exec("UPDATE $guard.users u JOIN $name.users s ON s.user_id=u.user_id SET u.status_changed_by=s.status_changed_by,u.updated_at=s.updated_at");
+    verify($db->query("SELECT * FROM $guard.users ORDER BY user_id")->fetchAll() === $before, 'Imported synthetic users preserve sanction metadata and FK-valid Admin actors');
     $db->exec("USE $guard");
     verify($db->query('SELECT DATABASE()')->fetchColumn() === $guard, 'Imported-fixture simulation stays on a new test database');
     foreach ($roles as $role) login($role . '@' . $suite . '.test', ucfirst($suite) . '-Test-Only!42', $role, 401);

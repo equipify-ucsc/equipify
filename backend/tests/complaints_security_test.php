@@ -143,12 +143,12 @@ foreach ($accounts as $role => $account) {
     $client = securityLogin($account);
     foreach (['/complaints/metadata', '/complaints', '/complaints/' . $id, '/complaints/' . $id . '/attachment'] as $path) {
         $response = securityRequest($client, 'GET', '/backend/api' . $path);
-        securityCheck($response['status'] === 200, 'Active/reviewer access retained: ' . $role . ' ' . $path);
-        if ($path === '/complaints/' . $id . '/attachment') securityCheck($response['bytes'] === $png, 'Active evidence bytes unchanged');
+        securityCheck($response['status'] === ($role === 'area_manager' ? 403 : 200), 'Owner/Admin access; Area Manager denied: ' . $role . ' ' . $path);
+        if ($path === '/complaints/' . $id . '/attachment' && $role !== 'area_manager') securityCheck($response['bytes'] === $png, 'Active evidence bytes unchanged');
     }
     $targetStatus = isset(ComplaintModel::TARGET_ROLES[$role]) ? 200 : 403;
     securityCheck(securityRequest($client, 'GET', '/backend/api/complaints/targets')['status'] === $targetStatus, 'Active target-role permissions retained');
-    $statusResponse = securityRequest($client, 'POST', '/backend/api/complaints/' . $id . '/status', ['status' => 'under_review']);
+    $statusResponse = securityRequest($client, 'POST', '/backend/api/complaints/' . $id . '/status', ['status' => 'under_review', 'expected_version' => (int)(ComplaintModel::find($id)['complaint_version'] ?? 0)]);
     securityCheck($statusResponse['status'] === ($role === 'admin' ? 200 : 403), 'Active Admin-only status permission retained');
     if (isset(ComplaintModel::TARGET_ROLES[$role])) {
         $otherId = $complaints[$role === 'customer' ? 'renting_party' : 'customer'];

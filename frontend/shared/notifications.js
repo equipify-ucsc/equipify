@@ -191,6 +191,14 @@
             if (!isNaN(date.getTime())) time.setAttribute('datetime', date.toISOString());
             meta.append(time);
           }
+          if (typeof n.link === 'string' && /^\/(?!\/)/.test(n.link) && !/[\u0000-\u0020\u007f\\]/.test(n.link)) {
+            try {
+              var decoded = decodeURIComponent(n.link), destination = new URL(n.link, window.location.origin);
+              if (!/[\u0000-\u001f\u007f\\]/.test(decoded) && !/^\/\//.test(decoded) && destination.origin === window.location.origin) {
+                var link = element('a', 'eqn-button eqn-link', 'View update'); link.href = destination.href; meta.append(link);
+              }
+            } catch (error) { /* Invalid saved URLs are displayed without navigation. */ }
+          }
           if (unread) {
             var read = button('eqn-button eqn-button--read', 'Mark as read', 'check');
             read.setAttribute('data-eqn-focus', String(n.notification_id));
