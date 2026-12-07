@@ -50,15 +50,16 @@ function environment(broadcast = true) {
   document.contains = n => n === document.body || document.body.querySelectorAll('*').includes(n);
   // Selector-independent tree walk for contains().
   document.contains = n => { function has(root) { return root === n || root.children.some(has); } return has(document.body); };
-  const window = new Events(); window.location = {origin:'http://127.0.0.1:18083', reload() {} };
+  const window = new Events(); window.location = {origin:'http://127.0.0.1:18083', search:'', reload() {} };
   const timers = new Map(), channels = [], requests = [], observers = [];
   let timerId = 0, identity = '1:admin', delayed = null, pending = null, failure = null, empty = false, unread = 2, deliveryResponse = null, noticeLink = null;
   const readIds = new Set(), posts = [];
-  const sandbox = { window, document, console, Math, Date, Promise, URL,
+  const sandbox = { window, document, console, Math, Date, Promise, URL, URLSearchParams,
     localStorage: {setItem() {}},
     BroadcastChannel: class { constructor() { channels.push(this); } postMessage() {} },
     MutationObserver: class { constructor(fn) { observers.push(fn); } observe() {} disconnect() {} },
     setTimeout(fn) { const id = ++timerId; timers.set(id, fn); return id; }, clearTimeout(id) { timers.delete(id); },
+    setInterval(fn) { const id = ++timerId; timers.set(id, fn); return id; }, clearInterval(id) { timers.delete(id); },
     fetch(url, options) {
       const pathname = url.replace('../../../backend/api', ''); requests.push(pathname);
       const params = new URLSearchParams(pathname.split('?')[1] || '');

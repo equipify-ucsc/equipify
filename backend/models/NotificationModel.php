@@ -7,6 +7,36 @@ require_once __DIR__ . '/../config/db_config.php';
 
 final class NotificationModel
 {
+    public static function preferencesSupported(): bool
+    {
+        $db=getDbConnection();
+        $columns=$db->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notification_preferences'")->fetchAll(PDO::FETCH_COLUMN);
+        $key=$db->query("SELECT COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notification_preferences' AND INDEX_NAME='PRIMARY' ORDER BY SEQ_IN_INDEX")->fetchAll(PDO::FETCH_COLUMN);
+        return !array_diff(['user_id','category','channel','enabled','version','updated_at'],$columns) && $key===['user_id','category','channel'];
+    }
+
+    public static function messagePreference(int $userId, bool $lock=false): array
+    {
+        if(!self::preferencesSupported())return ['supported'=>false];
+        $s=getDbConnection()->prepare("SELECT enabled,version FROM notification_preferences WHERE user_id=? AND category='message' AND channel='in_app'".($lock?' FOR UPDATE':''));
+        $s->execute([$userId]);$row=$s->fetch();
+        return ['supported'=>true,'category'=>'message','channel'=>'in_app','enabled'=>$row?(bool)$row['enabled']:true,
+            'version'=>$row?(int)$row['version']:0,'source'=>$row?'saved':'default'];
+    }
+
+    /** Caller serializes on the current active user's row before preference rows. */
+    public static function saveMessagePreference(int $userId, bool $enabled, int $version): array
+    {
+        $db=getDbConnection();if(!$db->inTransaction())throw new LogicException('Preference writes require the actor transaction.');
+        $current=self::messagePreference($userId,true);
+        if(!$current['supported'])throw new DomainException('Notification preference migration is not installed.',409);
+        if($version!==$current['version'])throw new DomainException('Preferences changed. Refresh before saving.',409);
+        if($current['source']==='saved' && $enabled===$current['enabled'])return $current;
+        $s=$db->prepare("INSERT INTO notification_preferences(user_id,category,channel,enabled,version) VALUES(?,'message','in_app',?,1)
+            ON DUPLICATE KEY UPDATE enabled=VALUES(enabled),version=version+1");$s->execute([$userId,(int)$enabled]);
+        return self::messagePreference($userId,true);
+    }
+
     /** Legacy/imported rows do not gain permission to navigate off-site. */
     public static function safeLink(?string $link): ?string
     {

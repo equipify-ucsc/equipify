@@ -219,7 +219,13 @@ final class ProfileController
     public static function showPhoto(array $params = []): void
     {
         Auth::requireActiveAccount();
-        $relative = UserModel::profilePhotoPath((int) Auth::userId());
+        self::streamAuthorizedPhoto((int) Auth::userId());
+    }
+
+    /** Internal reuse after the calling controller has authorized this exact user. */
+    public static function streamAuthorizedPhoto(int $userId): void
+    {
+        $relative = UserModel::profilePhotoPath($userId);
         $ext      = $relative === null ? '' : strtolower((string) pathinfo($relative, PATHINFO_EXTENSION));
         $full     = $relative === null ? '' : Upload::root() . '/' . $relative;
 

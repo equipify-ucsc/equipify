@@ -159,3 +159,17 @@ Generated from actual route declarations. This is a role-gate inventory, not pro
 | GET | `/customer/wishlist` | customer | `WishlistController::index` | 16 | Pending method-level evidence; do not infer from role gate |
 | POST | `/customer/wishlist` | customer | `WishlistController::store` | 27 | Pending method-level evidence; do not infer from role gate |
 | DELETE | `/customer/wishlist/{equipment_id}` | customer | `WishlistController::destroy` | 32 | Pending method-level evidence; do not infer from role gate |
+
+## Week 7 reviewed additions — 7 December 2026
+
+Router currently revalidates active account/role for protected routes (the earlier introductory description is historical). The existing profile read permission now includes two protected same-area photo adapters; driver writes and per-user preference scope were explicitly approved by the user. No technician write or extra messaging permission was added.
+
+| Method | API | Roles | Controller / record scope |
+| --- | --- | --- | --- |
+| GET | `/area-manager/delivery-personnel/{id}/photo` | area_manager | DeliveryPersonnelController::photo; current active assigned area, exact role/subtype |
+| GET | `/area-manager/technicians/{id}/photo` | area_manager | MaintenanceTechController::photo; same scope for technician |
+| PUT | `/area-manager/delivery-personnel/{id}/availability` | area_manager | DeliveryPersonnelController::availability; active same-area driver, available/unavailable only, no holds/busy override |
+| GET | `/notification-preferences` | existing seven notification roles | NotificationController::preferences; session user only |
+| PUT | `/notification-preferences` | existing seven notification roles | NotificationController::updatePreferences; session user, only message/in_app/boolean, expected version |
+
+Actual authorization/invalid-ID/foreign-area/sensitive-field/role-change tests are in week7_http_test.php and week7_model_test.php. Browser and process tests cover session cleanup and concurrent mutations. This is evidence for those reviewed paths, not certification of all historical routes. See the Week 7 review for counts and external blockers.

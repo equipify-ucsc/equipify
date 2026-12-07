@@ -245,7 +245,7 @@ final class MessageModel
             $q=$db->prepare('INSERT INTO messages(conversation_id,sender_id,body,request_key) VALUES(?,?,?,?)');$q->execute([$conversationId,$userId,$body,$key]);$id=(int)$db->lastInsertId();
             // Generic previews keep private message content out of bells and notifications.
             $paths=['customer'=>'Customer','renting_party'=>'Renting%20Party','freelance_worker'=>'Freelance%20Worker','delivery_personnel'=>'Delivery%20Personnel','maintenance_tech'=>'Technician'];
-            foreach($users as $recipient=>$target)if($recipient!==$userId)NotificationService::notify($recipient,'message','New message','You have a new message in a conversation.','/frontend/'.$paths[$target['role']].'/Messages/index.html?conversation_id='.$conversationId,'message:'.$id.':sent');
+            foreach($users as $recipient=>$target)if($recipient!==$userId)NotificationService::messageSent($recipient,'/frontend/'.$paths[$target['role']].'/Messages/index.html',$id,$conversationId);
             $q=$db->prepare('SELECT message_id,conversation_id,sender_id,body,sent_at FROM messages WHERE message_id=?');$q->execute([$id]);return self::present($q->fetch(),$userId);
         });
     }

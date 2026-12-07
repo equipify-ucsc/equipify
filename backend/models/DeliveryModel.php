@@ -7,6 +7,23 @@ require_once __DIR__ . '/../services/DeliveryLateAlertService.php';
 
 final class DeliveryModel
 {
+    /** Same-area logistics only; no rental totals or permanent staff-to-vehicle claim. */
+    public static function staffActivity(int $areaId, int $personnelId): array
+    {
+        $db=getDbConnection();
+        $summary=$db->prepare('SELECT status, COUNT(*) AS total FROM deliveries WHERE area_id=? AND delivery_personnel_id=? GROUP BY status');
+        $summary->execute([$areaId,$personnelId]);$counts=[];
+        foreach(['pending','assigned','in_transit','delivered','cancelled'] as $state)$counts[$state]=0;
+        foreach($summary->fetchAll() as $row)if(array_key_exists($row['status'],$counts))$counts[$row['status']]=(int)$row['total'];
+        $items=$db->prepare("SELECT d.delivery_id,d.related_reference,d.status,d.scheduled_at,v.plate_number AS vehicle_plate
+            FROM deliveries d LEFT JOIN vehicles v ON v.vehicle_id=d.vehicle_id
+            WHERE d.area_id=? AND d.delivery_personnel_id=? AND d.status IN ('pending','assigned','in_transit')
+            ORDER BY d.scheduled_at,d.delivery_id LIMIT 10");
+        $items->execute([$areaId,$personnelId]);
+        return ['available'=>true,'counts'=>$counts,'current_total'=>$counts['pending']+$counts['assigned']+$counts['in_transit'],
+            'current_items'=>$items->fetchAll(),'limit'=>10];
+    }
+
     /** Reserved integration boundary. Never trusts caller-supplied payment/address data. */
     public static function createFromRental(int $rentalId): array
     {

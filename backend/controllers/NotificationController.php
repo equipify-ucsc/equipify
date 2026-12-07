@@ -5,6 +5,24 @@ require_once __DIR__ . '/../services/ProfileMutationService.php';
 
 final class NotificationController
 {
+    public static function preferences(array $params=[]): void
+    {
+        Auth::requireActiveAccount();
+        Response::ok(NotificationModel::messagePreference((int)Auth::userId()));
+    }
+
+    public static function updatePreferences(array $params=[]): void
+    {
+        Auth::requireActiveAccount();$in=Router::jsonBody();
+        if(array_diff(array_keys($in),['category','channel','enabled','expected_version']) || ($in['category']??null)!=='message'
+            || ($in['channel']??null)!=='in_app' || !is_bool($in['enabled']??null) || !is_int($in['expected_version']??null)
+            || $in['expected_version']<0 || $in['expected_version']>2147483647)Response::error('Provide the message/in_app preference, boolean enabled and valid expected_version.',422);
+        try{$result=ProfileMutationService::run((int)Auth::userId(),(string)Auth::role(),static fn(array $account)=>
+            NotificationModel::saveMessagePreference((int)Auth::userId(),$in['enabled'],$in['expected_version']));}
+        catch(DomainException $e){Response::error($e->getMessage(),$e->getCode()===403?403:409);}
+        Response::ok($result);
+    }
+
     public static function index(array $params = []): void
     {
         Auth::requireActiveAccount();

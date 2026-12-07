@@ -36,6 +36,8 @@ $router->add('POST', '/area-manager/deliveries/{id}/status', [DeliveryController
 $router->add('POST', '/area-manager/deliveries/{id}/assign', [DeliveryController::class, 'assign'], ['area_manager']);
 $router->add('POST', '/area-manager/deliveries/{id}/cancel', [DeliveryController::class, 'cancel'], ['area_manager']);
 $router->add('POST', '/notifications/read', [NotificationController::class, 'markRead'], $notificationRoles);
+$router->add('GET', '/notification-preferences', [NotificationController::class, 'preferences'], $notificationRoles);
+$router->add('PUT', '/notification-preferences', [NotificationController::class, 'updatePreferences'], $notificationRoles);
 
 // Admin: area manager registration (no public sign-up for this role)
 $router->add('GET', '/admin/areas', [AreaController::class, 'index'], ['admin']);
@@ -96,6 +98,9 @@ $router->add('POST', '/admin/type-requests/{id}/reject',   [EquipmentTypeRequest
 $router->add('GET', '/area-manager/area', [AreaManagerController::class, 'areaContext'], ['area_manager']);
 $router->add('GET', '/area-manager/delivery-personnel/{id}', [DeliveryPersonnelController::class, 'show'], ['area_manager']);
 $router->add('GET', '/area-manager/technicians/{id}', [MaintenanceTechController::class, 'show'], ['area_manager']);
+$router->add('GET', '/area-manager/delivery-personnel/{id}/photo', [DeliveryPersonnelController::class, 'photo'], ['area_manager']);
+$router->add('PUT', '/area-manager/delivery-personnel/{id}/availability', [DeliveryPersonnelController::class, 'availability'], ['area_manager']);
+$router->add('GET', '/area-manager/technicians/{id}/photo', [MaintenanceTechController::class, 'photo'], ['area_manager']);
 $router->add('GET',  '/area-manager/delivery-personnel', [DeliveryPersonnelController::class, 'index'], ['area_manager']);
 $router->add('POST', '/area-manager/delivery-personnel', [DeliveryPersonnelController::class, 'store'], ['area_manager']);
 $router->add('GET',  '/area-manager/technicians',        [MaintenanceTechController::class, 'index'],   ['area_manager']);

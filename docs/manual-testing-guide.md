@@ -144,3 +144,8 @@ Sandbox-இல் Apache directory access தோல்வியடைந்த�
 - Start helper PowerShell parse and scoped Git whitespace checks passed.
 - Only preparation tooling and this guide changed in this task. No claim of human PASS,
   browser workflow acceptance, production readiness or completed rental functionality.
+## Week 7 isolated review — current continuation
+
+Use [dishanthan-week7-review.md](dishanthan-week7-review.md) for the current five-minute checklist, URLs, synthetic credentials and explicit expected outcomes. Run `& backend/tests/run_week7.ps1` to prepare/reuse all supported data automatically, or `-Test` to run the new model/race/API checks. The separate PHP demo is on http://127.0.0.1:18107 and verified isolated MySQL remains on 13307. Existing master-review and Week 6 environments are not the Week 7 fixture.
+
+Human cases remain **NOT RUN** until you personally record PASS/FAIL/BLOCKED. The driver profile, technician profile, approved free-driver toggle, real Admin complaint notices and minimal message preference are reviewable. Technician writes, damage-dispute alerts, new delivery-request notices and M2 remain BLOCKED. Screenshots in ignored tmp/week7-browser-* are automated evidence only. தமிழில் விளக்கமும் சோதனை வழிமுறையும் Week 7 review-இல் உள்ளன. தனித்தனியாக test records உருவாக்கத் தேவையில்லை.

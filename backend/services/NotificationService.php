@@ -7,6 +7,16 @@ require_once __DIR__ . '/../models/NotificationModel.php';
 
 final class NotificationService
 {
+    /** MessageModel already locks all participant user rows in numeric order. */
+    public static function messageSent(int $recipient, string $path, int $messageId, int $conversationId): void
+    {
+        self::requireEventTransaction();
+        $preference=NotificationModel::messagePreference($recipient,true);
+        if($preference['supported'] && !$preference['enabled'])return;
+        self::notify($recipient,'message','New message','You have a new message in a conversation.',
+            $path.'?conversation_id='.$conversationId,'message:'.$messageId.':sent');
+    }
+
     /**
      * @return array<string,mixed> The persisted notification row.
      * @throws InvalidArgumentException when the recipient or content is invalid.

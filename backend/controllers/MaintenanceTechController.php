@@ -13,6 +13,7 @@ require_once __DIR__ . '/../models/AreaManagerModel.php';
 require_once __DIR__ . '/../models/MaintenanceTechModel.php';
 require_once __DIR__ . '/../models/EquipmentCategoryModel.php';
 require_once __DIR__ . '/../services/MaintenanceTechRegistrationService.php';
+require_once __DIR__ . '/ProfileController.php';
 
 final class MaintenanceTechController
 {
@@ -31,7 +32,18 @@ final class MaintenanceTechController
         $id = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
         $row = $id === false || $id < 1 ? null : MaintenanceTechModel::findForManager($id, (int) Auth::userId());
         if (!$row) Response::error('Technician not found.', 404);
+        $row['has_profile_photo']=(bool)$row['has_profile_photo'];
+        $row['service_categories'] = MaintenanceTechModel::serviceCategories((int)$row['user_id']);
+        $row['maintenance_activity'] = ['available'=>false,'reason'=>'Authoritative maintenance assignments and history are unavailable.'];
         Response::ok($row);
+    }
+
+    public static function photo(array $params = []): void
+    {
+        AreaManagerController::requireOperationalArea();
+        $id=filter_var($params['id']??null,FILTER_VALIDATE_INT);
+        if($id===false || $id<1 || !MaintenanceTechModel::findForManager($id,(int)Auth::userId())) Response::error('Technician not found.',404);
+        ProfileController::streamAuthorizedPhoto($id);
     }
 
     /**

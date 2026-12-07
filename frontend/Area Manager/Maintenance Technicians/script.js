@@ -141,7 +141,7 @@
       view.type = 'button';
       view.textContent = 'View';
       view.addEventListener('click', function () {
-        AreaResources.view('/area-manager/technicians/' + t.user_id);
+        window.location.href = '../Staff Profile/index.html?type=technicians&id=' + encodeURIComponent(t.user_id);
       });
       wrap.appendChild(view);
       actions.appendChild(wrap);

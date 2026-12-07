@@ -138,7 +138,7 @@
       view.type = 'button';
       view.textContent = 'View';
       view.addEventListener('click', function () {
-        AreaResources.view('/area-manager/delivery-personnel/' + p.user_id);
+        window.location.href = '../Staff Profile/index.html?type=delivery-personnel&id=' + encodeURIComponent(p.user_id);
       });
       wrap.appendChild(view);
       actions.appendChild(wrap);

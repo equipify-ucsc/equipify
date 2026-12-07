@@ -5,7 +5,7 @@ if (PHP_SAPI !== 'cli') exit;
 require __DIR__.'/../tests/week4_fixture.php';
 require __DIR__.'/../models/DeliveryModel.php';
 week4Safety();
-$metadata=__DIR__.'/../../tmp/week6-fixture.json';
+$metadata=__DIR__.'/../../tmp/'.(in_array('--week7',$argv,true)?'week7-fixture.json':'week6-fixture.json');
 $server=new PDO('mysql:host=127.0.0.1;port=13307',DB_USER,DB_PASS,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $datadir=realpath($server->query('SELECT @@datadir')->fetchColumn());
 $tmp=realpath(__DIR__.'/../../tmp');

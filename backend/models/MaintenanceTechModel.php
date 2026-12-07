@@ -9,6 +9,13 @@ require_once __DIR__ . '/../config/db_config.php';
 
 final class MaintenanceTechModel
 {
+    public static function serviceCategories(int $userId): array
+    {
+        $stmt=getDbConnection()->prepare('SELECT c.category_id,c.name,c.is_active FROM maintenance_tech_categories mtc
+            JOIN equipment_categories c ON c.category_id=mtc.category_id WHERE mtc.user_id=? ORDER BY c.name,c.category_id');
+        $stmt->execute([$userId]);return $stmt->fetchAll();
+    }
+
     /**
      * Inserts the subtype row. Does not manage a transaction: the caller (a
      * service) wraps this with the `users` insert.
@@ -67,13 +74,15 @@ final class MaintenanceTechModel
         $stmt = getDbConnection()->prepare(
             'SELECT u.user_id, u.full_name, u.email, u.phone, u.district, a.area_id, a.name AS area_name,
                     mt.specialization, mt.years_experience, mt.availability_status,
-                    u.account_status, u.created_at
+                    mt.bio, u.account_status, u.created_at,
+                    (u.profile_photo_url IS NOT NULL AND u.profile_photo_url <> \'\') AS has_profile_photo
                FROM maintenance_techs mt
                JOIN users u ON u.user_id = mt.user_id
                JOIN areas a ON a.area_id = mt.area_id AND a.is_active = 1
                JOIN area_managers am ON am.area_id = a.area_id
                JOIN users actor ON actor.user_id = am.user_id AND actor.account_status = \'active\'
-              WHERE am.user_id = :manager_id' . ($userId === null ? '' : ' AND mt.user_id = :user_id') . '
+              WHERE actor.role = \'area_manager\' AND u.role = \'maintenance_tech\'
+                AND am.user_id = :manager_id' . ($userId === null ? '' : ' AND mt.user_id = :user_id') . '
               ORDER BY u.created_at DESC, u.user_id DESC'
         );
         $stmt->execute($userId === null ? [':manager_id' => $areaManagerId] : [':manager_id' => $areaManagerId, ':user_id' => $userId]);

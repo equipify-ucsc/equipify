@@ -96,4 +96,9 @@ body[data-private-page] .main-content:has(#notificationFeed) { min-width:0; widt
 body[data-private-page] .content-inner:has(#notificationFeed) { min-width:0; }
 #notificationFeed .feed-body { min-width:0; overflow-wrap:anywhere; }
 #notificationFeed .feed-item { flex-wrap:wrap; }
+.eqn-preferences{padding:20px;margin-bottom:20px;overflow-wrap:anywhere}
+.eqn-preferences h2{font-size:1.15rem;margin-bottom:12px}
+.eqn-preferences p{margin:12px 0}
+.eqn-preference-label{display:flex;align-items:center;gap:12px;font-weight:600}
+.eqn-preference-label input{width:20px;height:20px;flex-shrink:0}
 @media(min-width:768px){body[data-private-page] .main-content:has(#notificationFeed){width:calc(100% - var(--sidebar-width));}}

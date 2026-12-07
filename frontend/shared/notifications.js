@@ -78,7 +78,7 @@
   pagination.append(previous, pageLabel, more); footer.append(pagination);
   panel.append(header, toolbar, feedback, feed, footer); document.body.append(panel);
   buttons.forEach(function (b) { b.setAttribute('aria-controls', panel.id); });
-  var timer, busy = false, stopped = false, generation = 0, page = 1, listBusy = false, writeBusy = false;
+  var timer, busy = false, stopped = false, generation = 0, page = 1, listBusy = false, writeBusy = false, preferenceBox=null;
   var unreadCount = null, opener = null, listTask = null, pollTask = null;
   function active() { return !stopped && !document.hidden && document.contains(panel) && (buttons.some(function (b) { return document.contains(b); }) || !!document.querySelector('[data-inbox-count="notifications"]') || !!document.getElementById('notificationFeed')); }
   function setFeedback(message, error) {
@@ -118,6 +118,7 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   function clear() {
+    if(preferenceBox)preferenceBox.replaceChildren();
     if(pageList){var full=document.getElementById('notificationFeed');if(full)full.replaceChildren();}
     var pageAll=document.getElementById('markAllReadBtn');if(pageAll)pageAll.disabled=true;
     document.querySelectorAll('[data-inbox-count="notifications"], [data-notification-count], [data-stat="unread_notifications"]').forEach(function(n){n.textContent='';n.hidden=true;});
@@ -181,6 +182,8 @@
   function initPage(){
     if(pageStarted || !document.getElementById('notificationFeed') || !window.EquipifyList)return;
     pageStarted=true;
+    preferenceBox=element('section','card eqn-preferences');preferenceBox.id='notificationPreferences';
+    document.getElementById('notificationFeed').before(preferenceBox);loadPreferences();
     var filter=document.getElementById('typeFilter');
     filter.replaceChildren(new Option('All notifications',''));
     ['job','bid','payment','complaint','delivery','message'].forEach(function(type){filter.appendChild(new Option(type.charAt(0).toUpperCase()+type.slice(1),type));});
@@ -197,6 +200,29 @@
       }});
     var all=document.getElementById('markAllReadBtn');all.disabled=false;all.onclick=function(){return pageRead({all:true},all);};
     poll(false);
+  }
+  function loadPreferences(){
+    if(!preferenceBox || !active())return;
+    var version=generation;
+    preferenceBox.replaceChildren(element('p','','Loading notification preferences...'));
+    EquipifyApi.get('/notification-preferences').then(function(res){
+      if(version!==generation || !active())return;
+      preferenceBox.replaceChildren(element('h2','','Notification preferences'));
+      var feedback=element('p','','');feedback.id='notificationPreferenceFeedback';feedback.setAttribute('role','status');
+      var retry=button('btn-outline btn-sm','Refresh preferences');retry.onclick=loadPreferences;
+      if(!res.ok || !res.data.supported){feedback.textContent=res.ok?'Preferences unavailable: the reviewed database extension is not installed.':res.error;preferenceBox.append(feedback,retry);return;}
+      var saved=res.data, label=element('label','eqn-preference-label'), input=document.createElement('input');input.type='checkbox';input.id='messageNotificationPreference';input.checked=saved.enabled;
+      label.append(input,document.createTextNode('In-app new-message notifications'));
+      preferenceBox.append(label,element('p','','Messages remain in your conversations. Other alerts and saved notification history are unchanged.'),feedback,retry);
+      input.onchange=function(){var requested=input.checked;input.checked=saved.enabled;input.disabled=retry.disabled=true;feedback.textContent='Saving preference...';
+        EquipifyApi.put('/notification-preferences',{category:'message',channel:'in_app',enabled:requested,expected_version:saved.version}).then(function(result){
+          if(version!==generation || !active())return;
+          input.disabled=retry.disabled=false;
+          if(!result.ok){input.checked=saved.enabled;feedback.textContent=result.error;feedback.setAttribute('role','alert');return;}
+          saved=result.data;input.checked=saved.enabled;feedback.textContent='Preference saved.';feedback.setAttribute('role','status');
+        });
+      };
+    });
   }
   async function pageRead(body,control){
     if(!active() || writeBusy)return;var version=generation;writeBusy=true;control.disabled=true;
@@ -312,7 +338,7 @@
   }); });
   previous.onclick = function () { setFeedback(''); return load(page - 1); };
   more.onclick = function () { setFeedback(''); return load(page + 1); };
-  document.addEventListener('visibilitychange', function () { clearTimeout(timer); clear(); if (active()) poll(); });
+  document.addEventListener('visibilitychange', function () { clearTimeout(timer); clear(); if (active()){poll();loadPreferences();} });
   window.addEventListener('pagehide', stop);
   window.addEventListener('pageshow', function (event) { if (event.persisted) window.location.reload(); });
   var observer = new MutationObserver(function () {
