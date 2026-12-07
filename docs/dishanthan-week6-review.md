@@ -2,6 +2,174 @@
 
 Developer: S. Dishanthan (24000485), Group 49, UCSC.
 
+## Source-backed blocker audit — 7 December 2026
+
+**Current decision: keep late activation disabled.** The approved grace remains
+30 minutes. Neither an authoritative completion-deadline mapping nor a current
+sole alert-owner rule can be established conclusively from the available group
+requirements and source. No return/failure contract has arrived to integrate.
+This audit supersedes the earlier suggestion that confirmation alone was pending
+without a detailed source trace. No new business rule, schema or permission was
+introduced.
+
+### Evidence and mapping verdicts
+
+Fetched `origin` again for this audit: `origin/dev` is still
+`3baa19750000f2ad9a9314912dbc5ab70ebc78ec` (PR #24), already an ancestor of this
+branch. Read its routes, delivery controller/fixture, customer history and driver
+UI; searched its backend and schema for return requests and durable failure
+events. Its delivery controller still uses JSON fixtures plus session-only status
+overrides (`pending_pickup`, `in_transit`, `delayed`, `delivered`). `delayed` is not
+a persisted failed event, reason or legal lifecycle for our database model.
+There are no return-request or failure-source APIs/migrations in integrated dev.
+
+Also inspected the current available teammate refs read-only:
+`origin/week-1-pasindu` at `5c24822` and
+`origin/feature/week-1-trimasha` at `b63a1ae`. Pasindu's unintegrated rental schema
+has `rental_id`, `equipment_id`, `return_logistics` and `returned_at`, but no durable
+return request, delivery link or failure event. `return_logistics` is merely a
+nullable choice; rental `end_date` is not a delivery completion deadline.
+Trimasha's agreement/change-request migrations do not supply those contracts.
+Their migration numbers conflict with this branch's integrated numbered schema;
+none was merged, renumbered or executed. The original group plan/page 16 is still
+not supplied, so member allocation below follows the user's supplied allocation,
+not a newly discovered authoritative requirements document.
+
+| Candidate | Source evidence | Verdict |
+| --- | --- | --- |
+| `scheduled_end_at` = completion deadline | [Extension](../schema/extensions/week4_delivery_personnel_assignment.sql) adds nullable interval end, index and end-after-start check; [DeliveryModel](../backend/models/DeliveryModel.php) lines 125–137 validate a future reservation, lines 204–209 and 297–303 use overlap windows, lines 356–366 reject starting outside that window. [Week 4 rules](week-4.md) describe the half-open resource reservation interval; UI labels are Start/End. | Proven reservation end. Not proven pickup time or contractual delivery completion deadline. It could be approved for both purposes, but no current requirement establishes that dual meaning. |
+| `assigned_by` = original creator only | [Schema 035](../schema/035_create_deliveries.sql) requires an Area Manager FK; [assignPersonnel](../backend/models/DeliveryModel.php) lines 217–223 preserves it for identical retries and overwrites it with the acting manager on a changed reservation/reassignment/reschedule. | Not immutable creator. It is the latest successful changed-assignment actor under the current model, except creation supplies its initial value. |
+| `assigned_by` = current responsible/sole alert manager | Area-scoped reads and mutations use `delivery.area_id`, not `assigned_by`. A peer manager may start/complete/cancel without changing the assignment actor. [assignArea](../backend/models/AreaManagerModel.php) changes only the manager's area (with a fleet-handover guard); a fleet-free manager can move while deliveries retain their old area and `assigned_by`. Schema 030 allows multiple managers in one area. | Not a proven current sole alert owner. Earlier Week 4 prose saying “responsible manager” does not establish handover, peer-action or replacement rules and is insufficient against these runtime cases. |
+
+The new [contract evidence suite](../backend/tests/week6_contract_test.php)
+executes real model operations in a new disposable database. **21 checks passed**:
+initial actor, peer idempotent retry, changed driver assignment, foreign-area
+denial, peer start/completion and separate audit actor, expired-window start
+denial, completion after reservation end, rejected failed/return requests,
+fleet-free manager area move and retained delivery area/actor, and disabled
+mapping capability. Late completion being legal is not itself proof against a
+deadline; it demonstrates that completion policy is not established by the
+reservation guard. Tests report actual mechanics, not business approval.
+
+### Exact integration contracts required from owners
+
+The API spellings and additional field names below are **review proposals**, not
+existing endpoints, migrations or approved lifecycle states. They make the
+missing handoff concrete; owners must approve the contract and migration order
+before implementation. Existing assignment endpoint/fields are identified
+separately. No failure-reason values, eligible rental statuses or recipient
+fallbacks have been invented.
+
+**Return producer — Vidmantha; rental identifiers/schema integration — Pasindu.**
+
+- Proposed `POST /customer/rentals/{rental_id}/return-requests`: session-derived
+  customer; payload containing the chosen return option, requested pickup window
+  and an idempotency key. Owner must specify legal rental states, request timing,
+  option changes/cancellation and whether addresses may be edited. Rental/equipment
+  ownership, addresses and operational area must be verified on the server.
+- Required durable request data: `return_request_id BIGINT UNSIGNED` primary key;
+  `rental_id` and authoritative `equipment_id` compatible with the approved parent
+  keys; `requested_by` user FK; approved return-option/state values;
+  `pickup_address`/`delivery_address` verified snapshots; `area_id` FK;
+  requested start/end `DATETIME` with timezone semantics; `created_at`,
+  `updated_at`, concurrency version and a unique retry/request identity. Whether
+  multiple attempts per rental are allowed must determine the uniqueness rule.
+- The creation service must atomically create or expose exactly one delivery for
+  each eligible request/attempt and return the persisted request and delivery IDs
+  in the existing success envelope. Proposed delivery link:
+  `return_request_id` FK with a reviewed unique request/attempt constraint, plus
+  an approved leg/type discriminator. A free-text `related_reference` is not a FK.
+  Current mandatory `assigned_by` also needs an approved pre-assignment owner or
+  reviewed schema adjustment; a system/customer actor cannot be inserted there.
+- Dishanthan can then implement `GET /area-manager/deliveries?view=returns` using
+  those real links/area ownership. Reuse **existing**
+  `POST /area-manager/deliveries/{id}/assign` with
+  `delivery_personnel_id`, `vehicle_id`, `scheduled_at`, `scheduled_end_at`,
+  `expected_version`; retain existing locks, resource eligibility and audit.
+  The producer must define request withdrawal versus assignment races and
+  retry behavior so a cancelled request cannot be assigned.
+- Return trip/code belongs to Vidmantha; verified returned/inspection lifecycle
+  to Rangajeewa. Delivery completion must not silently mean equipment returned,
+  code verified, inspection passed or deposit released. Peiris owns financial
+  settlement. No changes to those workflows are included here.
+
+**Failure producer — driver-workflow owner Vidmantha and manager/logistics owner
+Dishanthan; legal failure policy requires group agreement.** The supplied
+allocation does not establish a sole failure-state owner; this is a required
+joint handoff, not an inferred authority for another member's schema.
+
+- Decide who may report/confirm failure. If it is the assigned driver, propose
+  `POST /delivery-personnel/deliveries/{id}/failure-reports` with
+  `expected_version`, `reason_code` (only if an approved vocabulary exists),
+  `reason_text` and an idempotency key. Actor comes from session; delivery must
+  belong to the driver/current area. If only managers may confirm it, extend the
+  **existing** manager status endpoint only after that rule is approved; do not
+  register the driver permission speculatively.
+- Required durable event data: `failure_event_id BIGINT UNSIGNED` primary key,
+  delivery FK, actor user FK, recorded server timestamp, approved reason data,
+  source version/attempt identity and unique retry key. Persist immutable history
+  and, if the approved design uses a failed status, add that exact approved token
+  consistently to deliveries and delivery-actions state columns. A client error,
+  cancelled row or fixture `delayed` label is not a failure report.
+- Agree legal source/target states, whether reporting itself changes delivery
+  state, mandatory reason/limits/privacy, retry versus terminal outcomes,
+  reattempt identity, driver/vehicle release/retention, concurrent completion,
+  and whether notices remain historical after reassignment. Rangajeewa must
+  define effects on return verification; Peiris must approve any financial
+  consequences. Neither is assumed from a delivery failure alone.
+- Dishanthan will create the manager notification in the actual accepted failure
+  transaction through `NotificationService`, using a durable event-derived
+  deduplication key. Commit event/state/audit/resource effects/notice atomically;
+  rollback on failure. “Immediate” means at that source commit, not dashboard
+  polling. Recipient contract below is also required. Tests must cover replay,
+  reason validation, unauthorized/foreign driver, rollback and completion races.
+
+**Deadline and recipient policy — Dishanthan's logistics requirements, with the
+group/customer/driver owners agreeing the source semantics.**
+
+- Either explicitly approve `scheduled_end_at` as the delivery completion
+  deadline in addition to its existing reservation role, or supply a distinct
+  authoritative deadline with source/timezone, null/legacy and reschedule rules.
+  Do not substitute pickup time or rental end date. Confirm which unfinished
+  statuses are eligible and whether deadline changes create a new alert occurrence.
+  The implemented grace is 30 minutes and does not resolve these source rules.
+- Either explicitly approve latest changed-assignment actor as the sole alert
+  recipient, with the documented peer/area-move cases, or define current owner
+  persistence (e.g. a reviewed `responsible_manager_id` FK) or an area-recipient
+  query policy. Specify multiple managers, no active manager, area/role changes,
+  handover, retired/suspended owner, fallback/escalation, duplicate occurrence
+  versus new-recipient delivery, and historical visibility. No broadcast,
+  automatic handover or fallback was added.
+- Once approved, activate only the matching policy, rerun privacy/race tests and
+  start the isolated worker. Current demo and worker activation remain disabled;
+  test-only explicit mappings remain available to validate the existing worker.
+
+### Audit-turn regression evidence
+
+New contract suite **21**, existing Week 6 API/model/security **216**, Chrome
+**30**, grace policy **39**, late database **33**, and process/persisted race
+**3 + 3** checks passed. Week 1 fresh/upgrade and **132/39/52/67**
+complaint/controller/integration/Apache groups passed; **171 PHP** syntax checks
+passed. Week 3 **129**, offline mail **55 + 8**, shared session/dashboard
+**12 + 8**, and Week 4 **89/41/14/162/116/63** passed. Current logs are
+`tmp/week6-contract-*`; all are ignored and contain synthetic test data.
+Week 5's complete runner also passed: **74/120/19/415/30/198** backend groups,
+legacy upgrade, notification/sanction/version/actor process races, and
+**137/98/113/514/86/66** HTTP/security groups. Week 2 behavior is exercised through
+the existing shared CRUD/authentication/area regressions; no separate Week 2
+suite is claimed.
+The audit reran the existing Week 4 Chrome suite (**47 passed**) and all five
+Week 5 Chrome suites (**35 + 24 + 29 + 26 + 39 = 153 passed**) against the new
+isolated fixtures. Only the disposable Chrome debug-port string was selected
+at runtime; no application/API assertion was replaced or mocked.
+
+Initial Week 4/5 restart was blocked by sandbox process-inspection restrictions;
+then PowerShell Stop-Process failed to stop the verified fixture processes. No
+unidentified service was stopped. Native process termination after executable,
+command-line and fixture-marker checks allowed the successful Week 4 rerun.
+Human acceptance and production compatibility remain **NOT RUN**. No original
+database, production migration, other branch or protected branch was modified.
+
 ## Remaining Week 6 checkpoint — 7 December 2026
 
 This checkpoint supersedes older late-alert statements below. The supported

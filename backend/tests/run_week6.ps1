@@ -32,6 +32,7 @@ try{
  # Fresh fixtures are required for destructive backend checks. Reuse mode only
  # restarts the idempotent manual environment without resetting its accounts.
  if($Fresh){& $php backend/tests/week6_delivery_test.php;if($LASTEXITCODE -ne 0){throw 'Week 6 backend/HTTP tests failed'}}
+ if($Fresh){& $php backend/tests/week6_contract_test.php;if($LASTEXITCODE -ne 0){throw 'Week 6 contract evidence tests failed'}}
  & $php backend/tools/prepare_week6_late_demo.php
  if($LASTEXITCODE -ne 0){throw 'Late scenario preparation failed'}
  # Watcher is isolated, read-only on deliveries, and stops when fixture metadata changes.
