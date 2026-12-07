@@ -26,7 +26,12 @@ function check(ok,label){assert.ok(ok,label);checks++;}
   await command('Page.enable');await command('Runtime.enable');await command('Network.enable');
   // Cosmetic CDN assets must not stall local workflow regressions.
   await command('Network.setBlockedURLs',{urls:['*://fonts.googleapis.com/*','*://fonts.gstatic.com/*','*://lh3.googleusercontent.com/*']});
-  await navigate('/frontend/shared/api.js');await login('admin');
+  await navigate('/frontend/shared/api.js');await login('customer');
+  // Classification edits consume the low/P1 row. Own a fresh row on every run.
+  const created=await api('/complaints',{against_user_id:f.ids.renting_party,category:'Other',subject:'Week5 repeatable classification '+Date.now(),description:'Synthetic browser regression only'});
+  check(created.status===201,'Fresh classification complaint');
+  await login('admin');
+  check((await api('/complaints/'+created.body.data.complaint_id+'/classification',{severity:'low',priority:'P1',expected_version:0})).status===200,'Fresh low/P1 classification');
   await navigate('/frontend/Admin/Complaints%20%26%20Users/index.html');
   await wait("!!document.querySelector('#complaintTable tbody button') && !document.getElementById('severityFilter').disabled");
   check(await evaluate("document.querySelectorAll('#complaintTable th').length===12"),'Severity/priority table columns');

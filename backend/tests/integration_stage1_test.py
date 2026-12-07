@@ -74,7 +74,9 @@ for path in resolved:
                             cwd=ROOT, env=ENV, timeout=20)
     check(result.returncode == 0, "PHP syntax " + path + ": " + result.stdout + result.stderr)
 
-baseline = registry(git("show", "HEAD:backend/routes.php"))
+# The preserved pre-integration route contract must not move when the merge is
+# committed or the same reviewed history is fast-forwarded onto another branch.
+baseline = registry(git("show", "2a362958281c97ff7630701c6737bcac902ebc2e:backend/routes.php"))
 routes_source = (ROOT / "backend/routes.php").read_text(encoding="utf-8")
 routes = registry(routes_source)
 check(routes[:len(baseline)] == baseline, "All original routes, order, owners and role lists preserved exactly")

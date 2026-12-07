@@ -16,7 +16,14 @@ foreach($f['accounts'] as $a){$role=$a['role'];$cookie=demoLogin($role);$r=req('
   $page=req('/backend/api/complaints?per_page=2&page=2&sort=subject&direction=asc',200,$cookie)['data'];check(count($page['items'])===2&&$page['total']>=25,'Complaint paging');
   foreach(['open','under_review','resolved','dismissed','escalated'] as $status){$p=req('/backend/api/complaints?status='.$status,200,$cookie)['data'];check($p['total']>0,'Demo status populated '.$status);foreach($p['items'] as $item)check($item['status']===$status,'Status filter');}
   $p=req('/backend/api/complaints?severity=critical&priority=P1',200,$cookie)['data'];check($p['total']>0,'Severity/priority populated');
-  $p=req('/backend/api/admin/documents?status=pending&per_page=2',200,$cookie)['data'];check(count($p['items'])===2,'Pending doc pagination');$doc=$p['items'][0]['credential_doc_id'];req('/backend/api/admin/documents/'.$doc.'/file',200,$cookie);
+  $pending=(int)$db->query("SELECT COUNT(*) FROM credential_docs WHERE verification_status='pending'")->fetchColumn();
+  $p=req('/backend/api/admin/documents?status=pending&per_page=2',200,$cookie)['data'];
+  check($p['total']===$pending&&count($p['items'])===min(2,$pending),'Pending doc pagination matches persisted state');
+  // Earlier browser runs may have reviewed every pending document. Still verify
+  // paging and authorized streaming against the preserved synthetic documents.
+  $allDocs=req('/backend/api/admin/documents?per_page=2',200,$cookie)['data'];
+  check(count($allDocs['items'])===2,'Document pagination');
+  $doc=$allDocs['items'][0]['credential_doc_id'];req('/backend/api/admin/documents/'.$doc.'/file',200,$cookie);
  }else {req('/backend/api/admin/documents',403,$cookie);req('/backend/api/admin/users',403,$cookie);}
  $notice=req('/backend/api/notifications?per_page=50',200,$cookie)['data'];$count=req('/backend/api/notifications/unread-count',200,$cookie)['data']['count'];
  $s=$db->prepare('SELECT COUNT(*) FROM notifications WHERE user_id=? AND is_read=0');$s->execute([$f['ids'][$role]]);check($count===(int)$s->fetchColumn(),'Persisted unread total '.$role);

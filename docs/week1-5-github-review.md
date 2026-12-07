@@ -1,5 +1,33 @@
 # Week 1–5 integration review
 
+## Existing Admin feature branch continuation
+
+7 December 2026: `feature/admin-ui-updates` was verified locally and on GitHub at
+`2a362958281c97ff7630701c6737bcac902ebc2e`, then fast-forwarded to the reviewed
+integration commit `a5b0b15f052723ad0edac3d29e1bd5a73534cde2`. This preserves the
+complete Admin and group history, including both merge parents, without source
+changes, conflict resolution, cherry-picking or history rewriting.
+
+Post-commit regression exposed test assumptions about the old uncommitted
+checkpoint and reused demo records. The bootstrap test now pins its preserved
+pre-integration route baseline instead of comparing with moving `HEAD`. The
+browser classification test creates its own low/P1 complaint on each run. Native
+document pagination compares with persisted pending totals, including an empty
+queue, and still checks all-document pagination and authorized file streaming.
+These changes affect tests only; no production behavior changed in this continuation.
+
+Fresh checks passed: 472 offline bootstrap checks; all five Week 5 browser suites
+(35 base, 24 workflow, 29 sanction, 26 notification and 39 area checks); 686
+combined native HTTP/demo checks; 419 combined upload/evidence isolation checks;
+29 rate-limit/privacy/reset-origin/file-mail checks; 12 registration identity and
+8 dashboard state/race checks. Combined counts overlap. Original databases and
+production migrations remain untouched. All dependency blockers below remain.
+
+The replacement draft PR targets `dev` from `feature/admin-ui-updates`. After
+verifying the remote branch and replacement PR, PR #26 is to be closed; the
+`integration/admin-dev-week5` branch is retained at the user's explicit request.
+The original integration checkpoint evidence below is historical.
+
 7 December 2026 (Asia/Colombo). Scope: Dishanthan's existing Admin Operations,
 Area Manager, complaints, notifications, email and security work, plus the pending
 integration of group contributions. This is a partial implementation checkpoint
