@@ -34,6 +34,8 @@ function check(value,label){assert.ok(value,label);checks++;}
   async function confirm(){await click(save);await click(save);await wait(`!document.querySelector('${panel}') && !!document.querySelector('.delivery-feedback') && document.querySelector('.assignment-list').getAttribute('aria-busy')==='false'`);}
   async function login(role){const result=await evaluate(`fetch('${base}/backend/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'${role}@week4.test',password:'Week4-Test-Only!42',portal:'${role}'})}).then(r=>r.json())`);check(result.success===true,'synthetic '+role+' login succeeds');}
   await command('Page.enable');await command('Runtime.enable');await command('Network.enable');
+  // Cosmetic CDN availability must not stall document.fonts.ready in local regressions.
+  await command('Network.setBlockedURLs',{urls:['https://fonts.googleapis.com/*','https://fonts.gstatic.com/*','https://lh3.googleusercontent.com/*']});
   try{
     const marker=(await fetch(base+'/frontend/shared/api.js')).headers.get('x-equipify-test-database');check(marker===fixture.database,'browser targets current isolated test database');
     await command('Page.navigate',{url:base+'/frontend/shared/api.js'});await wait("document.readyState==='complete'");await login('area_manager');

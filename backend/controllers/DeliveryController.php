@@ -10,8 +10,12 @@ final class DeliveryController
         Auth::requireActiveAccount();
         Auth::requireRole(['area_manager']);
         $area = AreaManagerController::requireOperationalArea();
-        Response::ok(DeliveryModel::listing($area['area_id'], ListQuery::page(), ListQuery::perPage(),
-            ListQuery::enum('status', ['pending', 'assigned', 'in_transit', 'delivered', 'cancelled'])));
+        $options = $_GET;
+        // Preserve the Week 3 listing convention for legacy callers. Explicit
+        // monitoring/history views use strict filters rather than broadening.
+        if (!array_key_exists('view', $options)) $options['status'] = ListQuery::enum('status', ['pending','assigned','in_transit','delivered','cancelled']);
+        self::respond(static fn() => DeliveryModel::listing($area['area_id'], ListQuery::page(), ListQuery::perPage(),
+            '', DeliveryModel::queryOptions($options)));
     }
 
     public static function availablePersonnel(array $params = []): void

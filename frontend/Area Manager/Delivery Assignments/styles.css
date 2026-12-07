@@ -113,3 +113,12 @@
   .delivery-page .delivery-assignment-actions .delivery-action, .delivery-assignment-dialog .delivery-dialog-actions .delivery-action { flex: 1 1 100%; }
   .delivery-assignment-dialog { padding: 20px; border-radius: 14px; }
 }
+.delivery-views {display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.delivery-view-tab[aria-pressed="true"] {background:var(--color-teal);color:#fff}
+.delivery-dependencies {padding:14px;border:1px solid #dce4eb;border-radius:10px;background:#f6f8fa;line-height:1.6;margin-bottom:12px}
+#deliveryLiveStatus {font-size:13px;color:#526176;margin-bottom:16px;overflow-wrap:anywhere}
+.delivery-query {display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:24px}
+.delivery-query label {display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.delivery-query input,.delivery-query select {width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding:10px 12px;min-height:42px;border:1px solid #cad6e2;border-radius:8px;background:#fff;color:#213951;font:inherit}
+.delivery-query-actions {display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+@media(max-width:400px){.delivery-query{grid-template-columns:minmax(0,1fr)}.delivery-views button{flex:1 1 100%}}

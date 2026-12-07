@@ -5,6 +5,10 @@
   var pageLabel = document.getElementById('deliveryPage'), summary = document.getElementById('deliverySummary');
   var refresh = document.getElementById('refreshBtn'), filters = document.querySelectorAll('.filter-tab');
   var assignmentSupported = false, dialog = null, dialogEpoch = 0, notice = null, serverTime = '';
+  var queryForm = document.getElementById('deliveryFilters'), viewTabs = document.querySelectorAll('.delivery-view-tab');
+  var liveStatus = document.getElementById('deliveryLiveStatus'), query = {}, pollTimer = null;
+  var requestedView = new URLSearchParams(window.location.search).get('view');
+  var view = ['all','active','history','returns'].includes(requestedView) ? requestedView : 'all';
   var statuses = {
     pending: 'Pending', assigned: 'Assigned', in_transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled'
   };
@@ -38,8 +42,12 @@
     if (refresh) refresh.disabled = true;
     if (pageLabel) pageLabel.textContent = '';
     if (summary) summary.textContent = '';
+    if (queryForm) {
+      updateOptions(queryForm.elements.personnel_id, [], 'user_id', 'full_name', 'All personnel');
+      updateOptions(queryForm.elements.vehicle_id, [], 'vehicle_id', 'plate_number', 'All vehicles');
+    }
   }
-  function stop() { stopped = true; clear(); }
+  function stop() { stopped = true; clearInterval(pollTimer); clear(); if (queryForm) queryForm.reset(); if (liveStatus) liveStatus.textContent = ''; }
   EquipifyApi.onSessionChange(stop);
   document.addEventListener('visibilitychange', function () { clear(); if (active()) load(page); });
   window.addEventListener('pagehide', stop);
@@ -99,6 +107,10 @@
       schedule.append(time);
     } else schedule.append(element('span', 'delivery-unscheduled', 'Not scheduled'));
     card.append(header, route, schedule);
+    var timestamps = element('div', 'delivery-resources');
+    timestamps.append(element('p', '', 'Last updated: ' + (delivery.updated_at || 'Unknown') + (delivery.updated_at ? ' (Sri Lanka)' : '')));
+    if (delivery.status === 'delivered') timestamps.append(element('p', '', 'Completed: ' + (delivery.completed_at || 'Unknown: legacy completion has no audit timestamp') + (delivery.completed_at ? ' (Sri Lanka)' : '')));
+    card.append(timestamps);
     if (assignmentSupported) {
       var resources = element('div', 'delivery-resources');
       resources.append(element('p', '', 'Personnel: ' + (delivery.delivery_personnel_name || 'Not reserved')));
@@ -227,25 +239,58 @@
     panel.addEventListener('cancel', function (event) { event.preventDefault(); dismiss.click(); });
     panel.showModal(); (reason || start || save).focus();
   }
-  async function load(target) {
+  function updateOptions(select, rows, key, label, heading) {
+    if (!select) return;
+    var selected = select.value, first = element('option', '', heading); first.value = '';
+    select.replaceChildren(first);
+    rows.forEach(function (row) { var option = element('option', '', row[label]); option.value = String(row[key]); select.append(option); });
+    if (selected && !Array.from(select.options).some(function (option) { return option.value === selected; })) {
+      var missing = element('option', '', 'Unavailable selection'); missing.value = selected; select.append(missing);
+    }
+    select.value = selected;
+  }
+  function updateViewTabs() {
+    viewTabs.forEach(function (tab) { tab.setAttribute('aria-pressed', String(tab.dataset.view === view)); });
+  }
+  async function load(target, quiet) {
     if (busy || !active()) return;
+    if (view === 'returns') {
+      list.setAttribute('aria-busy', 'false');
+      if (refresh) refresh.disabled = false;
+      showState('empty', 'Return assignments unavailable', 'Customer return request creation and a verified rental-to-delivery contract are not available. No return records are generated.');
+      previous.disabled = next.disabled = true;
+      if (summary) summary.textContent = 'Return workflow dependency pending';
+      if (pageLabel) pageLabel.textContent = 'Unavailable';
+      if (liveStatus) liveStatus.textContent = 'Return requests are not connected.';
+      return;
+    }
     var version = generation;
     busy = true; list.setAttribute('aria-busy', 'true'); previous.disabled = next.disabled = true;
     if (refresh) refresh.disabled = true;
     if (summary) summary.textContent = 'Loading deliveries…';
     if (pageLabel) pageLabel.textContent = 'Loading';
-    showState('loading', 'Loading deliveries', 'Getting the latest delivery updates for your area.');
+    if (!quiet) showState('loading', 'Loading deliveries', 'Getting the latest delivery updates for your area.');
     try {
-      var res = await EquipifyApi.query('/area-manager/deliveries', {page: target, per_page: 10, status: status});
+      var res = await EquipifyApi.query('/area-manager/deliveries', Object.assign({}, query, {page: target, per_page: query.per_page || 10, status: status, view: view}));
       if (version !== generation || !active()) return;
       if (!res.ok) {
+        if (queryForm) {
+          updateOptions(queryForm.elements.personnel_id, [], 'user_id', 'full_name', 'All personnel');
+          updateOptions(queryForm.elements.vehicle_id, [], 'vehicle_id', 'plate_number', 'All vehicles');
+        }
         showState('error', res.status === 409 ? 'Area access unavailable' : 'Unable to load deliveries', res.error);
         if (summary) summary.textContent = 'Deliveries unavailable';
+        if (liveStatus) liveStatus.textContent = 'Refresh failed. Delivery information is unavailable; retry when access or connection is restored.';
         if (pageLabel) pageLabel.textContent = '—';
         return;
       }
       assignmentSupported = res.data.assignment_supported === true;
       serverTime = res.data.server_time || '';
+      if (queryForm && res.data.filter_options) {
+        updateOptions(queryForm.elements.personnel_id, res.data.filter_options.personnel, 'user_id', 'full_name', 'All personnel');
+        updateOptions(queryForm.elements.vehicle_id, res.data.filter_options.vehicles, 'vehicle_id', 'plate_number', 'All vehicles');
+      }
+      if (liveStatus) liveStatus.textContent = 'Last refreshed: ' + serverTime + '. Refreshes every 30 seconds while visible; paused during delivery dialogs.';
       var mode = document.querySelector('.delivery-view-only');
       if (mode) mode.textContent = assignmentSupported ? 'Delivery reservations' : 'Read-only overview';
       page = res.data.page; list.replaceChildren();
@@ -264,5 +309,18 @@
   filters.forEach(function (tab) { tab.onclick = function () { return setFilter(tab.dataset.filter === 'all' ? '' : tab.dataset.filter); }; });
   previous.onclick = function () { return load(page - 1); }; next.onclick = function () { return load(page + 1); };
   if (refresh) refresh.onclick = function () { return load(page); };
+  function applyFilters() {
+    if (!active()) return;
+    query = {};
+    if (queryForm) new FormData(queryForm).forEach(function (value, key) { if (value) query[key] = value; });
+    generation++; busy = false; closeDialog(); load(1);
+  }
+  if (queryForm) {
+    queryForm.onsubmit = function (event) { event.preventDefault(); applyFilters(); };
+    queryForm.onreset = function () { setTimeout(function () { if (!stopped) { status = ''; filters.forEach(function (tab) { tab.classList.toggle('is-active', tab.dataset.filter === 'all'); tab.setAttribute('aria-pressed', String(tab.dataset.filter === 'all')); }); applyFilters(); } }, 0); };
+  }
+  viewTabs.forEach(function (tab) { tab.onclick = function () { if (!active()) return; view = tab.dataset.view; status = ''; updateViewTabs(); filters.forEach(function (filter) { filter.classList.toggle('is-active', filter.dataset.filter === 'all'); filter.setAttribute('aria-pressed', String(filter.dataset.filter === 'all')); }); generation++; busy = false; closeDialog(); load(1); }; });
+  updateViewTabs();
+  pollTimer = setInterval(function () { if (active() && !busy && !dialog && view !== 'returns' && !list.contains(document.activeElement)) load(page, true); }, 30000);
   load(1);
 })();

@@ -15,26 +15,89 @@ final class DeliveryModel
         throw new LogicException('Rental payment and logistics persistence is not available; delivery creation is blocked.');
     }
 
-    public static function listing(int $areaId, int $page, int $perPage, string $status = ''): array
+    /** Validate list input without silently broadening an invalid filter. */
+    public static function queryOptions(array $input): array
     {
+        $options = [];
+        foreach (['view','status','q','from','to','personnel_id','vehicle_id','sort','direction','type'] as $key) {
+            $value = $input[$key] ?? '';
+            if (!is_string($value)) throw new DomainException('Invalid delivery filter: ' . $key . '.', 422);
+            $options[$key] = trim($value);
+        }
+        $options['view'] = $options['view'] ?: 'all';
+        $options['sort'] = $options['sort'] ?: 'created_at';
+        $options['direction'] = $options['direction'] ?: 'desc';
+        if ($options['view'] === 'returns' || $options['type'] !== '') {
+            throw new DomainException('Return request and delivery type contracts are not available.', 409);
+        }
+        foreach (['view'=>['all','active','history'], 'status'=>['','pending','assigned','in_transit','delivered','cancelled'],
+            'sort'=>['created_at','scheduled_at','updated_at','delivery_id','status','completed_at'], 'direction'=>['asc','desc']] as $key=>$allowed) {
+            if (!in_array($options[$key], $allowed, true)) throw new DomainException('Invalid delivery filter: ' . $key . '.', 422);
+        }
+        if (mb_strlen($options['q']) > 100 || preg_match('/[\x00-\x1f\x7f]/', $options['q'])) throw new DomainException('Search must be at most 100 characters.', 422);
+        foreach (['from','to'] as $key) {
+            if ($options[$key] === '') continue;
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $options[$key], new DateTimeZone('Asia/Colombo'));
+            if (!$date || $date->format('Y-m-d') !== $options[$key] || $options[$key] < '1000-01-01' || $options[$key] > '9998-12-31') {
+                throw new DomainException('Use valid scheduled dates in YYYY-MM-DD format.', 422);
+            }
+        }
+        if ($options['from'] !== '' && $options['to'] !== '' && $options['from'] > $options['to']) throw new DomainException('End date must not precede start date.', 422);
+        foreach (['personnel_id','vehicle_id'] as $key) {
+            if ($options[$key] !== '' && (!preg_match('/\A[1-9][0-9]{0,9}\z/D', $options[$key]) || (float)$options[$key] > 2147483647)) {
+                throw new DomainException('Use valid personnel and vehicle identifiers.', 422);
+            }
+        }
+        return $options;
+    }
+
+    public static function listing(int $areaId, int $page, int $perPage, string $status = '', array $filters = []): array
+    {
+        $filters = self::queryOptions($filters + ['status'=>$status]);
         $ready = self::assignmentSupported();
         $perPage = max(1, min(50, $perPage));
-        $where = 'd.area_id = ?' . ($status === '' ? '' : ' AND d.status = ?');
-        $args = $status === '' ? [$areaId] : [$areaId, $status];
+        $where = 'd.area_id = ?'; $args = [$areaId];
+        if ($filters['view'] === 'active') $where .= " AND d.status IN ('assigned','in_transit')";
+        if ($filters['view'] === 'history') $where .= " AND d.status IN ('delivered','cancelled')";
+        if ($filters['status'] !== '') { $where .= ' AND d.status = ?'; $args[] = $filters['status']; }
+        if ($filters['q'] !== '') {
+            // LOCATE treats %, _ and SQL syntax as literal reference text.
+            $where .= ' AND (LOCATE(?, COALESCE(d.related_reference,\'\')) > 0 OR CAST(d.delivery_id AS CHAR) = ?)';
+            array_push($args, $filters['q'], $filters['q']);
+        }
+        foreach (['personnel_id'=>'delivery_personnel_id','vehicle_id'=>'vehicle_id'] as $key=>$column) {
+            if ($filters[$key] !== '') { $where .= ' AND d.' . $column . ' = ?'; $args[] = $filters[$key]; }
+        }
+        if ($filters['from'] !== '') { $where .= ' AND d.scheduled_at >= ?'; $args[] = $filters['from'] . ' 00:00:00'; }
+        if ($filters['to'] !== '') {
+            $where .= ' AND d.scheduled_at < ?';
+            $args[] = (new DateTimeImmutable($filters['to'], new DateTimeZone('Asia/Colombo')))->modify('+1 day')->format('Y-m-d') . ' 00:00:00';
+        }
         $db = getDbConnection();
         $stmt = $db->prepare('SELECT COUNT(*) FROM deliveries d WHERE ' . $where);
         $stmt->execute($args);
         $total = (int) $stmt->fetchColumn();
         $page = max(1, min($page, max(1, (int) ceil($total / $perPage))));
         $stmt = $db->prepare('SELECT d.delivery_id, d.related_reference, d.pickup_address, d.delivery_address,
-            d.scheduled_at, d.status, d.created_at, d.delivery_personnel_id, d.vehicle_id,
+            d.scheduled_at, d.status, d.created_at, d.updated_at, d.delivery_personnel_id, d.vehicle_id,
+            CASE WHEN d.status = \'delivered\' THEN (SELECT MAX(a.created_at) FROM delivery_actions a
+                WHERE a.delivery_id=d.delivery_id AND a.new_status=\'delivered\') ELSE NULL END AS completed_at,
             personnel.full_name AS delivery_personnel_name, v.plate_number AS vehicle_plate, v.vehicle_type, ' .
             ($ready ? 'd.scheduled_end_at, d.assignment_version' : 'NULL AS scheduled_end_at, 0 AS assignment_version') .
             ' FROM deliveries d LEFT JOIN users personnel ON personnel.user_id = d.delivery_personnel_id LEFT JOIN vehicles v ON v.vehicle_id = d.vehicle_id WHERE ' . $where .
-            ' ORDER BY d.created_at DESC, d.delivery_id DESC LIMIT ' . $perPage . ' OFFSET ' . (($page - 1) * $perPage));
+            ' ORDER BY ' . ($filters['sort']==='completed_at' ? 'completed_at' : 'd.'.$filters['sort']) . ' ' . $filters['direction'] .
+            ', d.delivery_id ' . $filters['direction'] . ' LIMIT ' . $perPage . ' OFFSET ' . (($page - 1) * $perPage));
         $stmt->execute($args);
-        return ['items' => $stmt->fetchAll(), 'page' => $page, 'per_page' => $perPage,
+        $items = $stmt->fetchAll();
+        $people = $db->prepare('SELECT DISTINCT u.user_id, u.full_name FROM deliveries d JOIN users u ON u.user_id=d.delivery_personnel_id WHERE d.area_id=? ORDER BY u.full_name,u.user_id');
+        $people->execute([$areaId]);
+        $vehicles = $db->prepare('SELECT DISTINCT v.vehicle_id, v.plate_number FROM deliveries d JOIN vehicles v ON v.vehicle_id=d.vehicle_id WHERE d.area_id=? ORDER BY v.plate_number,v.vehicle_id');
+        $vehicles->execute([$areaId]);
+        return ['items' => $items, 'page' => $page, 'per_page' => $perPage,
             'total' => $total, 'total_pages' => (int) ceil($total / $perPage), 'assignment_supported' => $ready,
+            'view'=>$filters['view'], 'filter_options'=>['personnel'=>$people->fetchAll(),'vehicles'=>$vehicles->fetchAll()],
+            'capabilities'=>['return_requests'=>false,'delivery_type'=>false,'equipment_reference'=>false,'failed_alerts'=>false,'late_alerts'=>false,
+                'completion_time'=>'delivery_actions; absent legacy audit remains unknown'],
             'server_time' => (new DateTimeImmutable('now',new DateTimeZone('Asia/Colombo')))->format(DateTimeInterface::ATOM),
             'timezone' => 'Asia/Colombo'];
     }

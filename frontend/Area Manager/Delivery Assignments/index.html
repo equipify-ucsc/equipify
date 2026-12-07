@@ -152,6 +152,26 @@
         </div>
       </div>
 
+      <div class="delivery-views" role="group" aria-label="Delivery views">
+        <button type="button" class="btn-outline delivery-view-tab" data-view="all" aria-pressed="true">Assignments</button>
+        <button type="button" class="btn-outline delivery-view-tab" data-view="active" aria-pressed="false">Live active board</button>
+        <button type="button" class="btn-outline delivery-view-tab" data-view="history" aria-pressed="false">Delivery history</button>
+        <button type="button" class="btn-outline delivery-view-tab" data-view="returns" aria-pressed="false">Return assignments</button>
+      </div>
+      <p class="delivery-dependencies" id="deliveryCapabilities">Return requests and outbound/return types await the customer rental contract. Late alerts await an approved deadline/grace rule; failed alerts await a supported failed status. Equipment and failure details are unavailable.</p>
+      <p id="deliveryLiveStatus" role="status">Visible lists refresh every 30 seconds while no delivery dialog is open.</p>
+      <form id="deliveryFilters" class="delivery-query" aria-label="Search delivery records">
+        <label>Reference or exact delivery ID<input class="input-standard" type="search" name="q" maxlength="100"></label>
+        <label>Scheduled from<input class="input-standard" type="date" name="from"></label>
+        <label>Scheduled through<input class="input-standard" type="date" name="to"></label>
+        <label>Delivery personnel<select class="input-standard" name="personnel_id"><option value="">All personnel</option></select></label>
+        <label>Vehicle<select class="input-standard" name="vehicle_id"><option value="">All vehicles</option></select></label>
+        <label>Delivery type<select class="input-standard" disabled aria-describedby="deliveryCapabilities"><option>Unavailable: request contract pending</option></select></label>
+        <label>Sort by<select class="input-standard" name="sort"><option value="created_at">Created</option><option value="scheduled_at">Scheduled</option><option value="updated_at">Last updated</option><option value="delivery_id">Delivery ID</option><option value="status">Status</option><option value="completed_at">Completed</option></select></label>
+        <label>Order<select class="input-standard" name="direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>
+        <label>Per page<select class="input-standard" name="per_page"><option>10</option><option>25</option><option>50</option></select></label>
+        <div class="delivery-query-actions"><button class="btn-primary" type="submit">Apply filters</button><button class="btn-outline" type="reset">Reset filters</button></div>
+      </form>
       <!-- Status filter -->
       <div class="filter-tabs" role="group" aria-label="Filter deliveries by status">
         <button class="filter-tab is-active" type="button" data-filter="all" aria-pressed="true" aria-controls="deliveryList">All deliveries</button>
