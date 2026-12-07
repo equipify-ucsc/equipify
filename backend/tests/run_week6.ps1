@@ -32,5 +32,24 @@ try{
  # Fresh fixtures are required for destructive backend checks. Reuse mode only
  # restarts the idempotent manual environment without resetting its accounts.
  if($Fresh){& $php backend/tests/week6_delivery_test.php;if($LASTEXITCODE -ne 0){throw 'Week 6 backend/HTTP tests failed'}}
+ & $php backend/tools/prepare_week6_late_demo.php
+ if($LASTEXITCODE -ne 0){throw 'Late scenario preparation failed'}
+ # Watcher is isolated, read-only on deliveries, and stops when fixture metadata changes.
+ # Reusing this runner retains a matching live checker rather than spawning duplicates.
+ $current=Get-Content $metadata -Raw|ConvertFrom-Json
+ $alertConfig=($env:EQUIPIFY_DELIVERY_DEADLINE_SOURCE+'|'+$env:EQUIPIFY_DELIVERY_MANAGER_SOURCE+'|'+$env:EQUIPIFY_DELIVERY_GRACE_MINUTES)
+ $enabled=$env:EQUIPIFY_DELIVERY_DEADLINE_SOURCE -eq 'scheduled_end_at' -and $env:EQUIPIFY_DELIVERY_MANAGER_SOURCE -eq 'assigned_by'
+ $checker=$null
+ if($current.PSObject.Properties.Name -contains 'alert_pid'){
+  $candidate=Get-CimInstance Win32_Process -Filter "ProcessId=$($current.alert_pid)" -ErrorAction SilentlyContinue
+  if($candidate -and $candidate.ExecutablePath -eq [IO.Path]::GetFullPath($php) -and $candidate.CommandLine.Contains($root+'/backend/tools/check_delivery_alerts.php')){$checker=$candidate}
+ }
+ if($checker -and (!$enabled -or $current.alert_config -ne $alertConfig)){Stop-Process -Id $checker.ProcessId;$checker=$null}
+ if($enabled -and !$checker){
+  $checker=Start-Process $php -ArgumentList @(('"'+$root+'/backend/tools/check_delivery_alerts.php"'),'--watch') -WindowStyle Hidden -PassThru -RedirectStandardOutput "$root/tmp/week6-alert-out.log" -RedirectStandardError "$root/tmp/week6-alert-error.log"
+  $current|Add-Member -Force alert_pid $checker.Id
+  $current|Add-Member -Force alert_config $alertConfig
+  $current|ConvertTo-Json -Depth 8|Set-Content $metadata
+ }
  'READY: http://127.0.0.1:18106/frontend/Area%20Manager/Delivery%20Assignments/index.html (isolated synthetic logistics only)'
 }finally{foreach($key in $old.Keys){[Environment]::SetEnvironmentVariable($key,$old[$key],'Process')};Pop-Location}

@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/db_config.php';
 require_once __DIR__ . '/AreaManagerModel.php';
 require_once __DIR__ . '/../services/NotificationService.php';
+require_once __DIR__ . '/../services/DeliveryLateAlertService.php';
 
 final class DeliveryModel
 {
@@ -89,6 +90,8 @@ final class DeliveryModel
             ', d.delivery_id ' . $filters['direction'] . ' LIMIT ' . $perPage . ' OFFSET ' . (($page - 1) * $perPage));
         $stmt->execute($args);
         $items = $stmt->fetchAll();
+        $now=DeliveryLateAlertService::databaseNow();
+        $items=array_map(static fn(array $row):array=>$row+DeliveryAlertPolicy::forRecord($row,$now),$items);
         $people = $db->prepare('SELECT DISTINCT u.user_id, u.full_name FROM deliveries d JOIN users u ON u.user_id=d.delivery_personnel_id WHERE d.area_id=? ORDER BY u.full_name,u.user_id');
         $people->execute([$areaId]);
         $vehicles = $db->prepare('SELECT DISTINCT v.vehicle_id, v.plate_number FROM deliveries d JOIN vehicles v ON v.vehicle_id=d.vehicle_id WHERE d.area_id=? ORDER BY v.plate_number,v.vehicle_id');
@@ -96,7 +99,7 @@ final class DeliveryModel
         return ['items' => $items, 'page' => $page, 'per_page' => $perPage,
             'total' => $total, 'total_pages' => (int) ceil($total / $perPage), 'assignment_supported' => $ready,
             'view'=>$filters['view'], 'filter_options'=>['personnel'=>$people->fetchAll(),'vehicles'=>$vehicles->fetchAll()],
-            'capabilities'=>['return_requests'=>false,'delivery_type'=>false,'equipment_reference'=>false,'failed_alerts'=>false,'late_alerts'=>false,
+            'capabilities'=>['return_requests'=>false,'delivery_type'=>false,'equipment_reference'=>false,'failed_alerts'=>false,'late_alerts'=>DeliveryLateAlertService::supported(),
                 'completion_time'=>'delivery_actions; absent legacy audit remains unknown'],
             'server_time' => (new DateTimeImmutable('now',new DateTimeZone('Asia/Colombo')))->format(DateTimeInterface::ATOM),
             'timezone' => 'Asia/Colombo'];

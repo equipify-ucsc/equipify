@@ -1,6 +1,142 @@
 # Dishanthan Week 6 — delivery monitoring and history
 
 Developer: S. Dishanthan (24000485), Group 49, UCSC.
+
+## Remaining Week 6 checkpoint — 7 December 2026
+
+This checkpoint supersedes older late-alert statements below. The supported
+delivery board, history, filters, database notifications and area controls are
+implemented. Full Week 6 remains partial because return intake and failed-state
+contracts are absent. Human acceptance remains **NOT RUN**.
+
+Refreshed `origin` before implementation: `origin/dev` remains `3baa197` (PR #24),
+already integrated into this branch. Reviewed the latest password-reset, staff,
+admin-document and messaging integrations and the delivery/notification schema;
+none establishes return-request persistence or a failed-delivery lifecycle.
+Preserved and reviewed the existing uncommitted late-alert work. No other branch,
+production database, production migration, permission registration or Week 7 work
+was changed.
+
+### Approved grace and pending mappings
+
+The late policy defaults to the newly approved **30 minutes**, in Asia/Colombo.
+At deadline plus 30 minutes the unfinished record is late (inclusive boundary).
+Completed/cancelled/unknown states and missing or corrupt schedules do not alert.
+Configuration arithmetic is bounded; an invalid grace setting fails closed.
+
+The grace approval alone does not establish which reservation field represents
+the delivery completion deadline or which manager owns its alerts. The prior
+uncommitted implementation incorrectly described both mappings as approved and
+enabled them by default. That has been corrected. A clarification is pending for
+`scheduled_end_at` as completion deadline and `assigned_by` as sole responsible
+manager. Until approved, the application leaves late capability disabled and
+shows deadline unavailable. Explicit test processes use these mappings to verify
+the implementation; that is not evidence of an approved business contract.
+
+After those mappings are approved, server configuration uses
+`EQUIPIFY_DELIVERY_DEADLINE_SOURCE=scheduled_end_at` and
+`EQUIPIFY_DELIVERY_MANAGER_SOURCE=assigned_by`; the optional
+`EQUIPIFY_DELIVERY_GRACE_MINUTES` defaults to 30. These are server settings, never
+request parameters. No schema change is needed for this supported mapping.
+
+`DeliveryLateAlertService` scans eligible unfinished records in finite keyset
+batches and checks each under area/recipient/delivery locks. It writes through
+the real `NotificationService` and existing unique recipient/event index.
+Delivery ID plus deadline identifies an occurrence; repeated scans and grace
+changes do not duplicate it, while a new deadline is a new occurrence. The
+checker validates the current active area and current active responsible manager
+and rolls back a failed notification write. It never changes delivery state.
+Notification reads/counts/read operations hide old-area or reassigned-manager
+late events. Existing complaint/assignment notice behavior is retained.
+
+### Isolated environment and automation
+
+`backend/tests/run_week6.ps1` prepares/reuses the synthetic localhost environment.
+No user-created test records are needed. It retains the existing 42 logistics
+records across the two areas (plus the assignment changed by API tests), and
+adds overdue, within-grace and future-deadline synthetic scenarios automatically
+when the explicit mappings are enabled. Reuse preserves accounts and scenarios.
+The current review environment keeps those mappings disabled pending approval.
+
+When enabled, the runner starts the owned CLI checker hidden, checking every
+30 seconds independently of page traffic. Reuse verifies the checker executable
+and command line; changed configuration restarts that owned checker. Replacement
+of fixture metadata stops an old watcher. No OS scheduled task or production
+worker was installed. Alerts therefore have up to one polling interval of
+detection latency. Persistent production worker deployment is outside this
+localhost authorization.
+
+The isolated demo tool was exercised separately with explicit test mappings:
+first preparation created the three real scheduled synthetic scenarios; reuse
+preserved them; first CLI scan created **1** late notice and the second created
+**0** with **1 duplicate**. The original demo metadata was restored afterwards.
+No return/failure facts were manufactured.
+
+Current localhost links:
+
+- [Login](http://127.0.0.1:18106/frontend/Area%20Manager/Login/index.html)
+- [Assignments](http://127.0.0.1:18106/frontend/Area%20Manager/Delivery%20Assignments/index.html)
+- [Active board](http://127.0.0.1:18106/frontend/Area%20Manager/Delivery%20Assignments/index.html?view=active)
+- [History](http://127.0.0.1:18106/frontend/Area%20Manager/Delivery%20Assignments/index.html?view=history)
+- [Notifications](http://127.0.0.1:18106/frontend/Area%20Manager/Notifications/index.html)
+
+Synthetic manager logins: `area_manager@week4.test` (local) and
+`manager_foreign@week4.test` (other area). Password: `Week4-Test-Only!42`.
+Driver: `delivery_personnel@week4.test`, same password. Test local history,
+pagination, live refresh, literal reference search and area switching; return
+assignment shows its explicit unavailable state. No late/failed manager alert
+is claimed in the current disabled configuration.
+
+### New automated evidence
+
+Counts below are actual reruns for this checkpoint; overlapping suites must not
+be added together. Ignored artifacts and logs are under `tmp/week6-current-*`.
+
+| Check | Actual result |
+| --- | --- |
+| Week 6 model/API/security | **216 passed**, including malformed filters, foreign-area resources, role/account restrictions, assignment replay and stale versions |
+| Grace policy | **39 passed**, including before/at/after boundary, date rollover, terminal states, invalid schedules/configuration and disabled mappings |
+| Real late-event database tests | **33 passed**, including recipient privacy/reassignment, rollback/retry, rescheduling, unavailable dedup schema, batch starvation and repeated sweeps |
+| Separate-process late races | **3 race assertions + 3 persisted assertions passed**; duplicate check and cancellation races |
+| Week 6 Chrome | **30 passed**, actual polling/dialog pause, history/filter/pagination, four widths, literal XSS and session/area cleanup |
+| Week 4 runner | **89 + 41 + 14 + 162 + 116 + 63 passed**; concurrency includes 22 worker transactions |
+| Week 4 Chrome | **47 passed** |
+| Five Week 5 Chrome suites | **35 + 24 + 29 + 26 + 39 = 153 passed**; shared disposable Chrome debug port selected at runtime |
+| Week 5 runner | **74/120/19/415/30/198** backend groups; **137/98/113/514/86/66** HTTP/security groups and all notification/sanction/version/actor races passed; legacy upgrade passed |
+| Week 1 | **37 fresh migrations**, legacy upgrade, **132 complaint / 39 controller / 52 integration / 67 Apache/API/security** passed |
+| Week 3 and offline mail | **129 / 55 / 8 passed** |
+| Shared session/dashboard | **12 / 8 passed** |
+| Syntax | **170 PHP / 115 JavaScript** passed |
+
+Initial attempts are not hidden: the late test safety guard rejected a missing
+isolated-port setting, and an old race fixture had no running database. Those
+passed after starting the workspace-owned database on 13307 and supplying the
+required environment. Headless Chrome crashed under the execution sandbox and
+Week 1 Apache rejected DocumentRoot there; both passed when run outside that
+sandbox against the same isolated localhost resources. Two optional legacy
+checks selected absent databases from stale master-review metadata/defaults;
+they were not counted as passes. The current Week 1 runner and Week 4/5/6 security
+suites passed against explicitly selected synthetic fixtures instead.
+One browser invocation used a nonexistent review-suite filename; the intended
+workflow suite was then run and passed its 24 checks. No test assertion was
+skipped or converted into a pass. Week 2 behavior is covered through the existing
+shared CRUD/authentication/area regressions; no separate Week 2 suite is claimed.
+
+### Remaining blockers
+
+1. Return assignment needs the authoritative durable customer return request,
+   unique identity, rental/equipment references, destinations and area ownership.
+   No such integrated contract exists in `origin/dev`.
+2. Immediate failed alerts need a legal failed state/action, authorized actor,
+   reason, retry/terminal policy and resource-release contract. No failed status
+   was added or simulated; unsupported transitions remain rejected.
+3. Late-alert activation awaits the deadline and responsible-manager mappings
+   above. The approved 30-minute policy and independently testable worker are
+   implemented, but the current demo does not claim activated late alerts.
+4. Production compatibility/deployment and human acceptance were not performed.
+
+Existing Draft PR **#27** remains the only review destination, on
+`feature/admin-ui-updates` into `dev`. Historical evidence follows below.
 Date: 7 December 2026, Asia/Colombo.
 
 **Partial Week 6 implementation. Human manual testing NOT RUN.** No deployment,

@@ -31,7 +31,15 @@ final class NotificationModel
     {
         if (!self::eventKeysSupported()) return '1=1';
         // New complaint events never become a side channel after a role change.
-        return "(event_key IS NULL OR event_key NOT LIKE 'complaint:%' OR EXISTS (SELECT 1 FROM users nr WHERE nr.user_id=notifications.user_id AND nr.role<>'area_manager' AND ((event_key NOT LIKE 'complaint:%:submitted' AND event_key NOT LIKE 'complaint:%:escalation') OR (nr.role='admin' AND nr.account_status='active'))))";
+        $late="(event_key IS NULL OR event_key NOT LIKE 'delivery:%:late:%')";
+        $tables=(int)getDbConnection()->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('deliveries','area_managers','users','areas')")->fetchColumn();
+        if($tables===4)$late="(event_key IS NULL OR event_key NOT LIKE 'delivery:%:late:%' OR EXISTS (
+                SELECT 1 FROM deliveries nd JOIN area_managers nm ON nm.user_id=notifications.user_id
+                JOIN users nu ON nu.user_id=nm.user_id JOIN areas na ON na.area_id=nm.area_id
+                WHERE nd.delivery_id=CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(notifications.event_key,':',2),':',-1) AS UNSIGNED)
+                AND nd.assigned_by=notifications.user_id AND nd.area_id=nm.area_id
+                AND na.is_active=1 AND nu.role='area_manager' AND nu.account_status='active'))";
+        return "(event_key IS NULL OR event_key NOT LIKE 'complaint:%' OR EXISTS (SELECT 1 FROM users nr WHERE nr.user_id=notifications.user_id AND nr.role<>'area_manager' AND ((event_key NOT LIKE 'complaint:%:submitted' AND event_key NOT LIKE 'complaint:%:escalation') OR (nr.role='admin' AND nr.account_status='active')))) AND ".$late;
     }
 
     public static function unreadCount(int $userId): int

@@ -158,7 +158,7 @@
         <button type="button" class="btn-outline delivery-view-tab" data-view="history" aria-pressed="false">Delivery history</button>
         <button type="button" class="btn-outline delivery-view-tab" data-view="returns" aria-pressed="false">Return assignments</button>
       </div>
-      <p class="delivery-dependencies" id="deliveryCapabilities">Return requests and outbound/return types await the customer rental contract. Late alerts await an approved deadline/grace rule; failed alerts await a supported failed status. Equipment and failure details are unavailable.</p>
+      <p class="delivery-dependencies" id="deliveryCapabilities">Return requests and outbound/return types await the customer rental contract. Late alerts use a 30-minute grace period when the completion deadline and responsible-manager mappings are enabled; automatic notifications require the background checker. Failed alerts await a supported failed status. Equipment and failure details are unavailable.</p>
       <p id="deliveryLiveStatus" role="status">Visible lists refresh every 30 seconds while no delivery dialog is open.</p>
       <form id="deliveryFilters" class="delivery-query" aria-label="Search delivery records">
         <label>Reference or exact delivery ID<input class="input-standard" type="search" name="q" maxlength="100"></label>

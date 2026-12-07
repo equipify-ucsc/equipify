@@ -26,7 +26,8 @@ check(listing(['personnel_id'=>(string)$f['ids']['driver_foreign']])['total']===
 check(listing(['vehicle_id'=>(string)$f['vehicles']['foreign']])['total']===0,'Foreign vehicle filter does not widen area');
 check(listing(['view'=>'history','from'=>$f['date'],'to'=>$f['date']])['total']===12,'Scheduled date inclusive bounds');
 check(listing(['view'=>'active','status'=>'delivered'])['total']===0,'Combined filters intersect');
-foreach(['return_requests','delivery_type','equipment_reference','late_alerts','failed_alerts'] as $cap)check($active['capabilities'][$cap]===false,'Unsupported capability '.$cap);
+foreach(['return_requests','delivery_type','equipment_reference','failed_alerts'] as $cap)check($active['capabilities'][$cap]===false,'Unsupported capability '.$cap);
+check($active['capabilities']['late_alerts']===DeliveryAlertPolicy::mappingsApproved(),'Late capability follows explicit mapping configuration');
 foreach([['view'=>'returns'],['type'=>'return'],['type'=>'outbound']] as $q)rejects(fn()=>listing($q),409);
 foreach([['view'=>[]],['status'=>'failed'],['sort'=>'delivery_id; DROP TABLE users'],['direction'=>'DESC;'],['from'=>'2026-02-30'],['from'=>'2026-12-02','to'=>'2026-12-01'],['to'=>'9999-12-31'],['personnel_id'=>'-1'],['vehicle_id'=>'1 OR 1=1'],['q'=>str_repeat('x',101)]] as $q)rejects(fn()=>listing($q),422);
 check((int)$db->query('SELECT COUNT(*) FROM notifications')->fetchColumn()===$before,'Read queries do not emit guessed alerts');
@@ -54,4 +55,4 @@ $foreign=login('manager_foreign');$rows=req($path.'?view=all',200,$foreign)['dat
 $db->prepare("UPDATE users SET account_status='suspended' WHERE user_id=?")->execute([$f['ids']['area_manager']]);
 try{req($path,403,$c);}finally{$db->prepare("UPDATE users SET account_status='active' WHERE user_id=?")->execute([$f['ids']['area_manager']]);}
 req($path,401,$c);$c=login('area_manager');req('/auth/logout',200,$c,[]);req($path,401,$c);
-echo "PASS: $checks Week 6 real model/HTTP/filter/history/authorization/idempotency checks. Late/failed/return integration BLOCKED, not simulated.\n";
+echo "PASS: $checks Week 6 real model/HTTP/filter/history/authorization/idempotency checks. Return/failed integration BLOCKED; late capability follows explicit configuration.\n";

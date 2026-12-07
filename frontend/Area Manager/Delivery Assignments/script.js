@@ -9,6 +9,8 @@
   var liveStatus = document.getElementById('deliveryLiveStatus'), query = {}, pollTimer = null;
   var requestedView = new URLSearchParams(window.location.search).get('view');
   var view = ['all','active','history','returns'].includes(requestedView) ? requestedView : 'all';
+  var requestedSearch = new URLSearchParams(window.location.search).get('q');
+  if (requestedSearch && requestedSearch.length <= 100) { query.q = requestedSearch; if (queryForm) queryForm.elements.q.value = requestedSearch; }
   var statuses = {
     pending: 'Pending', assigned: 'Assigned', in_transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled'
   };
@@ -111,6 +113,10 @@
     timestamps.append(element('p', '', 'Last updated: ' + (delivery.updated_at || 'Unknown') + (delivery.updated_at ? ' (Sri Lanka)' : '')));
     if (delivery.status === 'delivered') timestamps.append(element('p', '', 'Completed: ' + (delivery.completed_at || 'Unknown: legacy completion has no audit timestamp') + (delivery.completed_at ? ' (Sri Lanka)' : '')));
     card.append(timestamps);
+    var deadline=element('div','delivery-resources');
+    deadline.append(element('p','',delivery.completion_deadline ? 'Completion deadline: '+delivery.completion_deadline+' (Sri Lanka)' : 'Deadline unavailable'));
+    if(delivery.late_at)deadline.append(element('p',delivery.is_late?'delivery-feedback--error':'',delivery.is_late ? 'Late: deadline and '+delivery.grace_minutes+'-minute grace elapsed.' : 'Late boundary: '+delivery.late_at+' (Sri Lanka; '+delivery.grace_minutes+'-minute grace).'));
+    card.append(deadline);
     if (assignmentSupported) {
       var resources = element('div', 'delivery-resources');
       resources.append(element('p', '', 'Personnel: ' + (delivery.delivery_personnel_name || 'Not reserved')));
