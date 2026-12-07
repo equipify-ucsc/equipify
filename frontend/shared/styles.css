@@ -333,6 +333,33 @@ table {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
+/* The topbar bell links to the Notifications page and carries its unread
+   count (filled by shared/inbox-badges.js, hidden at 0). */
+a.icon-btn {
+  position: relative;
+  text-decoration: none;
+}
+.icon-btn-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: var(--radius-full);
+  background-color: #d93025;
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--color-deep-navy);
+}
+.icon-btn-count[hidden] {
+  display: none;
+}
+
 /* ---------- Top header (desktop) ---------- */
 .topbar {
   position: fixed;
@@ -414,6 +441,24 @@ table {
 }
 .avatar--placeholder .icon {
   font-size: 18px;
+}
+
+/* Profile photo: shared/session.js adds an <img data-avatar-img> to any
+   [data-user-avatar] box (topbar avatar, profile-page photo) and marks it
+   .has-photo; without a photo the box keeps its placeholder icon. */
+[data-user-avatar] {
+  position: relative;
+  overflow: hidden;
+}
+[data-user-avatar] > img[data-avatar-img] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+[data-user-avatar].has-photo > .icon {
+  visibility: hidden;
 }
 
 .topbar--desktop {
@@ -531,6 +576,28 @@ table {
   background-color: var(--color-teal);
   color: #ffffff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Unread count at the end of a sidenav entry (Messages, Notifications). */
+.nav-count {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-teal);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.sidenav-link.is-active .nav-count {
+  background-color: #ffffff;
+  color: var(--color-teal);
+}
+.nav-count[hidden] {
+  display: none;
 }
 
 .sidenav-cta-wrap {
@@ -854,4 +921,124 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
+}
+
+/* ==========================================================================
+   Paged lists — the list helper's states and its numbered pager
+
+   shared/list.js renders these on every paged list, so the rules belong with
+   the rest of the shell rather than with one page. They were previously
+   copied into shared/inbox.css, shared/complaints.css and the freelance
+   portal.css; those copies are identical and now redundant, and can be
+   removed once nothing depends on load order. Pages that load only this file
+   (the Delivery and Technician dashboards) had no pager styling at all.
+   ========================================================================== */
+
+.result-count {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+/* Loading / empty / error lines the list helper puts in place of rows. */
+.list-state {
+  padding: var(--space-lg);
+  text-align: center;
+  color: var(--color-on-surface-variant);
+  font-size: 14px;
+}
+.list-state--error {
+  color: var(--color-rejected-fg);
+}
+/* In a grid the state line has to span the tracks, not sit in column one. */
+.card-grid > .list-state {
+  grid-column: 1 / -1;
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-md);
+  min-height: 24px;
+}
+
+/* A long pager scrolls sideways rather than wrapping onto a second row. */
+.pager-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 3px;
+  scrollbar-width: none;
+}
+.pager-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.pager-btn,
+.pager-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-outline-variant);
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-navy);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.pager-btn:hover:not(:disabled),
+.pager-num:hover:not(:disabled) {
+  background-color: var(--color-surface-container-low);
+  border-color: var(--color-teal);
+}
+.pager-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The page you are on: filled, and not a button you can press again. */
+.pager-num.is-current {
+  background-color: var(--color-teal);
+  border-color: var(--color-teal);
+  color: #ffffff;
+  opacity: 1;
+  cursor: default;
+}
+
+.pager-gap {
+  padding: 0 2px;
+  color: var(--color-on-surface-variant);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+/* A brief confirmation after an action, bottom-right. Pages that already load
+   shared/inbox.css or a role's portal.css have their own identical copy; this
+   one serves the pages that load only the shell. */
+.toast {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  background-color: var(--color-deep-navy);
+  color: #ffffff;
+  padding: 13px 16px;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+  font-size: 14px;
+  font-weight: 600;
+  display: none;
+  z-index: 80;
+  max-width: min(360px, calc(100vw - 44px));
+}
+.toast.is-visible {
+  display: block;
 }

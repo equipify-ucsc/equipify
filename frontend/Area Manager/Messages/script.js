@@ -1,0 +1,1 @@
+/* Messaging is unavailable for this role under the existing permissions. */

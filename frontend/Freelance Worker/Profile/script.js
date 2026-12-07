@@ -16,6 +16,9 @@
 
 (function () {
   'use strict';
+  var profileEpoch=EquipifyApi.sessionVersion();
+  function profileActive(){return profileEpoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // Same list the backend validates against (AuthController::DISTRICTS).
   var DISTRICTS = [
@@ -42,9 +45,16 @@
   // without another request.
   var saved = null;
 
+  // Profile photo: POST/DELETE /profile/photo through shared/profile.js.
+  var photo = EquipifyProfile.initPhotoUploader({
+    changeBtn: document.getElementById('changePhotoBtn'),
+    removeBtn: document.getElementById('removePhotoBtn')
+  });
+
   // ---------- Load ----------
   function load() {
     EquipifyApi.get('/freelancer/profile').then(function (res) {
+      if(!profileActive())return;
       if (!res.ok) {
         formError.textContent = res.error;
         formError.hidden = false;
@@ -57,6 +67,7 @@
   load();
 
   function fill(profile) {
+    if(!profileActive())return;
     form.elements.full_name.value = profile.full_name;
     document.getElementById('email').value = profile.email;
     form.elements.phone.value = profile.phone;
@@ -66,6 +77,7 @@
     form.elements.availability_status.value = profile.availability_status;
     form.elements.years_experience.value = profile.years_experience === null ? '' : profile.years_experience;
     form.elements.bio.value = profile.bio || '';
+    photo.setHasPhoto(!!profile.photo_url);
 
     // Read-only tiles.
     var rating = document.getElementById('ratingValue');
@@ -139,6 +151,7 @@
       // Optional field: send null rather than '' when left blank.
       years_experience: form.elements.years_experience.value || null
     }).then(function (res) {
+      if(!profileActive())return;
       submitBtn.disabled = false;
       if (!res.ok) {
         Portal.showFormError(formError, res);
@@ -147,6 +160,7 @@
       // Re-render from the saved row, so what's on screen is what's stored.
       saved = res.data;
       fill(saved);
+      EquipifySession.refresh();
       window.showToast(form.dataset.successMessage);
     });
   });
@@ -253,6 +267,7 @@
     var encoded = file ? Portal.readFileAsBase64(file) : Promise.resolve(null);
 
     encoded.then(function (image) {
+      if(!profileActive())throw new Error('Session changed.');
       var body = {
         title: sampleForm.elements.title.value.trim(),
         equipment: sampleForm.elements.equipment.value.trim(),
@@ -262,6 +277,7 @@
       if (image) body.image = image;
       return EquipifyApi.post('/freelancer/portfolio', body);
     }).then(function (res) {
+      if(!profileActive())return;
       setSampleBusy(false);
       if (!res.ok) {
         Portal.showFormError(sampleError, res);

@@ -2,10 +2,15 @@
 (function () {
   'use strict';
   if (window.EquipifyNotifications || !window.EquipifyApi) return;
-  window.EquipifyNotifications = true;
+  window.EquipifyNotifications = {init:initPage,refresh:refreshAll};
+  var pageList=null,pageStarted=false;
   var buttons = [];
   document.querySelectorAll('.topbar-actions').forEach(function (host) {
     var bell = host.querySelector('button[aria-label="Notifications"]');
+    if (!bell) {
+      var old=host.querySelector('a[aria-label="Notifications"]');
+      if(old){bell=document.createElement('button');bell.type='button';bell.className=old.className;bell.setAttribute('aria-label','Notifications');while(old.firstChild)bell.appendChild(old.firstChild);old.replaceWith(bell);}
+    }
     if (!bell) {
       bell = document.createElement('button'); bell.type = 'button'; bell.className = 'icon-btn';
       bell.setAttribute('aria-label', 'Notifications');
@@ -16,7 +21,7 @@
     bell.setAttribute('aria-haspopup', 'dialog'); bell.setAttribute('aria-expanded', 'false');
     buttons.push(bell);
   });
-  if (!buttons.length) return;
+  if (!buttons.length && !document.querySelector('[data-inbox-count="notifications"]') && !document.getElementById('notificationFeed')) return;
   // Resolve from this script so every role shares CSS at any app base path.
   var stylesheet = document.createElement('link'); stylesheet.rel = 'stylesheet';
   stylesheet.href = new URL('notifications.css', document.currentScript.src).href;
@@ -75,7 +80,7 @@
   buttons.forEach(function (b) { b.setAttribute('aria-controls', panel.id); });
   var timer, busy = false, stopped = false, generation = 0, page = 1, listBusy = false, writeBusy = false;
   var unreadCount = null, opener = null, listTask = null, pollTask = null;
-  function active() { return !stopped && !document.hidden && document.contains(panel) && buttons.some(function (b) { return document.contains(b); }); }
+  function active() { return !stopped && !document.hidden && document.contains(panel) && (buttons.some(function (b) { return document.contains(b); }) || !!document.querySelector('[data-inbox-count="notifications"]') || !!document.getElementById('notificationFeed')); }
   function setFeedback(message, error) {
     feedback.textContent = message || ''; feedback.hidden = !message;
     feedback.className = 'eqn-feedback' + (error ? ' eqn-feedback--error' : '');
@@ -86,11 +91,16 @@
     unreadLabel.textContent = count === null ? 'Unread count unavailable' : count + ' unread';
     summary.textContent = count === null ? 'Your latest Equipify updates.' : (count ? 'You have unread updates.' : 'You’re all caught up.');
     markAll.disabled = count === null || count === 0 || writeBusy || listBusy;
+    var pageAll=document.getElementById('markAllReadBtn');if(pageAll)pageAll.disabled=count===null || count===0 || writeBusy;
     buttons.forEach(function (b) {
       var badge = b.querySelector('[data-notification-count]');
       if (!badge) { badge = element('span', 'eqn-badge'); badge.dataset.notificationCount = ''; badge.setAttribute('aria-hidden', 'true'); b.append(badge); }
       badge.textContent = count === null ? '' : String(count); badge.hidden = !count;
       b.setAttribute('aria-description', count === null ? 'Unread count unavailable' : count + ' unread notifications');
+    });
+    document.querySelectorAll('[data-inbox-count="notifications"], [data-notification-count], [data-stat="unread_notifications"]').forEach(function(n){
+      n.textContent=count===null?(n.hasAttribute('data-stat')?'Unavailable':''):String(count);n.hidden=n.hasAttribute('data-stat')?false:!count;
+      n.setAttribute('aria-label',count===null?'Unread count unavailable':count+' unread notifications');
     });
   }
   function dismiss() { if (panel.open) panel.close(); }
@@ -108,6 +118,9 @@
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   function clear() {
+    if(pageList){var full=document.getElementById('notificationFeed');if(full)full.replaceChildren();}
+    var pageAll=document.getElementById('markAllReadBtn');if(pageAll)pageAll.disabled=true;
+    document.querySelectorAll('[data-inbox-count="notifications"], [data-notification-count], [data-stat="unread_notifications"]').forEach(function(n){n.textContent='';n.hidden=true;});
     generation++; busy = listBusy = writeBusy = false; listTask = pollTask = null;
     feed.replaceChildren(); feed.setAttribute('aria-busy', 'false'); setFeedback(''); dismiss();
     previous.disabled = more.disabled = markAll.disabled = true;
@@ -134,7 +147,7 @@
           return;
         }
         updateCount(Number(res.data.count));
-        if (panel.open && refreshList !== false && !writeBusy) await load(page, true);
+        if (refreshList !== false && !writeBusy) {if(panel.open)await load(page,true);if(pageList)await pageList.reload();}
       } finally { if (version === generation) { busy = false; schedule(); } }
     })();
     return pollTask;
@@ -151,6 +164,47 @@
       var retry = button('eqn-button eqn-button--read', 'Try again'); retry.onclick = function () { load(page); poll(false); }; box.append(retry);
     }
     feed.replaceChildren(box);
+  }
+  function safeLink(value){
+    if(typeof value!=='string' || !/^\/(?!\/)/.test(value) || /[\u0000-\u0020\u007f\\]/.test(value))return null;
+    try{var decoded=decodeURIComponent(value),url=new URL(value,location.origin);
+      return !/[\u0000-\u001f\u007f\\]/.test(decoded) && !/^\/\//.test(decoded) && url.origin===location.origin?url.href:null;
+    }catch(e){return null;}
+  }
+  async function refreshAll(){
+    await pollTask;
+    if(!active())return;
+    await poll(false);
+    if(pageList && active())await pageList.reload();
+    if(panel.open && active())await load(page,true);
+  }
+  function initPage(){
+    if(pageStarted || !document.getElementById('notificationFeed') || !window.EquipifyList)return;
+    pageStarted=true;
+    var filter=document.getElementById('typeFilter');
+    filter.replaceChildren(new Option('All notifications',''));
+    ['job','bid','payment','complaint','delivery','message'].forEach(function(type){filter.appendChild(new Option(type.charAt(0).toUpperCase()+type.slice(1),type));});
+    pageList=EquipifyList.create({endpoint:'/notifications',sessionScoped:true,
+      container:document.getElementById('notificationFeed'),pager:document.getElementById('notificationPager'),
+      countLabel:document.getElementById('notificationCount'),filters:{type:filter,unread:document.getElementById('unreadFilter')},
+      emptyMessage:"You're all caught up.",renderItem:function(n){
+        var item=element('article','feed-item'+(Number(n.is_read)?'':' is-unread'));
+        var body=element('div','feed-body');body.append(element('h3','feed-title',n.title),element('p','feed-text',n.body));item.append(body);
+        var side=element('div','feed-side');side.append(element('time','feed-when',n.created_at));
+        var link=safeLink(n.link);if(link){var view=element('a','btn-outline btn-sm','View');view.href=link;side.append(view);}
+        if(!Number(n.is_read)){var read=button('btn-outline btn-sm','Mark read');read.onclick=function(){return pageRead({notification_id:Number(n.notification_id)},read);};side.append(read);}
+        item.append(side);return item;
+      }});
+    var all=document.getElementById('markAllReadBtn');all.disabled=false;all.onclick=function(){return pageRead({all:true},all);};
+    poll(false);
+  }
+  async function pageRead(body,control){
+    if(!active() || writeBusy)return;var version=generation;writeBusy=true;control.disabled=true;
+    try{var res=await EquipifyApi.post('/notifications/read',body);
+      if(version!==generation || !active())return;
+      if(!res.ok){if(res.status===401 || res.status===403){stop();return;}var t=document.getElementById('toast');if(t)t.textContent=res.error;return;}
+      await refreshAll();
+    }finally{if(version===generation){writeBusy=false;control.disabled=false;updateCount(unreadCount);}}
   }
   function restoreFocus(key, savedControl) {
     if (!key || !panel.open) return;
@@ -238,10 +292,11 @@
       await pollTask;
       if (version !== generation || !active()) return;
       await poll(false);
+      if(pageList && active())await pageList.reload();
       if (version === generation && active()) setFeedback(body.all ? 'All notifications marked as read.' : 'Notification marked as read.');
     } finally {
       if (version === generation) {
-        writeBusy = false; control.disabled = false;
+        writeBusy = false; control.disabled = false; updateCount(unreadCount);
         markAll.disabled = unreadCount === null || unreadCount === 0 || listBusy;
         var usableFocus = Array.prototype.some.call(panel.querySelectorAll('button'), function (b) { return b === document.activeElement && !b.disabled; });
         if (hadFocus && panel.open && !usableFocus) (!markAll.disabled ? markAll : close).focus();
@@ -261,10 +316,11 @@
   window.addEventListener('pagehide', stop);
   window.addEventListener('pageshow', function (event) { if (event.persisted) window.location.reload(); });
   var observer = new MutationObserver(function () {
-    if (!document.contains(panel) || !buttons.some(function (b) { return document.contains(b); })) {
+    if (!document.contains(panel) || (!buttons.some(function(b){return document.contains(b);}) && !document.querySelector('[data-inbox-count="notifications"]') && !document.getElementById('notificationFeed'))) {
       stop(); unsubscribe(); observer.disconnect();
     }
   });
   observer.observe(document.body, {childList: true, subtree: true});
+  initPage();
   poll();
 })();

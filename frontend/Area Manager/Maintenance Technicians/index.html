@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="../../shared/area-manager-display.css">
 </head>
-<body data-require-auth="area_manager" data-login-url="../Login/index.html">
+<body data-require-auth="area_manager" data-login-url="../Login/index.html" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -21,9 +21,13 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
+      </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md"><span data-user-name>Loading...</span><span class="topbar-user-role">Area Manager · <span data-manager-area>Loading area...</span></span></div>
-        <div class="avatar avatar--placeholder" aria-hidden="true">
+        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Area Manager · <span data-manager-area>Loading area...</span></span></div>
+        <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
       </div>
@@ -39,7 +43,11 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <div class="avatar avatar--placeholder" aria-hidden="true">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
+      </a>
+      <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
         <span class="icon icon-base">person</span>
       </div>
     </div>
@@ -90,6 +98,20 @@
         <a class="sidenav-link" href="../Vehicles/index.html">
           <span class="icon" aria-hidden="true">directions_car</span>
           <span>Vehicles</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Messages/index.html">
+          <span class="icon" aria-hidden="true">chat</span>
+          <span>Messages</span>
+          <span class="nav-count" data-message-count hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Notifications/index.html">
+          <span class="icon" aria-hidden="true">notifications</span>
+          <span>Notifications</span>
+          <span class="nav-count" data-notification-count hidden></span>
         </a>
       </li>
       <li>

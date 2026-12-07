@@ -3,8 +3,9 @@
  * Files arrive inside JSON bodies as {"name": "...", "data": "<base64>"} (the API
  * only accepts application/json). The real type is sniffed from the bytes with
  * finfo; the client-supplied name and type are never trusted or stored.
- * Saved files go to storage/uploads under a random name, which is not served
- * directly (storage/.htaccess denies access).
+ * Saved files go to storage/uploads (or another folder in FOLDERS, e.g.
+ * storage/profile-photos) under a random name, which is not served directly
+ * (storage/.htaccess denies access).
  */
 
 declare(strict_types=1);
@@ -17,6 +18,32 @@ final class Upload
         'image/webp' => 'webp',
     ];
     public const DOCUMENTS = ['application/pdf' => 'pdf'] + self::IMAGES;
+
+    /** The storage/ sub-folders files may be written to, read from or removed from. */
+    public const FOLDERS = ['uploads', 'profile-photos'];
+
+    /** Server-only review override; never accept a storage root from a request. */
+    public static function root(): string
+    {
+        $override = getenv('EQUIPIFY_REVIEW_STORAGE');
+        if ($override === false || $override === '') return __DIR__ . '/../storage';
+        $tmp = realpath(__DIR__ . '/../../tmp');
+        $resolved = realpath($override);
+        $database = (string)getenv('EQUIPIFY_DB_NAME');
+        if (getenv('EQUIPIFY_DB_PORT') !== '13307'
+            || !preg_match('/\Aequipify_(?:review|week4)_test_[a-z0-9_]+\z/D', $database)
+            || $tmp === false || $resolved === false || !is_dir($resolved)
+            || !str_starts_with(strtolower($resolved), strtolower($tmp . DIRECTORY_SEPARATOR))) {
+            throw new RuntimeException('Invalid isolated review storage configuration.');
+        }
+        return $resolved;
+    }
+
+    /** True when $path is "<allowed folder>/<name>" with no way to climb out of storage/. */
+    public static function isStoredPath(string $path): bool
+    {
+        return preg_match('#\A(?:uploads|profile-photos)/[a-f0-9]{32}\.(?:pdf|jpg|png|webp)\z#D',$path) === 1;
+    }
 
     /**
      * Decodes and checks an uploaded file.
@@ -47,22 +74,32 @@ final class Upload
         return ['bytes' => $bytes, 'ext' => $allowed[$mime]];
     }
 
-    /** Writes a prepared file and returns its path relative to storage/ (e.g. uploads/ab12….pdf). */
-    public static function store(array $prepared): string
+    /**
+     * Writes a prepared file into storage/<folder> and returns its path relative
+     * to storage/ (e.g. uploads/ab12â€¦.pdf, profile-photos/cd34â€¦.jpg).
+     */
+    public static function store(array $prepared, string $folder = 'uploads'): string
     {
+        if (!in_array($folder, self::FOLDERS, true)) {
+            throw new InvalidArgumentException('Unknown storage folder.');
+        }
         $name = bin2hex(random_bytes(16)) . '.' . $prepared['ext'];
-        $dir  = __DIR__ . '/../storage/uploads';
-        if (file_put_contents($dir . '/' . $name, $prepared['bytes']) === false) {
+        $dir  = self::root() . '/' . $folder;
+        if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
+            throw new RuntimeException('Could not create the storage folder.');
+        }
+        if (file_put_contents($dir . '/' . $name, $prepared['bytes'], LOCK_EX) !== strlen($prepared['bytes'])) {
+            self::discard($folder . '/' . $name);
             throw new RuntimeException('Could not save the uploaded file.');
         }
-        return 'uploads/' . $name;
+        return $folder . '/' . $name;
     }
 
-    /** Removes a stored file (used to clean up when the database insert fails). */
+    /** Removes a stored file (used to clean up when the database write fails, or on replacement). */
     public static function discard(string $path): void
     {
-        $full = __DIR__ . '/../storage/' . $path;
-        if (strpos($path, 'uploads/') === 0 && is_file($full)) {
+        $full = self::root() . '/' . $path;
+        if (self::isStoredPath($path) && is_file($full)) {
             @unlink($full);
         }
     }

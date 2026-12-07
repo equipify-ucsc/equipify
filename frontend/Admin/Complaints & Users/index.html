@@ -20,7 +20,7 @@
     <div class="topbar-actions">
       <div class="topbar-user">
         <div class="topbar-user-name type-label-md"><span data-user-name></span><span class="topbar-user-role">Admin</span></div>
-        <div class="avatar avatar--placeholder" aria-hidden="true">
+        <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
       </div>
@@ -95,6 +95,8 @@
           <span>Logout</span>
         </a>
       </li>
+      <li><a class="sidenav-link" href="../Notifications/index.html"><span class="icon" aria-hidden="true">notifications</span><span>Notifications</span></a></li>
+      <li><a class="sidenav-link" href="../Messages/index.html"><span class="icon" aria-hidden="true">chat</span><span>Messages</span></a></li>
     </ul>
 
   </nav>
@@ -125,21 +127,23 @@
         <div class="pager" id="complaintPager"></div>
       </div>
 
-      <div class="card" style="margin-top: 18px;">
-        <div class="section-title">
-          <h3 class="type-headline-sm">Operational users</h3>
-          <span id="usersMessage" role="status">Loading users...</span>
+      <section class="card admin-users" aria-labelledby="usersTitle">
+        <div class="section-title"><h2 class="type-headline-sm" id="usersTitle">Operational users</h2><span id="usersMessage" role="status"></span></div>
+        <div class="toolbar">
+          <input class="search-input" type="search" id="userSearch" aria-label="Search operational users" placeholder="Search name, business or email">
+          <select class="select-filter" id="userRoleFilter" aria-label="Filter users by role"><option value="">All operational roles</option><option value="customer">Customer</option><option value="renting_party">Renting Party</option><option value="freelance_worker">Freelance Worker</option><option value="delivery_personnel">Delivery Personnel</option><option value="maintenance_tech">Technician</option></select>
+          <select class="select-filter" id="userStatusFilter" aria-label="Filter users by account status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="banned">Banned</option><option value="deactivated">Deactivated</option></select>
+          <span class="result-count" id="userCount"></span>
         </div>
-        <div class="table-wrap">
-          <table class="table" id="usersTable">
-            <thead>
-              <tr><th><button class="table-sort" type="button" data-sort-column="0">User <span class="table-sort-indicator" aria-hidden="true"></span></button></th><th><button class="table-sort" type="button" data-sort-column="1">Role <span class="table-sort-indicator" aria-hidden="true"></span></button></th><th><button class="table-sort" type="button" data-sort-column="2">Account status <span class="table-sort-indicator" aria-hidden="true"></span></button></th><th><button class="table-sort" type="button" data-sort-column="3">User ID <span class="table-sort-indicator" aria-hidden="true"></span></button></th><th>Actions</th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-        <div class="table-pagination" data-pagination-for="usersTable" aria-label="Users table pagination"></div>
-      </div>
+        <div class="table-wrap"><table class="table" id="usersTable"><thead><tr>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="full_name">User / business</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="email">Email</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="role">Role</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="account_status">Account status</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="user_id">User ID</button></th><th>Actions</th>
+        </tr></thead><tbody></tbody></table></div>
+        <div class="pager" id="userPager"></div>
+      </section>
 
     </div>
   </main>
@@ -158,8 +162,8 @@
   <script src="../../shared/api.js"></script>
   <script src="../../shared/session.js"></script>
   <script src="../../shared/script.js"></script>
-  <script src="script.js"></script>
   <script src="../../shared/list.js"></script>
+  <script src="script.js"></script>
   <script src="../../shared/complaints.js"></script>
   <script src="../../shared/notifications.js"></script>
 </body>

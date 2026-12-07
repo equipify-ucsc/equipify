@@ -8,8 +8,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../shared/area-manager-display.css">
 </head>
-<body data-require-auth="admin" data-login-url="../Login/index.html">
+<body data-require-auth="admin" data-login-url="../Login/index.html" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -20,9 +21,13 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
+      </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md">Dishanthan<span class="topbar-user-role">Super Administrator</span></div>
-        <div class="avatar avatar--placeholder" aria-hidden="true">
+        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Super Administrator</span></div>
+        <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
       </div>
@@ -38,7 +43,11 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <div class="avatar avatar--placeholder" aria-hidden="true">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
+      </a>
+      <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
         <span class="icon icon-base">person</span>
       </div>
     </div>
@@ -92,6 +101,20 @@
         </a>
       </li>
       <li>
+        <a class="sidenav-link" href="../Messages/index.html">
+          <span class="icon" aria-hidden="true">chat</span>
+          <span>Messages</span>
+          <span class="nav-count" data-message-count hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Notifications/index.html">
+          <span class="icon" aria-hidden="true">notifications</span>
+          <span>Notifications</span>
+          <span class="nav-count" data-notification-count hidden></span>
+        </a>
+      </li>
+      <li>
         <a class="sidenav-link" href="../Login/index.html" data-logout>
           <span class="icon" aria-hidden="true">logout</span>
           <span>Logout</span>
@@ -120,18 +143,18 @@
       <div class="admin-grid admin-grid--3">
         <div class="card">
           <p class="stat-card-label">Active Managers</p>
-          <h3 class="stat-card-value">12</h3>
-          <p class="stat-card-trend">Across operational districts</p>
+          <h3 class="stat-card-value" id="statActive">-</h3>
+          <p class="stat-card-trend">Active accounts; assignments listed below</p>
         </div>
         <div class="card">
-          <p class="stat-card-label">Pending Approval</p>
-          <h3 class="stat-card-value">3</h3>
-          <p class="stat-card-trend">Awaiting admin review</p>
+          <p class="stat-card-label">Inactive Managers</p>
+          <h3 class="stat-card-value" id="statInactive">-</h3>
+          <p class="stat-card-trend">Non-active accounts</p>
         </div>
         <div class="card">
           <p class="stat-card-label">Districts Covered</p>
-          <h3 class="stat-card-value">25</h3>
-          <p class="stat-card-trend">Current service areas</p>
+          <h3 class="stat-card-value" id="statDistricts">-</h3>
+          <p class="stat-card-trend">Profile districts, not operational areas</p>
         </div>
       </div>
 
@@ -141,8 +164,8 @@
             <span class="icon icon-sm" aria-hidden="true">search</span>
             <input class="search-input" type="text" data-filter-table="managerTable" placeholder="Search managers or districts...">
           </div>
-          <select class="select-filter">
-            <option>All districts</option>
+          <select class="select-filter" id="districtFilter" aria-label="Filter manager profile district">
+            <option value="">All districts</option>
             <option>Ampara</option>
             <option>Anuradhapura</option>
             <option>Badulla</option>

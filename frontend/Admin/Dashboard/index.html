@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="admin" data-login-url="../Login/index.html">
+<body data-require-auth="admin" data-private-page data-login-url="../Login/index.html">
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -20,9 +20,13 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md">Dishanthan<span class="topbar-user-role">Super Administrator</span></div>
-        <div class="avatar avatar--placeholder" aria-hidden="true">
+        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Super Administrator</span></div>
+        <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
       </div>
@@ -38,7 +42,11 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <div class="avatar avatar--placeholder" aria-hidden="true">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
+      <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
         <span class="icon icon-base">person</span>
       </div>
     </div>
@@ -92,6 +100,20 @@
         </a>
       </li>
       <li>
+        <a class="sidenav-link" href="../Messages/index.html">
+          <span class="icon" aria-hidden="true">chat</span>
+          <span>Messages</span>
+          <span class="nav-count" data-inbox-count="messages" hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Notifications/index.html">
+          <span class="icon" aria-hidden="true">notifications</span>
+          <span>Notifications</span>
+          <span class="nav-count" data-inbox-count="notifications" hidden></span>
+        </a>
+      </li>
+      <li>
         <a class="sidenav-link" href="../Login/index.html" data-logout>
           <span class="icon" aria-hidden="true">logout</span>
           <span>Logout</span>
@@ -102,125 +124,30 @@
   </nav>
 
   <!-- Main Content -->
-  <main class="main-content">
-    <div class="content-inner">
-
-      <div class="page-head">
-        <div>
-          <h1 class="type-headline-lg page-title">System Dashboard</h1>
-          <p class="type-body-md page-subtitle">Platform-wide overview for Equipify operations.</p>
-        </div>
-        <div class="page-head-actions">
-          <button class="btn-outline" type="button" id="refreshBtn">
-            <span class="icon icon-sm" aria-hidden="true">refresh</span> Refresh
-          </button>
-          <a class="btn-primary" href="../Complaints &amp; Users/index.html">Review Reports</a>
-        </div>
-      </div>
-
-      <div class="admin-grid admin-grid--4">
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Total Users</p>
-            <h3 class="stat-card-value">2,486</h3>
-            <p class="stat-card-trend">+8.4% this month</p>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">group</span></div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Active Rentals</p>
-            <h3 class="stat-card-value">318</h3>
-            <p class="stat-card-trend">Across Sri Lanka</p>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">inventory_2</span></div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Pending Verification</p>
-            <h3 class="stat-card-value">42</h3>
-            <p class="stat-card-trend">Requires review</p>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">fact_check</span></div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Open Complaints</p>
-            <h3 class="stat-card-value">17</h3>
-            <p class="stat-card-trend">5 high priority</p>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">flag</span></div>
-        </div>
-      </div>
-
-      <div class="admin-grid admin-grid--2" style="margin-top: 18px;">
-        <div class="card">
-          <div class="section-title">
-            <h3 class="type-headline-sm">Rental activity</h3>
-            <span class="badge-status badge-status--active">Last 7 days</span>
-          </div>
-          <div class="chart">
-            <div class="bar-wrap"><span class="bar-value">42</span><div class="bar" style="height:35%"></div><span class="bar-label">Mon</span></div>
-            <div class="bar-wrap"><span class="bar-value">58</span><div class="bar" style="height:48%"></div><span class="bar-label">Tue</span></div>
-            <div class="bar-wrap"><span class="bar-value">51</span><div class="bar" style="height:43%"></div><span class="bar-label">Wed</span></div>
-            <div class="bar-wrap"><span class="bar-value">76</span><div class="bar" style="height:64%"></div><span class="bar-label">Thu</span></div>
-            <div class="bar-wrap"><span class="bar-value">88</span><div class="bar" style="height:74%"></div><span class="bar-label">Fri</span></div>
-            <div class="bar-wrap"><span class="bar-value">96</span><div class="bar" style="height:82%"></div><span class="bar-label">Sat</span></div>
-            <div class="bar-wrap"><span class="bar-value">73</span><div class="bar" style="height:61%"></div><span class="bar-label">Sun</span></div>
-          </div>
-        </div>
-        <div class="card">
-          <div class="section-title">
-            <h3 class="type-headline-sm">Verification progress</h3>
-            <span class="badge-status badge-status--completed">42 pending</span>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Business owners</span><strong>78%</strong></div>
-            <div class="progress"><span style="width:78%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Operators</span><strong>64%</strong></div>
-            <div class="progress"><span style="width:64%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Delivery personnel</span><strong>86%</strong></div>
-            <div class="progress"><span style="width:86%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Maintenance technicians</span><strong>71%</strong></div>
-            <div class="progress"><span style="width:71%"></span></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top: 18px;">
-        <div class="section-title">
-          <h3 class="type-headline-sm">Recent platform activity</h3>
-          <a class="link-action" href="../Complaints &amp; Users/index.html">View all</a>
-        </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr><th>Activity</th><th>User</th><th>Time</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Document submitted</td><td>Nimal Construction</td><td>8 min ago</td><td><span class="badge-status badge-status--pending">Pending</span></td></tr>
-              <tr><td>Complaint raised</td><td>BuildPro Lanka</td><td>22 min ago</td><td><span class="badge-status badge-status--rejected">High</span></td></tr>
-              <tr><td>Area manager registered</td><td>Kandy Region</td><td>1 hr ago</td><td><span class="badge-status badge-status--active">Active</span></td></tr>
-              <tr><td>Rental completed</td><td>MediaWorks</td><td>2 hrs ago</td><td><span class="badge-status badge-status--active">Completed</span></td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-    </div>
-  </main>
+  <main class="main-content"><div class="content-inner">
+    <div class="page-head"><div><h1 class="type-headline-lg page-title">Admin Dashboard</h1><p>Current database totals. Refresh to reload.</p></div>
+      <button class="btn-outline" id="refreshBtn" type="button">Refresh</button>
+      <a class="btn-primary" href="../Complaints%20%26%20Users/index.html">Review Reports</a></div>
+    <p id="dashboardStatus" role="status">Loading dashboard…</p>
+    <section class="admin-grid admin-grid--4" aria-label="Platform totals">
+      <div class="card stat-card"><div class="stat-card-body"><p>Total users</p><h2 class="stat-card-value" id="totalUsers">Loading…</h2><p>All account statuses</p></div></div>
+      <div class="card stat-card"><div class="stat-card-body"><p>Active rentals</p><h2 class="stat-card-value">Unavailable</h2><p>Rental backend is not implemented.</p></div></div>
+      <div class="card stat-card"><div class="stat-card-body"><p>Pending documents</p><h2 class="stat-card-value" id="pendingDocs">Loading…</h2><p>Documents awaiting verification</p></div></div>
+      <div class="card stat-card"><div class="stat-card-body"><p>Open complaints</p><h2 class="stat-card-value" id="openComplaints">Loading…</h2><p>Status: open</p></div></div>
+    </section>
+    <section class="card"><h2>Rental activity</h2><p>Unavailable — rental activity and historical trends are not supported.</p></section>
+    <section class="card"><h2>Document verification</h2><p id="documentSummary">Loading…</p>
+      <a href="../Document%20Verification/index.html">Review documents</a></section>
+    <section class="card"><h2>Your recent notifications</h2><p>These are your alerts, not a platform-wide activity audit.</p>
+      <ul id="recentAlerts"></ul><a href="../Notifications/index.html">View all notifications</a></section>
+  </div></main>
 
   <div class="toast" id="toast"></div>
 
   <script src="../../shared/api.js"></script>
-  <script src="../../shared/session.js"></script>
+  <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
+  <script src="../../shared/inbox-badges.js"></script>
   <script src="script.js"></script>
   <script src="../../shared/notifications.js"></script>
 </body>

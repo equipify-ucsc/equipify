@@ -27,6 +27,8 @@ function check(ok,label){assert.ok(ok,label);checks++;}
 
  try{
   await command('Page.enable');await command('Runtime.enable');await command('Network.enable');
+  // Cosmetic CDN assets must not stall local workflow regressions.
+  await command('Network.setBlockedURLs',{urls:['*://fonts.googleapis.com/*','*://fonts.gstatic.com/*','*://lh3.googleusercontent.com/*']});
   for(const key of ['area_manager','manager_foreign',f.area_dependency_manager]){
    await navigate('/frontend/shared/api.js');
    check((await api('/auth/login',{email:key+'@week4.test',password:'Week4-Test-Only!42',portal:'area_manager'})).status===200,'Synthetic '+key+' login');

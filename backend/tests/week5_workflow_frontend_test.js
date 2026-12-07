@@ -25,6 +25,8 @@ function check(ok,label){assert.ok(ok,label);checks++;}
 
  try{
   await command('Page.enable');await command('Runtime.enable');await command('Network.enable');
+  // Cosmetic CDN assets must not stall local workflow regressions.
+  await command('Network.setBlockedURLs',{urls:['*://fonts.googleapis.com/*','*://fonts.gstatic.com/*','*://lh3.googleusercontent.com/*']});
   await navigate('/frontend/shared/api.js');await login('customer');
   const created=await api('/complaints',{against_user_id:f.ids.renting_party,category:'Other',subject:'Prompt3 browser '+Date.now(),description:'Synthetic browser workflow'});check(created.status===201,'Owner creates');
   let id=created.body.data.complaint_id;

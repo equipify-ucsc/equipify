@@ -1,6 +1,9 @@
 /* Area CRUD is independent of manager registration and assignments. */
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
   var table = document.querySelector('#areaTable tbody');
   var form = document.getElementById('areaForm');
   var modal = document.getElementById('areaModal');
@@ -78,6 +81,7 @@
         if (busy || !window.confirm((area.is_active ? 'Deactivate' : 'Activate') + ' area “' + area.name + '”?')) return;
         busy = true; refresh.disabled = true; render();
         EquipifyApi.post('/admin/areas/' + area.area_id + (area.is_active ? '/deactivate' : '/activate')).then(function (res) {
+      if (!stage4Current()) return;
           if (!res.ok) feedback(details(res), true);
           else { replace(res.data); feedback('Area ' + (res.data.is_active ? 'activated.' : 'deactivated.'), false); }
           busy = false; refresh.disabled = false; render();
@@ -95,6 +99,7 @@
     if (busy) return;
     busy = true; refresh.disabled = true; render();
     EquipifyApi.get('/admin/areas').then(function (res) {
+      if (!stage4Current()) return;
       busy = false; refresh.disabled = false;
       if (!res.ok) {
         feedback(details(res), true);
@@ -134,6 +139,7 @@
     var body = { name: form.elements.name.value.trim(), description: form.elements.description.value.trim() };
     var request = editing ? EquipifyApi.put('/admin/areas/' + editing, body) : EquipifyApi.post('/admin/areas', body);
     request.then(function (res) {
+      if (!stage4Current()) return;
       busy = false; save.disabled = false; refresh.disabled = false;
       if (!res.ok) { error.textContent = details(res); error.hidden = false; return; }
       replace(res.data); close(); render(); feedback('Area saved successfully.', false);

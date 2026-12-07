@@ -10,6 +10,19 @@ window.EquipifyMessages = { init: function (prefix) {
   var composerSend = document.getElementById('composerSend');
   var composerError = document.getElementById('composerError');
 
+  var stopped=false,epoch=EquipifyApi.sessionVersion(),pollTimer;
+  function alive(){return !stopped && !document.hidden && epoch===EquipifyApi.sessionVersion() && document.contains(thread);}
+  function stop(){
+    stopped=true;selectionVersion++;peopleVersion++;clearTimeout(peopleTimer);clearTimeout(pollTimer);
+    [thread,threadName,threadMeta,document.getElementById('conversationList'),peopleResults].forEach(function(n){if(n)n.textContent='';});
+    composerInput.value='';composerInput.disabled=composerSend.disabled=true;loadEarlierBtn.hidden=true;
+    if(peopleInput)peopleInput.value='';if(peoplePanel)peoplePanel.hidden=true;
+  }
+  EquipifyApi.onSessionChange(stop);window.addEventListener('pagehide',stop);
+  document.addEventListener('visibilitychange',function(){if(document.hidden)stop();});
+  function refreshBadges(){if(window.EquipifyInboxBadges)EquipifyInboxBadges.refresh();}
+  var requestKey=null,requestBody=null,requestConversation=null;
+  function newKey(){return Array.from(crypto.getRandomValues(new Uint8Array(32))).map(function(b){return b.toString(16).padStart(2,'0');}).join('');}
   var activeConversation = null;
   var threadPage = 1;
   var threadTotalPages = 1;
@@ -33,7 +46,7 @@ window.EquipifyMessages = { init: function (prefix) {
     freelance_worker: 'Freelance Worker', delivery_personnel: 'Delivery Personnel', maintenance_tech: 'Technician' };
 
   function closePeople() {
-    if (starting) return;
+    if (!alive() || starting) return;
     peopleVersion++;
     clearTimeout(peopleTimer);
     peoplePanel.hidden = true;
@@ -58,13 +71,14 @@ window.EquipifyMessages = { init: function (prefix) {
     peopleTimer = setTimeout(searchPeople, 250);
   });
   function searchPeople() {
+    if(!alive())return;
     var version = ++peopleVersion;
     peopleError.hidden = true;
     peopleResults.textContent = '';
     peopleResults.appendChild(Portal.element('p', 'list-state', 'Searching...'));
     var term = peopleInput.value.trim();
     EquipifyApi.query(prefix + '/message-users', { search: term }).then(function (res) {
-      if (version !== peopleVersion || peoplePanel.hidden) return;
+      if (!alive() || version !== peopleVersion || peoplePanel.hidden) return;
       peopleResults.textContent = '';
       if (!res.ok) { Portal.showFormError(peopleError, res); return; }
       document.getElementById('messageUserRoles').textContent = 'Available: ' + res.data.allowed_roles.map(function (role) {
@@ -84,14 +98,16 @@ window.EquipifyMessages = { init: function (prefix) {
     });
   }
   function startConversation(person) {
-    if (starting || sending) return;
+    if (!alive() || starting || sending) return;
     starting = true;
     peopleVersion++;
     peopleError.hidden = true;
     peopleInput.disabled = true;
     closePeopleBtn.disabled = true;
     peopleResults.querySelectorAll('button').forEach(function (button) { button.disabled = true; });
+    var startVersion=selectionVersion;
     EquipifyApi.post(prefix + '/conversations', { participant_user_id: person.user_id }).then(function (res) {
+      if(!alive() || startVersion!==selectionVersion)return;
       starting = false;
       peopleInput.disabled = false;
       closePeopleBtn.disabled = false;
@@ -107,9 +123,13 @@ window.EquipifyMessages = { init: function (prefix) {
     });
   }
 
+  var linkedId=new URLSearchParams(location.search).get('conversation_id');
+  if(linkedId && /^[1-9][0-9]*$/.test(linkedId))EquipifyApi.query(prefix+'/conversations',{conversation_id:linkedId}).then(function(res){
+    if(!alive())return;if(res.ok && res.data.items.length)selectConversation(res.data.items[0]);else{thread.textContent='Conversation unavailable.';}
+  });
   // ---------- Conversations ----------
   var conversations = EquipifyList.create({
-    endpoint: prefix + '/conversations',
+    endpoint: prefix + '/conversations',sessionScoped:true,
     container: document.getElementById('conversationList'),
     searchInput: document.getElementById('conversationSearch'),
     pager: document.getElementById('conversationPager'),
@@ -117,9 +137,10 @@ window.EquipifyMessages = { init: function (prefix) {
     emptyMessage: 'No conversations yet, or none match your search.',
     renderItem: conversationButton,
     onLoad: function (data) {
+      if(!alive())return;refreshBadges();
       // Open the first conversation automatically, but don't yank the user
       // away from one they're already reading.
-      if (activeConversation === null && data.items.length) {
+      if (!linkedId && activeConversation === null && data.items.length) {
         selectConversation(data.items[0]);
       }
     }
@@ -158,6 +179,7 @@ window.EquipifyMessages = { init: function (prefix) {
 
   // ---------- Thread ----------
   function selectConversation(conversation) {
+    if(!alive())return;
     activeConversation = conversation;
     selectionVersion++;
     snapshotId = null;
@@ -176,7 +198,7 @@ window.EquipifyMessages = { init: function (prefix) {
     composerError.hidden = true;
 
     thread.textContent = '';
-    thread.appendChild(Portal.element('p', 'list-state', 'Loadingâ€¦'));
+    thread.appendChild(Portal.element('p', 'list-state', 'Loading…'));
     loadThreadPage(1, true);
   }
 
@@ -190,7 +212,7 @@ window.EquipifyMessages = { init: function (prefix) {
       per_page: 12,
       snapshot_id: snapshotId
     }).then(function (res) {
-      if (version !== selectionVersion) return;
+      if (!alive() || version !== selectionVersion) return;
       loading = false;
       loadEarlierBtn.disabled = false;
       if (replace) thread.textContent = '';
@@ -225,7 +247,7 @@ window.EquipifyMessages = { init: function (prefix) {
       }
 
       loadEarlierBtn.hidden = threadPage >= threadTotalPages;
-      conversations.reload();
+      conversations.reload();refreshBadges();
     });
   }
 
@@ -237,7 +259,7 @@ window.EquipifyMessages = { init: function (prefix) {
   }
 
   loadEarlierBtn.addEventListener('click', function () {
-    if (loading || threadPage >= threadTotalPages) return;
+    if (!alive() || loading || threadPage >= threadTotalPages) return;
     loadEarlierBtn.disabled = true;
     loadThreadPage(threadPage + 1, false);
   });
@@ -245,7 +267,7 @@ window.EquipifyMessages = { init: function (prefix) {
   // ---------- Composer ----------
   document.getElementById('composerForm').addEventListener('submit', function (event) {
     event.preventDefault();
-    if (!activeConversation || sending || loading || composerInput.disabled) return;
+    if (!alive() || !activeConversation || sending || loading || composerInput.disabled) return;
 
     var body = composerInput.value.trim();
     composerError.hidden = true;
@@ -264,15 +286,17 @@ window.EquipifyMessages = { init: function (prefix) {
     composerInput.disabled = true;
     composerSend.disabled = true;
 
+    if(requestBody!==body || requestConversation!==activeConversation.conversation_id){requestKey=newKey();requestBody=body;requestConversation=activeConversation.conversation_id;}
     EquipifyApi.post(prefix + '/messages', {
       conversation_id: activeConversation.conversation_id,
-      body: body
+      body: body,request_key:requestKey
     }).then(function (res) {
+      if(!alive())return;
       sending = false;
-      if (version !== selectionVersion) {
+      if (!alive() || version !== selectionVersion) {
         if (!loading) { composerInput.disabled = false; composerSend.disabled = false; }
         if (!res.ok) window.showToast(res.error);
-        conversations.reload();
+        conversations.reload();refreshBadges();
         return;
       }
       composerInput.disabled = false;
@@ -286,8 +310,10 @@ window.EquipifyMessages = { init: function (prefix) {
       if (placeholder) placeholder.remove();
       thread.appendChild(messageBubble(res.data));
       thread.scrollTop = thread.scrollHeight;
-      composerInput.value = '';
-      conversations.reload();
+      composerInput.value = '';requestKey=requestBody=requestConversation=null;
+      conversations.reload();refreshBadges();
     });
   });
+  function poll(){if(!alive())return;conversations.reload();refreshBadges();if(activeConversation && !loading && !sending && threadPage===1 && !composerInput.value.trim() && thread.scrollTop+thread.clientHeight>=thread.scrollHeight-20){snapshotId=null;loadThreadPage(1,true);}pollTimer=setTimeout(poll,30000);}
+  pollTimer=setTimeout(poll,30000);
 } };

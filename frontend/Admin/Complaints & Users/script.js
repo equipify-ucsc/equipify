@@ -1,255 +1,91 @@
-/* ==========================================================================
-   Equipify â€” Complaints & Users
-   Mobile navigation drawer + table search/filter + modal + user/complaint
-   actions (vanilla JS, no dependencies)
-   ========================================================================== */
-
+/* Real operational users. The established GET /admin/users array is retained.
+ * Incoming search/filter/business presentation is applied to the complete real
+ * result before paging. Account changes use only the audited sanction endpoints.
+ */
 (function () {
   'use strict';
-
-  // ---------- Toast helper ----------
-  var toastTimer;
-  window.showToast = function (message) {
-    var toast = document.getElementById('toast');
-    if (!toast) return;
-    toast.textContent = message;
-    toast.classList.add('is-visible');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () {
-      toast.classList.remove('is-visible');
-    }, 2600);
-  };
-
-  // ---------- Table sorting, search, filters and pagination ----------
-  var rowsPerPage = 3;
-  var tableStates = new Map();
-
-  function getSortValue(row, columnIndex) {
-    var cell = row.cells[columnIndex];
-    return cell ? cell.textContent.trim() : '';
+  var table = document.getElementById('usersTable');
+  if (!table) return;
+  var message = document.getElementById('usersMessage');
+  var roles = {customer:'Customer', renting_party:'Renting Party', freelance_worker:'Freelance Worker',
+    delivery_personnel:'Delivery Personnel', maintenance_tech:'Technician'};
+  var paused = false, generation = 0, list;
+  function node(tag, text, className) {
+    var el = document.createElement(tag);
+    if (text !== undefined && text !== null) el.textContent = text;
+    if (className) el.className = className;
+    return el;
   }
-
-  function compareRows(firstRow, secondRow, columnIndex, tableId) {
-    var firstValue = getSortValue(firstRow, columnIndex);
-    var secondValue = getSortValue(secondRow, columnIndex);
-
-    if (tableId === 'complaintsTable' && columnIndex === 0 || tableId === 'usersTable' && columnIndex === 3) {
-      return Number(firstValue.replace(/[^0-9.-]/g, '')) - Number(secondValue.replace(/[^0-9.-]/g, ''));
-    }
-
-    if (tableId === 'complaintsTable' && columnIndex === 3) {
-      var priorityOrder = { low: 1, medium: 2, high: 3 };
-      var firstPriority = priorityOrder[firstValue.toLowerCase()] || 0;
-      var secondPriority = priorityOrder[secondValue.toLowerCase()] || 0;
-      return firstPriority - secondPriority;
-    }
-
-    if (tableId === 'complaintsTable' && columnIndex === 5) {
-      return Date.parse(firstValue) - Date.parse(secondValue);
-    }
-
-    return firstValue.localeCompare(secondValue, undefined, { numeric: true, sensitivity: 'base' });
-  }
-
-  function updateSortIndicators(table, state) {
-    var pageSort = state.pageSorts.get(state.page) || { column: null, direction: 'asc' };
-    table.querySelectorAll('.table-sort').forEach(function (button) {
-      var columnIndex = Number(button.dataset.sortColumn);
-      var header = button.closest('th');
-      var indicator = button.querySelector('.table-sort-indicator');
-      var isActive = pageSort.column === columnIndex;
-
-      var label = button.cloneNode(true);
-      var labelIndicator = label.querySelector('.table-sort-indicator');
-      if (labelIndicator) labelIndicator.remove();
-      button.setAttribute('aria-label', 'Sort by ' + label.textContent.trim() + (isActive ? (pageSort.direction === 'asc' ? ', ascending' : ', descending') : ''));
-      if (header) header.setAttribute('aria-sort', isActive ? (pageSort.direction === 'asc' ? 'ascending' : 'descending') : 'none');
-      if (indicator) indicator.textContent = isActive ? (pageSort.direction === 'asc' ? '\u2191' : '\u2193') : '\u2195';
-    });
-  }
-
-  function updatePagination(table, state, totalRows) {
-    var pagination = document.querySelector('[data-pagination-for="' + table.id + '"]');
-    if (!pagination) return;
-    var totalPages = Math.max(1, Math.ceil(totalRows / rowsPerPage));
-    state.page = Math.min(state.page, totalPages);
-    pagination.innerHTML = '<span class="table-pagination-info">Page ' + state.page + ' of ' + totalPages + '</span>' +
-      '<div class="table-pagination-actions"><button class="btn-outline btn-sm" type="button" data-page-action="previous"' + (state.page === 1 ? ' disabled' : '') + '>Previous</button>' +
-      '<button class="btn-outline btn-sm" type="button" data-page-action="next"' + (state.page === totalPages ? ' disabled' : '') + '>Next</button></div>';
-
-    pagination.querySelectorAll('[data-page-action]').forEach(function (button) {
-      button.addEventListener('click', function () {
-        state.page += button.dataset.pageAction === 'next' ? 1 : -1;
-        renderTable(table, state);
+  function clear() { generation++; message.textContent = ''; }
+  EquipifyApi.onSessionChange(function () { paused = true; clear(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) clear(); });
+  window.addEventListener('pagehide', clear);
+  function source(params) {
+    var current = generation;
+    return EquipifyApi.get('/admin/users').then(function (res) {
+      if (paused || current !== generation || document.hidden) return {ok:false, error:'Session or view changed. Reload to continue.'};
+      if (!res.ok) return res;
+      if (!Array.isArray(res.data)) return {ok:false, error:'Unexpected user-list response. Reload to continue.'};
+      var rows = res.data.filter(function (u) {
+        // Read restrictions mirror the approved operational target policy.
+        return Object.prototype.hasOwnProperty.call(roles, u.role)
+          && (!params.role || u.role === params.role) && (!params.status || u.account_status === params.status)
+          && [u.full_name,u.business_name,u.email,u.user_id].join(' ').toLowerCase().includes(String(params.q || '').toLowerCase());
       });
-    });
-  }
-
-  function renderTable(table, state) {
-    var rows = state.orderedRows.slice();
-    var query = state.search.toLowerCase();
-    var status = state.status.toLowerCase();
-    var filteredRows = rows.filter(function (row) {
-      var matchesSearch = !query || row.textContent.toLowerCase().includes(query);
-      var rowStatus = (row.dataset.status || row.textContent).toLowerCase();
-      var matchesStatus = !status || rowStatus.includes(status);
-      return matchesSearch && matchesStatus;
-    });
-
-    var totalPages = Math.max(1, Math.ceil(filteredRows.length / rowsPerPage));
-    state.page = Math.min(state.page, totalPages);
-    var firstVisibleIndex = (state.page - 1) * rowsPerPage;
-    var visibleRows = new Set(filteredRows.slice(firstVisibleIndex, firstVisibleIndex + rowsPerPage));
-
-    rows.forEach(function (row) {
-      table.tBodies[0].appendChild(row);
-    });
-    rows.forEach(function (row) {
-      row.hidden = !visibleRows.has(row);
-    });
-
-    updateSortIndicators(table, state);
-    updatePagination(table, state, filteredRows.length);
-  }
-
-  document.querySelectorAll('#usersTable').forEach(function (table) {
-    var state = {
-      orderedRows: Array.from(table.tBodies[0].rows),
-      search: '',
-      status: '',
-      pageSorts: new Map(),
-      page: 1
-    };
-    tableStates.set(table.id, state);
-
-    table.querySelectorAll('.table-sort').forEach(function (button) {
-      button.addEventListener('click', function () {
-        var columnIndex = Number(button.dataset.sortColumn);
-        var filteredRows = state.orderedRows.filter(function (row) {
-          var query = state.search.toLowerCase();
-          var status = state.status.toLowerCase();
-          var matchesSearch = !query || row.textContent.toLowerCase().includes(query);
-          var rowStatus = (row.dataset.status || row.textContent).toLowerCase();
-          return matchesSearch && (!status || rowStatus.includes(status));
-        });
-        var firstVisibleIndex = (state.page - 1) * rowsPerPage;
-        var pageRows = filteredRows.slice(firstVisibleIndex, firstVisibleIndex + rowsPerPage);
-        var pagePositions = pageRows.map(function (row) {
-          return state.orderedRows.indexOf(row);
-        });
-        var currentSort = state.pageSorts.get(state.page) || { column: null, direction: 'asc' };
-        var direction = currentSort.column === columnIndex && currentSort.direction === 'asc' ? 'desc' : 'asc';
-
-        pageRows.sort(function (firstRow, secondRow) {
-          var result = compareRows(firstRow, secondRow, columnIndex, table.id);
-          return direction === 'asc' ? result : -result;
-        });
-
-        pagePositions.forEach(function (position, pageIndex) {
-          state.orderedRows[position] = pageRows[pageIndex];
-        });
-        state.pageSorts.set(state.page, { column: columnIndex, direction: direction });
-        renderTable(table, state);
+      var sort = ['full_name','email','role','account_status','user_id'].includes(params.sort) ? params.sort : 'user_id';
+      var direction = params.direction === 'desc' ? -1 : 1;
+      rows.sort(function (a, b) {
+        var order = sort === 'user_id' ? Number(a.user_id) - Number(b.user_id)
+          : String(a[sort] || '').localeCompare(String(b[sort] || ''), undefined, {numeric:true, sensitivity:'base'});
+        return direction * (order || Number(a.user_id) - Number(b.user_id));
       });
+      var size = Number(params.per_page) || 10, total = rows.length;
+      var page = Math.max(1, Math.min(Number(params.page) || 1, Math.max(1, Math.ceil(total / size))));
+      return {ok:true, data:{items:rows.slice((page-1)*size,page*size),page:page,per_page:size,total:total,total_pages:Math.ceil(total/size)}};
     });
-
-    renderTable(table, state);
-  });
-
-  document.querySelectorAll('[data-filter-table]').forEach(function (input) {
-    input.addEventListener('input', function () {
-      var table = document.getElementById(input.dataset.filterTable);
-      var state = table && tableStates.get(table.id);
-      if (!state) return;
-      state.search = input.value;
-      state.page = 1;
-      renderTable(table, state);
-    });
-  });
-
-  document.querySelectorAll('[data-status-filter]').forEach(function (select) {
-    select.addEventListener('change', function () {
-      var table = document.getElementById(select.dataset.statusFilter);
-      var state = table && tableStates.get(table.id);
-      if (!state) return;
-      state.status = select.value;
-      state.page = 1;
-      renderTable(table, state);
-    });
-  });
-
-  // ---------- Modal open/close ----------
-  document.querySelectorAll('[data-modal-open]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var modal = document.getElementById(btn.dataset.modalOpen);
-      if (modal) modal.classList.add('is-open');
-    });
-  });
-  document.querySelectorAll('[data-modal-close]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var modal = btn.closest('.modal-backdrop');
-      if (modal) modal.classList.remove('is-open');
-    });
-  });
-  document.querySelectorAll('.modal-backdrop').forEach(function (modal) {
-    modal.addEventListener('click', function (event) {
-      if (event.target === modal) modal.classList.remove('is-open');
-    });
-  });
-
-  // ---------- Generic "View" style buttons ----------
-  document.querySelectorAll('[data-toast]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      window.showToast(btn.dataset.toast);
-    });
-  });
-  var usersTable = document.getElementById('usersTable');
-  var usersMessage = document.getElementById('usersMessage');
-  function userRow(user) {
-    var row = document.createElement('tr');
-    row.dataset.status = user.account_status;
-    [user.full_name, user.role, user.account_status, user.user_id].forEach(function (value) {
-      var cell = row.insertCell(); cell.textContent = value;
-    });
-    var actions = row.insertCell();
-    ['suspend', 'ban'].forEach(function (action) {
-      var button = document.createElement('button');
-      button.type = 'button'; button.className = 'btn-outline btn-sm'; button.textContent = action;
+  }
+  function row(user) {
+    var tr = node('tr'), name = node('td');
+    name.appendChild(node('strong', user.business_name || user.full_name));
+    if (user.business_name) name.appendChild(node('span', user.full_name, 'cell-muted'));
+    tr.appendChild(name);
+    [user.email, roles[user.role], user.account_status, user.user_id].forEach(function (value) { tr.appendChild(node('td', value)); });
+    var actions = node('td', undefined, 'table-actions'); tr.appendChild(actions);
+    ['suspend','ban'].forEach(function (action) {
+      var button = node('button', action === 'ban' ? 'Ban' : 'Suspend', 'btn-outline btn-sm'); button.type = 'button';
       button.disabled = user.account_status === 'banned' || (action === 'suspend' && user.account_status === 'suspended');
       button.addEventListener('click', async function () {
+        if (paused || document.hidden || button.disabled) return;
+        var current = generation;
         var reason = window.prompt('Reason to ' + action + ' ' + user.full_name + ' (maximum 255 characters):');
         if (reason === null) return;
         reason = reason.trim();
-        if (!reason || Array.from(reason).length > 255) { usersMessage.textContent = 'Enter a reason of 1 to 255 characters.'; return; }
+        if (!reason || Array.from(reason).length > 255) { message.textContent = 'Enter a reason of 1 to 255 characters.'; return; }
         if (!window.confirm('Confirm ' + action + ' for user #' + user.user_id + '?')) return;
+        if (paused || current !== generation || document.hidden) return;
         actions.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-        usersMessage.textContent = 'Saving account status...';
-        var result = await EquipifyApi.post('/admin/users/' + user.user_id + '/' + action, {reason: reason});
-        if (result.ok) {
-          var replacement = userRow(result.data);
-          var state = tableStates.get('usersTable');
-          state.orderedRows[state.orderedRows.indexOf(row)] = replacement;
-          row.replaceWith(replacement); renderTable(usersTable, state);
-          usersMessage.textContent = 'Account status saved.';
-        } else {
-          usersMessage.textContent = result.error;
-          actions.querySelectorAll('button').forEach(function (b) { b.disabled = user.account_status === 'banned' || (b.textContent === 'suspend' && user.account_status === 'suspended'); });
-        }
+        message.textContent = 'Saving account status...';
+        var res = await EquipifyApi.post('/admin/users/' + encodeURIComponent(user.user_id) + '/' + action, {reason:reason});
+        if (paused || current !== generation || document.hidden) return;
+        message.textContent = res.ok ? 'Account status saved.' : res.error;
+        // Reload authoritative status even on conflict; never invent a local status.
+        list.reload();
       });
       actions.appendChild(button);
     });
-    return row;
+    return tr;
   }
-  async function loadUsers() {
-    usersMessage.textContent = 'Loading users...';
-    var result = await EquipifyApi.get('/admin/users');
-    if (!result.ok) {
-      usersMessage.textContent = result.error + ' ';
-      var retry = document.createElement('button'); retry.textContent = 'Retry'; retry.onclick = loadUsers; usersMessage.appendChild(retry); return;
-    }
-    var state = tableStates.get('usersTable');
-    usersTable.tBodies[0].replaceChildren(); state.orderedRows = result.data.map(userRow);
-    renderTable(usersTable, state);
-    usersMessage.textContent = result.data.length ? result.data.length + ' users' : 'No operational users found.';
-  }
-  loadUsers();})();
+  list = EquipifyList.create({source:source,container:table.querySelector('tbody'),
+    searchInput:document.getElementById('userSearch'),
+    filters:{role:document.getElementById('userRoleFilter'),status:document.getElementById('userStatusFilter')},
+    pager:document.getElementById('userPager'),countLabel:document.getElementById('userCount'),
+    columns:6,perPage:10,sessionScoped:true,emptyMessage:'No operational users match these filters.',renderItem:row});
+  table.querySelectorAll('[data-user-sort]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var direction = button.dataset.direction === 'asc' ? 'desc' : 'asc';
+      table.querySelectorAll('[data-user-sort]').forEach(function (other) { delete other.dataset.direction; other.closest('th').setAttribute('aria-sort','none'); });
+      button.dataset.direction = direction; button.closest('th').setAttribute('aria-sort',direction === 'asc' ? 'ascending' : 'descending');
+      list.setParam('sort',button.dataset.userSort,true); list.setParam('direction',direction);
+    });
+  });
+})();

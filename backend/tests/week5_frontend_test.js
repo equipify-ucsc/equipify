@@ -24,6 +24,8 @@ function check(ok,label){assert.ok(ok,label);checks++;}
  async function login(role){check((await api('/auth/login',{email:role+'@week4.test',password:'Week4-Test-Only!42',portal:role})).status===200,'Synthetic '+role+' login');}
  try{
   await command('Page.enable');await command('Runtime.enable');await command('Network.enable');
+  // Cosmetic CDN assets must not stall local workflow regressions.
+  await command('Network.setBlockedURLs',{urls:['*://fonts.googleapis.com/*','*://fonts.gstatic.com/*','*://lh3.googleusercontent.com/*']});
   await navigate('/frontend/shared/api.js');await login('admin');
   await navigate('/frontend/Admin/Complaints%20%26%20Users/index.html');
   await wait("!!document.querySelector('#complaintTable tbody button') && !document.getElementById('severityFilter').disabled");

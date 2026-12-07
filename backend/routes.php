@@ -6,6 +6,18 @@
 
 declare(strict_types=1);
 
+// Stage 1 keeps the established database-backed route owners and role lists.
+// Incoming routes are deliberately NOT registered until their integration gates pass:
+// - Profiles/photos and Admin documents are approved additions below (Stage 3).
+//   Freelancer account verification aggregation remains a separate policy blocker.
+// - /auth/forgot-password and /auth/reset-password: atomic reset, trusted origin,
+//   session revocation, abuse controls and reviewed mail delivery.
+// - /deliveries, /profile-extras and /appointments: real ownership/persistence.
+// - /conversations, /messages, /messaging/contacts, /notifications/counts and
+//   PUT /notifications/read: adapters to existing real data, not fixture handlers.
+// - /admin/users/{id}/status: no direct update/restore/deactivate bypass of sanctions.
+// Do not enable these through a configuration flag. See docs/integration-admin-dev.md.
+
 // Auth
 $router->add('POST', '/auth/register', [AuthController::class, 'register']);
 $router->add('POST', '/auth/register/renting-party', [AuthController::class, 'registerRentingParty']);
@@ -139,7 +151,7 @@ $router->add('POST', '/freelancer/job-offers/{id}/decline', [JobOfferController:
 $router->add('POST', '/freelancer/bids',                    [JobOfferController::class, 'placeBid'],     ['freelance_worker']);
 
 // Freelance worker: placeholder data until the job history/payments
-// tables exist. Same response shapes as the real endpoints — see the controller.
+// tables exist. Same response shapes as the real endpoints â€” see the controller.
 $router->add('GET',  '/freelancer/dashboard',                [FreelanceWorkerMockController::class, 'dashboard'],             ['freelance_worker']);
 $router->add('GET',  '/freelancer/jobs',                     [FreelanceWorkerMockController::class, 'jobs'],                  ['freelance_worker']);
 $router->add('POST', '/freelancer/jobs/{id}/rating',         [FreelanceWorkerMockController::class, 'rateCustomer'],          ['freelance_worker']);
@@ -203,3 +215,24 @@ $router->add('POST', '/admin/users/{id}/suspend', [AdminUserController::class, '
 $router->add('POST', '/admin/users/{id}/ban', [AdminUserController::class, 'ban'], ['admin']);
 
 $router->add('GET', '/admin/users/{id}/sanctions', [AdminUserController::class, 'history'], ['admin']);
+
+// Integration Stage 3: self-service profiles and active-Admin credential review.
+$profileRoles = ['customer','renting_party','maintenance_tech','delivery_personnel','area_manager','admin'];
+$photoRoles = array_merge($profileRoles,['freelance_worker']);
+$router->add('GET', '/profile', [ProfileController::class,'show'], $profileRoles);
+$router->add('PUT', '/profile', [ProfileController::class,'update'], $profileRoles);
+$router->add('GET', '/profile/photo', [ProfileController::class,'showPhoto'], $photoRoles);
+$router->add('POST', '/profile/photo', [ProfileController::class,'uploadPhoto'], $photoRoles);
+$router->add('DELETE', '/profile/photo', [ProfileController::class,'deletePhoto'], $photoRoles);
+$router->add('GET', '/admin/documents', [AdminDocumentController::class,'index'], ['admin']);
+$router->add('GET', '/admin/documents/{id}/file', [AdminDocumentController::class,'file'], ['admin']);
+$router->add('POST', '/admin/documents/{id}/verify', [AdminDocumentController::class,'verify'], ['admin']);
+$router->add('POST', '/admin/documents/{id}/reject', [AdminDocumentController::class,'reject'], ['admin']);
+
+// Approved proposal B: customer-only persistent private saved equipment.
+$router->add('GET', '/customer/wishlist', [WishlistController::class,'index'], ['customer']);
+$router->add('POST', '/customer/wishlist', [WishlistController::class,'store'], ['customer']);
+$router->add('DELETE', '/customer/wishlist/{equipment_id}', [WishlistController::class,'destroy'], ['customer']);
+
+// Dishanthan audit: current Admin-only totals; unsupported rental metrics are null.
+$router->add('GET', '/admin/dashboard', [AdminDashboardController::class,'index'], ['admin']);

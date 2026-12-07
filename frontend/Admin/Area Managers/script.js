@@ -6,6 +6,9 @@
 
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // ---------- Toast helper ----------
   var toastTimer;
@@ -20,15 +23,19 @@
     }, 2600);
   };
 
+  function filterManagers() {
+    var search=document.querySelector('[data-filter-table="managerTable"]');
+    var district=document.getElementById('districtFilter');
+    document.querySelectorAll('#managerTable tbody tr').forEach(function(row){
+      row.hidden=!!((search && !row.textContent.toLowerCase().includes(search.value.toLowerCase())) || (district && district.value && row.dataset.district!==district.value));
+    });
+  }
+  var districtFilter=document.getElementById('districtFilter');
+  if(districtFilter)districtFilter.addEventListener('change',filterManagers);
   // ---------- Table search filter ----------
   document.querySelectorAll('[data-filter-table]').forEach(function (input) {
     input.addEventListener('input', function () {
-      var target = document.getElementById(input.dataset.filterTable);
-      if (!target) return;
-      var query = input.value.toLowerCase();
-      target.querySelectorAll('tbody tr').forEach(function (row) {
-        row.hidden = !row.textContent.toLowerCase().includes(query);
-      });
+      filterManagers();
     });
   });
 
@@ -74,6 +81,10 @@
   }
 
   function renderManagers(managers) {
+    var active=managers.filter(function(m){return m.account_status==='active';});
+    document.getElementById('statActive').textContent=active.length;
+    document.getElementById('statInactive').textContent=managers.length-active.length;
+    document.getElementById('statDistricts').textContent=new Set(active.map(function(m){return m.district;}).filter(Boolean)).size;
     tableBody.textContent = '';
     if (managers.length === 0) {
       var empty = document.createElement('tr');
@@ -85,6 +96,7 @@
     }
     managers.forEach(function (m) {
       var tr = document.createElement('tr');
+      tr.dataset.district=m.district || '';
       tr.appendChild(cell(m.full_name, true));
       tr.appendChild(cell(m.district || ''));
       tr.appendChild(cell(m.area_name || 'Unassigned'));
@@ -113,6 +125,7 @@
 
   function loadManagers() {
     EquipifyApi.get('/admin/area-managers').then(function (res) {
+      if (!stage4Current()) return;
       if (res.ok) {
         renderManagers(res.data);
       } else {
@@ -166,6 +179,7 @@
     var request = ++assignmentRequest;
     // Fetch on every open so Step 1A area edits and status changes are reflected.
     EquipifyApi.get('/admin/areas').then(function (res) {
+      if (!stage4Current()) return;
       if (request !== assignmentRequest) return;
       if (!res.ok) {
         assignmentError.textContent = res.error + ' Close and reopen to retry.';
@@ -218,6 +232,7 @@
     var areaId = assignmentSelect.value === '' ? null : Number(assignmentSelect.value);
     assignmentSaving = true; assignmentSave.disabled = true; assignmentSelect.disabled = true; assignmentError.hidden = true;
     EquipifyApi.put('/admin/area-managers/' + assignmentManager.user_id + '/area', { area_id: areaId }).then(function (res) {
+      if (!stage4Current()) return;
       assignmentSaving = false; assignmentSave.disabled = false; assignmentSelect.disabled = false;
       if (!res.ok) {
         assignmentError.textContent = Object.values(res.fields || {}).join(' ') || res.error;
@@ -250,6 +265,7 @@
         district: managerForm.elements.district.value,
         password: managerForm.elements.password.value
       }).then(function (res) {
+      if (!stage4Current()) return;
         submitBtn.disabled = false;
         if (!res.ok) {
           var details = Object.keys(res.fields).map(function (k) { return res.fields[k]; });

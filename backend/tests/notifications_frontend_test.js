@@ -46,6 +46,7 @@ function environment(broadcast = true) {
   document.createElementNS = (_, tag) => document.createElement(tag);
   document.querySelectorAll = s => document.body.querySelectorAll(s);
   document.querySelector = s => document.body.querySelector(s);
+  document.getElementById = id => document.querySelectorAll('*').find(n => n.id === id) || null;
   document.contains = n => n === document.body || document.body.querySelectorAll('*').includes(n);
   // Selector-independent tree walk for contains().
   document.contains = n => { function has(root) { return root === n || root.children.some(has); } return has(document.body); };

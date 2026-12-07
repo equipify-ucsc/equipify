@@ -91,3 +91,9 @@
 
 .equipify-notifications .eqn-link { color: var(--eqn-green); border-color: #c9dfd4; text-decoration: none; }
 .equipify-notifications .eqn-link:hover { background: #e8f4ee; }
+
+body[data-private-page] .main-content:has(#notificationFeed) { min-width:0; width:100%; }
+body[data-private-page] .content-inner:has(#notificationFeed) { min-width:0; }
+#notificationFeed .feed-body { min-width:0; overflow-wrap:anywhere; }
+#notificationFeed .feed-item { flex-wrap:wrap; }
+@media(min-width:768px){body[data-private-page] .main-content:has(#notificationFeed){width:calc(100% - var(--sidebar-width));}}

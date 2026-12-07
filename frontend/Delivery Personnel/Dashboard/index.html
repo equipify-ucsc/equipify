@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="delivery_personnel" data-login-url="../Login/index.html">
+<body data-require-auth="delivery_personnel" data-login-url="../Login/index.html" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -20,15 +20,13 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" type="button" aria-label="Notifications">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-      </button>
-      <button class="icon-btn" type="button" aria-label="Help">
-        <span class="icon">help</span>
-      </button>
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md">Nuwan Fernando</div>
-        <div class="avatar avatar--placeholder" aria-hidden="true">
+        <div class="topbar-user-name type-label-md" data-user-name>Loading…</div>
+        <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
       </div>
@@ -44,13 +42,11 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" type="button" aria-label="Notifications">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-      </button>
-      <button class="icon-btn" type="button" aria-label="Help">
-        <span class="icon">help</span>
-      </button>
-      <div class="avatar avatar--placeholder" aria-hidden="true">
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
+      <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
         <span class="icon icon-base">person</span>
       </div>
     </div>
@@ -73,6 +69,26 @@
         <a class="sidenav-link is-active" href="index.html" aria-current="page">
           <span class="icon" aria-hidden="true">dashboard</span>
           <span>Dashboard</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Messages/index.html">
+          <span class="icon" aria-hidden="true">chat</span>
+          <span>Messages</span>
+          <span class="nav-count" data-inbox-count="messages" hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Notifications/index.html">
+          <span class="icon" aria-hidden="true">notifications</span>
+          <span>Notifications</span>
+          <span class="nav-count" data-inbox-count="notifications" hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Complaints/index.html">
+          <span class="icon" aria-hidden="true">flag</span>
+          <span>Complaints</span>
         </a>
       </li>
       <li>
@@ -100,188 +116,19 @@
   </nav>
 
   <!-- Main Content -->
-  <main class="main-content">
-    <div class="content-inner">
+  <main class="main-content"><div class="content-inner">
+    <h1 class="type-headline-lg page-title">Delivery Dashboard</h1>
+    <section class="card" aria-labelledby="driver-unavailable"><h2 id="driver-unavailable" class="type-headline-md">Assigned deliveries unavailable</h2>
+    <p role="status">This dashboard is an unavailable prototype. Driver access to assigned delivery records is not connected yet.</p>
+    <p>Your Area Manager manages delivery schedules. No delivery status changes or handover actions can be saved here.</p>
+    <a class="btn-outline" href="../Profile/index.html">View your profile</a></section>
+  </div></main>
 
-      <h1 class="type-headline-lg page-title">Dashboard</h1>
-
-      <section class="section">
-        <div class="section-header">
-          <h2 class="type-headline-md">Active Deliveries</h2>
-        </div>
-
-        <!-- Filter tabs -->
-        <div class="filter-tabs" role="tablist" aria-label="Filter deliveries by status">
-          <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">All</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="in-transit">In Transit</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="pending-pickup">Pending Pickup</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delayed">Delayed</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delivered">Delivered</button>
-        </div>
-
-        <div class="card-grid" id="delivery-grid">
-
-          <!-- Delivery Card 1 -->
-          <div class="card delivery-card" data-delivery-id="1" data-status="in-transit">
-            <div class="delivery-card-head">
-              <div class="delivery-card-main">
-                <div class="delivery-thumb">
-                  <span class="icon icon-xl" aria-hidden="true">local_shipping</span>
-                </div>
-                <div>
-                  <h3 class="type-headline-sm delivery-title">CAT 320D Excavator &ndash; Delivery to Kottawa Highway</h3>
-                  <p class="type-body-sm delivery-subtitle">Destination: Kottawa Highway Project</p>
-                </div>
-              </div>
-              <span class="badge-status badge-status--active" data-status-badge>
-                <span class="badge-status__dot" aria-hidden="true"></span> In Transit
-              </span>
-            </div>
-            <div class="delivery-detail-grid">
-              <div class="detail-cell">
-                <div class="detail-cell-label">Delivery Date</div>
-                <div class="detail-cell-value">Oct 12, 2023</div>
-              </div>
-              <div class="detail-cell">
-                <div class="detail-cell-label">Customer</div>
-                <div class="detail-cell-value">Lanka Build Construction</div>
-              </div>
-            </div>
-            <div class="delivery-footer">
-              <label class="status-label" for="status-1">Update Status</label>
-              <select class="status-select" id="status-1" data-status-select>
-                <option value="in-transit" selected>In Transit</option>
-                <option value="pending-pickup">Pending Pickup</option>
-                <option value="delayed">Delayed</option>
-                <option value="delivered">Delivered</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Delivery Card 2 -->
-          <div class="card delivery-card" data-delivery-id="2" data-status="pending-pickup">
-            <div class="delivery-card-head">
-              <div class="delivery-card-main">
-                <div class="delivery-thumb">
-                  <span class="icon icon-xl" aria-hidden="true">electric_bolt</span>
-                </div>
-                <div>
-                  <h3 class="type-headline-sm delivery-title">100kVA Generator &ndash; Delivery to Colombo Port City</h3>
-                  <p class="type-body-sm delivery-subtitle">Destination: Colombo Port City</p>
-                </div>
-              </div>
-              <span class="badge-status badge-status--pending" data-status-badge>
-                <span class="badge-status__dot" aria-hidden="true"></span> Pending Pickup
-              </span>
-            </div>
-            <div class="delivery-detail-grid">
-              <div class="detail-cell">
-                <div class="detail-cell-label">Delivery Date</div>
-                <div class="detail-cell-value">Oct 20, 2023</div>
-              </div>
-              <div class="detail-cell">
-                <div class="detail-cell-label">Customer</div>
-                <div class="detail-cell-value">Port City Development</div>
-              </div>
-            </div>
-            <div class="delivery-footer">
-              <label class="status-label" for="status-2">Update Status</label>
-              <select class="status-select" id="status-2" data-status-select>
-                <option value="in-transit">In Transit</option>
-                <option value="pending-pickup" selected>Pending Pickup</option>
-                <option value="delayed">Delayed</option>
-                <option value="delivered">Delivered</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Delivery Card 3 -->
-          <div class="card delivery-card" data-delivery-id="3" data-status="delayed">
-            <div class="delivery-card-head">
-              <div class="delivery-card-main">
-                <div class="delivery-thumb">
-                  <span class="icon icon-xl" aria-hidden="true">construction</span>
-                </div>
-                <div>
-                  <h3 class="type-headline-sm delivery-title">Concrete Mixer &ndash; Delivery to Nugegoda Site B</h3>
-                  <p class="type-body-sm delivery-subtitle">Destination: Nugegoda Site B</p>
-                </div>
-              </div>
-              <span class="badge-status badge-status--draft" data-status-badge>
-                <span class="badge-status__dot" aria-hidden="true"></span> Delayed
-              </span>
-            </div>
-            <div class="delivery-detail-grid">
-              <div class="detail-cell">
-                <div class="detail-cell-label">Delivery Date</div>
-                <div class="detail-cell-value">Oct 22, 2023</div>
-              </div>
-              <div class="detail-cell">
-                <div class="detail-cell-label">Customer</div>
-                <div class="detail-cell-value">Nuge Builders (Pvt) Ltd</div>
-              </div>
-            </div>
-            <div class="delivery-footer">
-              <label class="status-label" for="status-3">Update Status</label>
-              <select class="status-select" id="status-3" data-status-select>
-                <option value="in-transit">In Transit</option>
-                <option value="pending-pickup">Pending Pickup</option>
-                <option value="delayed" selected>Delayed</option>
-                <option value="delivered">Delivered</option>
-              </select>
-            </div>
-          </div>
-
-          <!-- Delivery Card 4 -->
-          <div class="card delivery-card" data-delivery-id="4" data-status="delivered">
-            <div class="delivery-card-head">
-              <div class="delivery-card-main">
-                <div class="delivery-thumb">
-                  <span class="icon icon-xl" aria-hidden="true">forklift</span>
-                </div>
-                <div>
-                  <h3 class="type-headline-sm delivery-title">Backhoe Loader &ndash; Delivery to Malabe Warehouse</h3>
-                  <p class="type-body-sm delivery-subtitle">Destination: Malabe Warehouse</p>
-                </div>
-              </div>
-              <span class="badge-status badge-status--completed" data-status-badge>
-                <span class="badge-status__dot" aria-hidden="true"></span> Delivered
-              </span>
-            </div>
-            <div class="delivery-detail-grid">
-              <div class="detail-cell">
-                <div class="detail-cell-label">Delivery Date</div>
-                <div class="detail-cell-value">Oct 25, 2023</div>
-              </div>
-              <div class="detail-cell">
-                <div class="detail-cell-label">Customer</div>
-                <div class="detail-cell-value">Malabe Logistics Hub</div>
-              </div>
-            </div>
-            <div class="delivery-footer">
-              <label class="status-label" for="status-4">Update Status</label>
-              <select class="status-select" id="status-4" data-status-select>
-                <option value="in-transit">In Transit</option>
-                <option value="pending-pickup">Pending Pickup</option>
-                <option value="delayed">Delayed</option>
-                <option value="delivered" selected>Delivered</option>
-              </select>
-            </div>
-          </div>
-
-        </div>
-
-        <!-- Shown when the active filter matches no deliveries -->
-        <p class="filter-empty" id="delivery-grid-no-results" hidden>No deliveries match this filter.</p>
-      </section>
-
-    </div>
-  </main>
+  <div class="toast" id="toast"></div>
 
   <script src="../../shared/api.js"></script>
-  <script src="../../shared/session.js"></script>
+  <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
-  <script src="script.js"></script>
   <script src="../../shared/notifications.js"></script>
 </body>
 </html>

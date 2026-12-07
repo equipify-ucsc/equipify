@@ -54,13 +54,13 @@ Equipify uses a **3-tier layered client–server architecture**, with the **MVC 
 
 Example: a customer removes an item from their wishlist.
 
-1. `frontend/Customer/Wishlist/script.js` sends `DELETE /equipify/backend/api/wishlist/42`.
+1. `frontend/Customer/Wishlist/script.js` sends `DELETE /equipify/backend/api/customer/wishlist/42`, where `42` is the equipment ID.
 2. `backend/api/.htaccess` routes the request to `backend/api/index.php`.
 3. `index.php` starts the session and hands the request to the router.
 4. The router finds the matching route in `routes.php`, and `Auth` checks that the user is logged in as a `customer`.
 5. The wishlist controller validates `42` and calls the wishlist model with the user id from the session.
 6. The model runs a prepared `DELETE` through `getDbConnection()`.
-7. `Response` returns `{ "success": true }`, and the page removes the card.
+7. `Response` returns the persisted removal result (`saved: false`, plus whether an owned relation was removed), and the page reloads the real saved-equipment list.
 
 ## Project structure
 
@@ -71,6 +71,7 @@ equipify/
 │   └── <Role>/<Page>/ index.html + styles.css + script.js for each page
 ├── backend/           Tier 2: PHP application (Controller + Model)
 └── schema/            Tier 3: numbered MySQL migration files
+    └── dump/          optional demo data, run by hand (not part of the build)
 ```
 
 ### Backend
@@ -166,6 +167,29 @@ mysql -u root -p equipify < 001_create_users.sql
 ```
 
 …and so on for each file in order. In phpMyAdmin, select the `equipify` database and **Import** each file in order.
+
+### Password reset emails
+
+Nothing in the project sends email yet. `backend/core/Mailer.php` is a mock
+transport that writes each message to `backend/storage/mail/` as a plain
+`.eml` text file instead, so on localhost you read the reset link off disk:
+
+```bash
+cat "$(ls -t backend/storage/mail/*.eml | head -1)"
+```
+
+The same line is also logged, so it appears in the terminal running the dev
+server. That folder is blocked over HTTP and gitignored — the files hold live
+reset links. Swapping in a real transport means rewriting `Mailer::send()` and
+nothing else.
+
+### Demo data
+
+`schema/dump/` holds optional demo data — sample rows for trying the pages out, not part of the numbered build. Run these by hand after the migrations, and skip them entirely on a clean deployment:
+
+```bash
+mysql -u root -p equipify < dump/jobs_and_bids.sql
+```
 
 ### Connecting from PHP
 

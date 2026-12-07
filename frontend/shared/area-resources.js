@@ -1,6 +1,9 @@
 /* Shared presentation for the three area-scoped operational resource pages. */
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
   var filter = document.createElement('select');
   filter.className = 'select-filter'; filter.id = 'resourceAreaFilter'; filter.setAttribute('aria-label', 'Filter by area');
   filter.appendChild(new Option('All permitted areas', ''));
@@ -10,6 +13,7 @@
   var create = document.querySelector('#addVehicleBtn, [data-modal-open="personnelModal"], [data-modal-open="technicianModal"]');
   if (create) create.disabled = true;
   (window.EquipifyManagerArea || EquipifyApi.get('/area-manager/area')).then(function (res) {
+      if (!stage4Current()) return;
     if (!res.ok) { notice.textContent = res.error; return; }
     notice.textContent = 'Operational area: ' + res.data.area_name + '. Resources are shared with other managers in this area.';
     if (create) create.disabled = false;
@@ -43,6 +47,7 @@
     view: function (path) {
       var request = ++detailRequest; content.textContent = 'Loading staff details...'; dialog.showModal();
       EquipifyApi.get(path).then(function (res) {
+      if (!stage4Current()) return;
         if (request !== detailRequest) return;
         if (!res.ok) { content.textContent = res.error; return; }
         content.textContent = '';

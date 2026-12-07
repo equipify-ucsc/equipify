@@ -12,6 +12,9 @@
 
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // ---------- Toast helper ----------
   var toastTimer;
@@ -181,6 +184,7 @@
 
   function loadVehicles() {
     EquipifyApi.get('/area-manager/vehicles').then(function (res) {
+      if (!stage4Current()) return;
       if (res.ok) {
         renderVehicles(res.data);
       } else {
@@ -271,6 +275,7 @@
 
     submitBtn.disabled = true;
     request.then(function (res) {
+      if (!stage4Current()) return;
       submitBtn.disabled = false;
       if (!res.ok) {
         // The API answers with a per-field map; show them all at once.
@@ -296,6 +301,7 @@
     if (!window.confirm(question)) return;
 
     EquipifyApi.del('/area-manager/vehicles/' + v.vehicle_id).then(function (res) {
+      if (!stage4Current()) return;
       if (!res.ok) {
         window.showToast(res.error);
         return;
@@ -309,6 +315,7 @@
 
   function restoreVehicle(v) {
     EquipifyApi.post('/area-manager/vehicles/' + v.vehicle_id + '/restore').then(function (res) {
+      if (!stage4Current()) return;
       if (!res.ok) {
         window.showToast(res.error);
         return;

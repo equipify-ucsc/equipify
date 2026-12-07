@@ -262,11 +262,43 @@
   // ---------- cards ----------
   const HEART = 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z';
 
-  function heartButton() {
+  let wishlistCustomer=false, wishlistVersion=0;
+  const wishlistEpoch=EquipifyApi.sessionVersion();
+  const wishlistNotice=el('p','filter-empty','');wishlistNotice.setAttribute('role','status');grid.before(wishlistNotice);
+  function wishlistAlive(){return !document.hidden && wishlistEpoch===EquipifyApi.sessionVersion() && document.contains(grid);}
+  const wishlistAuth=EquipifyApi.get('/auth/me').then((res)=>{if(wishlistAlive())wishlistCustomer=res.ok && res.data.role==='customer';return wishlistCustomer;});
+  function setHeart(button,saved){
+    button.dataset.saved=saved?'true':'false';button.classList.toggle('is-active',saved);
+    button.setAttribute('aria-pressed',String(saved));
+    button.setAttribute('aria-label',saved?'Remove from wishlist':'Add to wishlist');
+    button.title=saved?'Remove from wishlist':'Save to wishlist';
+  }
+  function clearWishlist(){wishlistVersion++;wishlistCustomer=false;wishlistNotice.textContent='';grid.querySelectorAll('.card__wishlist').forEach((b)=>{setHeart(b,false);b.disabled=true;b.title='Reload and sign in as a customer to save equipment.';b.setAttribute('aria-label','Sign in as a customer to save equipment');});}
+  EquipifyApi.onSessionChange(clearWishlist);window.addEventListener('pagehide',clearWishlist);
+  let wishlistPaused=false;
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){wishlistPaused=true;clearWishlist();}else if(wishlistPaused)location.reload();});
+  window.addEventListener('pageshow',(event)=>{if(event.persisted)location.reload();});
+  function refreshWishlist(items){
+    const version=++wishlistVersion;
+    wishlistAuth.then((allowed)=>{
+      if(!wishlistAlive() || version!==wishlistVersion)return;
+      if(!allowed){clearWishlist();return;}
+      const ids=items.map((item)=>String(item.equipment_id));if(!ids.length)return;
+      EquipifyApi.query('/customer/wishlist',{equipment_ids:ids.join(','),per_page:50}).then((res)=>{
+        if(!wishlistAlive() || version!==wishlistVersion)return;
+        if(!res.ok){wishlistNotice.textContent=res.error;grid.querySelectorAll('.card__wishlist').forEach((button)=>{button.disabled=true;button.title=res.error;button.setAttribute('aria-label','Wishlist unavailable');});return;}
+        const saved=new Set(res.data.items.map((item)=>String(item.equipment_id)));
+        grid.querySelectorAll('.card__wishlist').forEach((button)=>{setHeart(button,saved.has(button.dataset.equipmentId));button.disabled=false;});
+      });
+    });
+  }
+  function heartButton(equipmentId) {
     const button = el('button', 'card__wishlist');
     button.type = 'button';
-    button.setAttribute('aria-label', 'Add to wishlist');
-    button.setAttribute('data-wishlist-toggle', '');
+    button.disabled = true;
+    button.title = 'Sign in as a customer to save equipment.';
+    button.setAttribute('aria-label', 'Sign in as a customer to save equipment');
+    button.dataset.equipmentId=String(equipmentId);
     const icon = el('span', 'icon');
     icon.setAttribute('aria-hidden', 'true');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -276,10 +308,15 @@
     svg.appendChild(path);
     icon.appendChild(svg);
     button.appendChild(icon);
-    button.addEventListener('click', () => {
-      const active = button.classList.toggle('is-active');
-      icon.classList.toggle('icon--fill', active);
-      button.setAttribute('aria-label', active ? 'Remove from wishlist' : 'Add to wishlist');
+    button.addEventListener('click',()=>{
+      if(!wishlistAlive() || !wishlistCustomer || button.disabled)return;
+      const saved=button.dataset.saved==='true';button.disabled=true;
+      const task=saved?EquipifyApi.del('/customer/wishlist/'+encodeURIComponent(equipmentId)):EquipifyApi.post('/customer/wishlist',{equipment_id:equipmentId});
+      task.then((res)=>{
+        if(!wishlistAlive() || !document.contains(button))return;button.disabled=false;
+        if(!res.ok){wishlistNotice.textContent=res.error;return;}
+        setHeart(button,res.data.saved);wishlistNotice.textContent=res.data.saved?'Saved to your wishlist.':'Removed from your wishlist.';
+      });
     });
     return button;
   }
@@ -293,7 +330,7 @@
     } else {
       card.appendChild(el('div', 'card__badge card__badge--muted', item.status === 'on_rent' ? 'On Rent' : 'In Maintenance'));
     }
-    card.appendChild(heartButton());
+    card.appendChild(heartButton(item.equipment_id));
 
     const imageWrap = el('div', 'card__image-wrap');
     if (item.cover_photo_url) {
@@ -469,7 +506,7 @@
     extraParams: Object.assign({}, params),
     emptyMessage: 'No equipment matches these filters. Try removing one.',
     renderItem: renderCard,
-    onLoad: (data) => renderSpecFilters(data.spec_filters || [])
+    onLoad: (data) => {renderSpecFilters(data.spec_filters || []);refreshWishlist(data.items);}
   });
 
   EquipifyCatalogue.load({ nonEmpty: true }).then((result) => {

@@ -323,3 +323,16 @@
 /* Override corrupted glyphs from the shared complaint stylesheet on this page. */
 #complaintTable th[aria-sort="ascending"] [data-complaint-sort]::after { content: ' \2191'; }
 #complaintTable th[aria-sort="descending"] [data-complaint-sort]::after { content: ' \2193'; }
+
+/* Incoming business/contact presentation, scoped to the real operational list. */
+.admin-users { margin-top: 18px; }
+.admin-users .cell-muted { display: block; margin-top: 2px; font-size: 12px; color: var(--color-on-surface-variant); }
+.admin-users .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-block: var(--space-sm); }
+.admin-users .table td { overflow-wrap: anywhere; }
+.admin-users .table-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.admin-users .pager-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-xs); margin-top: var(--space-md); }
+.admin-users .pager-btn, .admin-users .pager-num { min-width: 36px; min-height: 36px; cursor: pointer; }
+.admin-users .pager-num.is-current { background: var(--color-teal); color: #fff; }
+[data-user-sort]::after { content: ' \2195'; }
+th[aria-sort="ascending"] [data-user-sort]::after { content: ' \2191'; }
+th[aria-sort="descending"] [data-user-sort]::after { content: ' \2193'; }

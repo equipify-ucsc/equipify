@@ -37,3 +37,8 @@
 }
 .message-user:hover, .message-user:focus-visible { background: var(--color-active-bg); border-color: var(--color-teal); }
 .message-user:disabled { opacity: 0.6; cursor: wait; }
+
+body[data-private-page] .main-content:has(#thread) { min-width:0; width:100%; }
+.messenger .conversation, .messenger .thread { min-width:0; overflow-wrap:anywhere; }
+.messenger .conversation-name, #threadName, #threadMeta { overflow-wrap:anywhere; }
+@media(min-width:768px){body[data-private-page] .main-content:has(#thread){width:calc(100% - var(--sidebar-width));}}

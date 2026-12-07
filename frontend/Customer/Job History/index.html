@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="customer">
+<body data-require-auth="customer" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -20,15 +20,13 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" type="button" aria-label="Notifications">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-      </button>
-      <button class="icon-btn" type="button" aria-label="Help">
-        <span class="icon">help</span>
-      </button>
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md" data-user-name>Anura Perera</div>
-        <img alt="User Profile" class="avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCTiMTVGDQQY7WkzRgqJKfoYJe1V7BBsBOFj3CPO5Awv_p7rotKiBxshVf1TazUJip0Wc2QgCU9nx1MmevN4aD5v1vwpOl9dBZMe9gRWAKDqGXZbcyjddXsmZQZZckJUYkWZdA1oWtRh8anzMe5XBdHaK_M33XZs8gIkrBNBaIspAF58PxcIiMweQNNspCKH13TxrYFRBH9SpXlqFbXP6LdWMOZPMFI4P6le4sfhX8A3uM3vs2O52LnVBmloTGhLp3tbbfmjsxHinC7">
+        <div class="topbar-user-name type-label-md" data-user-name>Loading…</div>
+        <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar><span class="icon icon-base">person</span></div>
       </div>
     </div>
   </header>
@@ -42,10 +40,11 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <button class="icon-btn" type="button" aria-label="Notifications">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-      </button>
-      <img alt="User profile avatar" class="avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCTiMTVGDQQY7WkzRgqJKfoYJe1V7BBsBOFj3CPO5Awv_p7rotKiBxshVf1TazUJip0Wc2QgCU9nx1MmevN4aD5v1vwpOl9dBZMe9gRWAKDqGXZbcyjddXsmZQZZckJUYkWZdA1oWtRh8anzMe5XBdHaK_M33XZs8gIkrBNBaIspAF58PxcIiMweQNNspCKH13TxrYFRBH9SpXlqFbXP6LdWMOZPMFI4P6le4sfhX8A3uM3vs2O52LnVBmloTGhLp3tbbfmjsxHinC7">
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
+      <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar><span class="icon icon-base">person</span></div>
     </div>
   </header>
 
@@ -60,7 +59,6 @@
       </button>
     </div>
     <ul class="sidenav-list">
-      <li><a class="sidenav-link" href="../Complaints/index.html"><span class="icon" aria-hidden="true">flag</span><span>Complaint Management</span></a></li>
       <li>
         <a class="sidenav-link" href="../Profile/index.html">
           <span class="icon" aria-hidden="true">account_circle</span>
@@ -86,7 +84,24 @@
         </a>
       </li>
       <li>
-        <a class="sidenav-link" href="../Messages/index.html"><span class="icon" aria-hidden="true">chat</span><span>Messages</span></a>
+        <a class="sidenav-link" href="../Messages/index.html">
+          <span class="icon" aria-hidden="true">chat</span>
+          <span>Messages</span>
+          <span class="nav-count" data-inbox-count="messages" hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Notifications/index.html">
+          <span class="icon" aria-hidden="true">notifications</span>
+          <span>Notifications</span>
+          <span class="nav-count" data-inbox-count="notifications" hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Complaints/index.html">
+          <span class="icon" aria-hidden="true">flag</span>
+          <span>Complaints</span>
+        </a>
       </li>
       <li>
         <a class="sidenav-link" href="#" data-logout>
@@ -129,6 +144,14 @@
       </div>
 
       <!-- Filter tabs -->
+      <div class="history-controls">
+        <label>Search jobs <input id="jobHistorySearch" type="search" maxlength="150" placeholder="Title, reference, equipment or worker"></label>
+        <label>Sort jobs <select id="jobHistorySort">
+          <option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+          <option value="start">Start date</option><option value="budget">Budget: low to high</option>
+        </select></label>
+      </div>
+      <p class="type-body-sm">Prices shown are job budgets and bids. Payment records are unavailable.</p>
       <div class="filter-tabs" role="tablist" aria-label="Filter jobs by status">
         <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">All</button>
         <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="draft">Draft</button>
@@ -140,12 +163,14 @@
 
       <!-- Job History Grid: cards are built by script.js from GET /customer/jobs -->
       <div class="card-grid" id="job-history-grid" aria-live="polite"></div>
+      <nav id="jobHistoryPager" aria-label="Job history pages"></nav>
 
       <!-- Shown when the active filter matches no jobs (history itself is non-empty) -->
       <p class="filter-empty" id="job-history-no-results" hidden>No job posts match this filter.</p>
 
       <!-- Shown when loading the jobs fails -->
       <p class="filter-empty" id="job-history-error" role="alert" hidden></p>
+      <button class="btn-outline" id="jobHistoryRetry" type="button" hidden>Retry loading jobs</button>
 
       <!-- Empty state, shown when there is no job history -->
       <div class="empty-state" id="job-history-empty" hidden>
@@ -179,9 +204,9 @@
             <input class="input-standard" id="jobEquipment" name="equipment" required maxlength="100" placeholder="e.g. Mobile Crane (50t)">
           </div>
           <div class="field">
-            <label class="field-label" for="jobPrice">Price (LKR)</label>
+            <label class="field-label" for="jobPrice">Budget (LKR)</label>
             <input class="input-standard" id="jobPrice" name="budget_lkr" type="number" required min="1" step="0.01" inputmode="decimal" placeholder="e.g. 150000">
-            <span class="field-hint">The total you will pay for the whole job.</span>
+            <span class="field-hint">Your offered total for the whole job.</span>
           </div>
           <div class="field">
             <label class="field-label" for="jobDistrict">District</label>
@@ -259,8 +284,9 @@
   <div class="toast" id="toast" role="status"></div>
 
   <script src="../../shared/api.js"></script>
-  <script src="../../shared/session.js"></script>
+  <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
+  <script src="../../shared/inbox-badges.js"></script>
   <script src="script.js?v=3"></script>
   <script src="../../shared/notifications.js"></script>
 </body>

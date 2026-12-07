@@ -367,3 +367,8 @@ select.input-standard {
 #managerAreaSelect { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
 #managerAreaContext, #managerAreaSelection, #managerAreaError { max-width: 100%; overflow-wrap: anywhere; }
 #areaModal .form-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* Keep private operational content within the sidebar layout. */
+body[data-private-page] .main-content { min-width:0; width:100%; }
+body[data-private-page] .content-inner, body[data-private-page] .card { min-width:0; overflow-wrap:anywhere; }
+@media(min-width:768px) { body[data-private-page] .main-content { width:calc(100% - var(--sidebar-width)); } }

@@ -17,6 +17,7 @@
  */
 
 declare(strict_types=1);
+require_once __DIR__ . '/../core/Upload.php';
 
 require_once __DIR__ . '/../models/EquipmentCategoryModel.php';
 require_once __DIR__ . '/../models/EquipmentModel.php';
@@ -138,7 +139,7 @@ final class EquipmentBrowseController
         }
 
         $relative = (string) $photo['file_path'];
-        $full     = __DIR__ . '/../storage/' . $relative;
+        $full     = Upload::root() . '/' . $relative;
         $ext      = strtolower((string) pathinfo($relative, PATHINFO_EXTENSION));
 
         // A path that didn't come out of Upload::store(), or a file that has

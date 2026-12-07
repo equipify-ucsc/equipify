@@ -9,6 +9,9 @@
 
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // ---------- Toast helper ----------
   var toastTimer;
@@ -148,6 +151,7 @@
 
   function loadPersonnel() {
     EquipifyApi.get('/area-manager/delivery-personnel').then(function (res) {
+      if (!stage4Current()) return;
       if (res.ok) {
         renderPersonnel(res.data);
       } else {
@@ -182,6 +186,7 @@
         license_expiry: personnelForm.elements.license_expiry.value,
         password: personnelForm.elements.password.value
       }).then(function (res) {
+      if (!stage4Current()) return;
         submitBtn.disabled = false;
         if (!res.ok) {
           // The API answers with a per-field map; show them all at once.

@@ -9,6 +9,9 @@
 
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // ---------- Toast helper ----------
   var toastTimer;
@@ -151,6 +154,7 @@
 
   function loadTechnicians() {
     EquipifyApi.get('/area-manager/technicians').then(function (res) {
+      if (!stage4Current()) return;
       if (res.ok) {
         renderTechnicians(res.data);
       } else {
@@ -166,6 +170,7 @@
   var categoryChecks = document.getElementById('technicianCategories');
   if (categoryChecks) {
     EquipifyCatalogue.load().then(function (categories) {
+      if (!stage4Current()) return;
       categoryChecks.textContent = '';
       if (!categories.length) {
         var note = document.createElement('span');
@@ -221,6 +226,7 @@
         years_experience: technicianForm.elements.years_experience.value || null,
         password: technicianForm.elements.password.value
       }).then(function (res) {
+      if (!stage4Current()) return;
         submitBtn.disabled = false;
         if (!res.ok) {
           // The API answers with a per-field map; show them all at once.

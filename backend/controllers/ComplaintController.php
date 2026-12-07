@@ -194,9 +194,13 @@ final class ComplaintController
         if (!preg_match('#^uploads/[a-f0-9]{32}\.(pdf|jpg|png|webp)$#D', $path, $match)) {
             Response::error('Evidence not found.', 404);
         }
-        $full = __DIR__ . '/../storage/' . $path;
-        if (!is_file($full)) Response::error('Evidence not found.', 404);
+        $full = Upload::root() . '/' . $path;
         $mimes = ['pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+        if (!is_file($full) || is_link($full)
+            || !str_starts_with((string) realpath($full), (string) realpath(Upload::root() . '/uploads') . DIRECTORY_SEPARATOR)
+            || (new finfo(FILEINFO_MIME_TYPE))->file($full) !== $mimes[$match[1]]) {
+            Response::error('Evidence not found.', 404);
+        }
         header('Content-Type: ' . $mimes[$match[1]]);
         header('Content-Disposition: inline; filename="evidence.' . $match[1] . '"');
         header('X-Content-Type-Options: nosniff');

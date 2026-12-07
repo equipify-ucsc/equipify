@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db_config.php';
+require_once __DIR__ . '/../services/NotificationService.php';
 
 final class MessageModel
 {
@@ -15,7 +16,7 @@ final class MessageModel
         'maintenance_tech' => ['renting_party'],
     ];
 
-    public static function searchUsers(int $userId, string $role, string $search): array
+    private static function searchRows(int $userId, string $role, string $search): array
     {
         $roles = self::COUNTERPARTS[$role] ?? [];
         $search = trim($search);
@@ -30,6 +31,13 @@ final class MessageModel
         $rows = $stmt->fetchAll();
         foreach ($rows as &$row) $row['user_id'] = (string) $row['user_id'];
         return $rows;
+    }
+
+    public static function searchUsers(int $userId,string $role,string $search): array
+    {
+        return self::transaction(static function(PDO $db)use($userId,$role,$search){
+            self::actor($db,$userId,$role);return self::searchRows($userId,$role,$search);
+        });
     }
 
     public static function startConversation(int $userId, string $role, int $targetId): array
@@ -55,7 +63,8 @@ final class MessageModel
             $target = $users[$targetId] ?? null;
             if (!$self || !$target || $self['role'] !== $role || $self['account_status'] !== 'active'
                 || $target['account_status'] !== 'active'
-                || !in_array($target['role'], self::COUNTERPARTS[$role] ?? [], true)) {
+                || !in_array($target['role'], self::COUNTERPARTS[$role] ?? [], true)
+                || !in_array($role, self::COUNTERPARTS[$target['role']] ?? [], true)) {
                 throw new DomainException('This person is not available for a new conversation.');
             }
             // A group containing both users is not a direct conversation. A locking/current
@@ -94,12 +103,14 @@ final class MessageModel
         return $stmt->fetchColumn() !== false;
     }
 
-    public static function conversations(int $userId, string $search, int $page, int $perPage): array
+    private static function conversationRows(int $userId, string $search, int $page, int $perPage, ?int $conversationId): array
     {
         $from = ' FROM conversation_participants cp JOIN conversations c ON c.conversation_id = cp.conversation_id
             LEFT JOIN messages latest ON latest.message_id = (SELECT MAX(m.message_id) FROM messages m WHERE m.conversation_id = c.conversation_id)
             WHERE cp.user_id = ?';
         $bind = [$userId];
+        $page=max(1,$page);$perPage=max(1,min(50,$perPage));
+        if($conversationId!==null){$from.=' AND c.conversation_id=?';$bind[]=$conversationId;}
         if ($search !== '') {
             $from .= ' AND (latest.body LIKE ? OR EXISTS (SELECT 1 FROM conversation_participants p JOIN users u ON u.user_id = p.user_id
                 WHERE p.conversation_id = c.conversation_id AND p.user_id <> cp.user_id AND (u.full_name LIKE ? OR u.role LIKE ?)))';
@@ -130,10 +141,14 @@ final class MessageModel
         return ListQuery::envelope($rows, $page, $perPage, $total);
     }
 
-    public static function messages(int $userId, int $conversationId, int $page, int $perPage, ?int $snapshot): array
+    private static function messageRows(int $userId, int $conversationId, int $page, int $perPage, ?int $snapshot): array
     {
         if (!self::isParticipant($userId, $conversationId)) throw new DomainException('Conversation not found.');
         $db = getDbConnection();
+        $page=max(1,$page);$perPage=max(1,min(50,$perPage));
+        // Cap a client boundary to the current thread, never mark a later arrival read.
+        $max=$db->prepare('SELECT COALESCE(MAX(message_id),0) FROM messages WHERE conversation_id=?');$max->execute([$conversationId]);$maximum=(int)$max->fetchColumn();
+        if($snapshot!==null)$snapshot=min($snapshot,$maximum);
         if ($snapshot === null) {
             $stmt = $db->prepare('SELECT COALESCE(MAX(message_id), 0) FROM messages WHERE conversation_id = ?');
             $stmt->execute([$conversationId]);
@@ -163,16 +178,76 @@ final class MessageModel
         $stmt->execute([$messageId, $conversationId, $userId]);
     }
 
-    public static function insert(int $userId, int $conversationId, string $body): array
+    /** Preserve source transactions and restore our work on failure. */
+    private static function transaction(callable $operation)
     {
-        $db = getDbConnection();
-        $stmt = $db->prepare('INSERT INTO messages (conversation_id, sender_id, body, request_key)
-            SELECT conversation_id, user_id, ?, ? FROM conversation_participants WHERE conversation_id = ? AND user_id = ?');
-        $stmt->execute([$body, bin2hex(random_bytes(32)), $conversationId, $userId]);
-        if ($stmt->rowCount() !== 1) throw new DomainException('Conversation not found.');
-        $stmt = $db->prepare('SELECT message_id, conversation_id, sender_id, body, sent_at FROM messages WHERE message_id = ?');
-        $stmt->execute([$db->lastInsertId()]);
-        return self::present($stmt->fetch(), $userId);
+        $db=getDbConnection();$owns=!$db->inTransaction();
+        if($owns)$db->beginTransaction();else $db->exec('SAVEPOINT messaging_operation');
+        try{$result=$operation($db);if($owns)$db->commit();else $db->exec('RELEASE SAVEPOINT messaging_operation');return $result;}
+        catch(Throwable $e){if($db->inTransaction()){if($owns)$db->rollBack();else{$db->exec('ROLLBACK TO SAVEPOINT messaging_operation');$db->exec('RELEASE SAVEPOINT messaging_operation');}}throw $e;}
+    }
+
+    private static function actor(PDO $db,int $id,?string $role): array
+    {
+        $q=$db->prepare('SELECT user_id,role,account_status FROM users WHERE user_id=? FOR UPDATE');$q->execute([$id]);$u=$q->fetch();
+        if(!$u || $u['account_status']!=='active' || ($role!==null && $u['role']!==$role) || !isset(self::COUNTERPARTS[$u['role']]))
+            throw new DomainException('Your account or role changed. Please sign in again.',403);
+        return $u;
+    }
+
+    private static function lockThread(PDO $db,int $id,int $userId): void
+    {
+        $q=$db->prepare('SELECT conversation_id FROM conversations WHERE conversation_id=? FOR UPDATE');$q->execute([$id]);
+        if(!$q->fetchColumn())throw new DomainException('Conversation not found.');
+        $q=$db->prepare('SELECT user_id FROM conversation_participants WHERE conversation_id=? AND user_id=? FOR UPDATE');$q->execute([$id,$userId]);if(!$q->fetchColumn())throw new DomainException('Conversation not found.');
+    }
+
+    public static function conversations(int $userId,string $search,int $page,int $perPage,?string $role=null,?int $conversationId=null): array
+    {
+        return self::transaction(static function(PDO $db)use($userId,$search,$page,$perPage,$role,$conversationId){
+            self::actor($db,$userId,$role);
+            return self::conversationRows($userId,$search,$page,$perPage,$conversationId)+['unread_total'=>self::unreadTotal($userId)];
+        });
+    }
+
+    public static function unreadTotal(int $userId): int
+    {
+        $q=getDbConnection()->prepare('SELECT COUNT(*) FROM conversation_participants p JOIN messages m ON m.conversation_id=p.conversation_id WHERE p.user_id=? AND m.sender_id<>p.user_id AND m.message_id>p.last_read_message_id');$q->execute([$userId]);return (int)$q->fetchColumn();
+    }
+
+    public static function messages(int $userId,int $conversationId,int $page,int $perPage,?int $snapshot,?string $role=null): array
+    {
+        return self::transaction(static function(PDO $db)use($userId,$conversationId,$page,$perPage,$snapshot,$role){
+            self::actor($db,$userId,$role);self::lockThread($db,$conversationId,$userId);
+            return self::messageRows($userId,$conversationId,$page,$perPage,$snapshot);
+        });
+    }
+
+    public static function insert(int $userId,int $conversationId,string $body,?string $role=null,?string $key=null): array
+    {
+        $body=trim($body);
+        if(!mb_check_encoding($body,'UTF-8') || mb_strlen($body)<1 || mb_strlen($body)>2000 || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/',$body))throw new DomainException('Invalid message.',422);
+        $key=$key??bin2hex(random_bytes(32));
+        if(!preg_match('/\A[a-f0-9]{64}\z/',$key))throw new DomainException('Invalid request key.',422);
+        return self::transaction(static function(PDO $db)use($userId,$conversationId,$body,$role,$key){
+            if(!self::isParticipant($userId,$conversationId))throw new DomainException('Conversation not found.');
+            // Match sanctions and reverse-direction starts: lock all users in numeric order.
+            $q=$db->prepare('SELECT user_id FROM conversation_participants WHERE conversation_id=? ORDER BY user_id');$q->execute([$conversationId]);$ids=$q->fetchAll(PDO::FETCH_COLUMN);
+            $users=[];foreach($ids as $id){$users[(int)$id]=self::actor($db,(int)$id,(int)$id===$userId?$role:null);}
+            $self=$users[$userId]??null;if(!$self)throw new DomainException('Conversation not found.');
+            self::lockThread($db,$conversationId,$userId);
+            $q=$db->prepare('SELECT user_id FROM conversation_participants WHERE conversation_id=? ORDER BY user_id FOR UPDATE');$q->execute([$conversationId]);
+            if(array_map('intval',$ids)!==array_map('intval',$q->fetchAll(PDO::FETCH_COLUMN)))throw new DomainException('Conversation membership changed. Please retry.',409);
+            foreach($users as $id=>$target)if($id!==$userId && (!in_array($target['role'],self::COUNTERPARTS[$self['role']],true) || !in_array($self['role'],self::COUNTERPARTS[$target['role']],true)))throw new DomainException('This recipient is not eligible for messaging.',403);
+            if(count($users)<2)throw new DomainException('This recipient is not available.',403);
+            $q=$db->prepare('SELECT message_id,conversation_id,sender_id,body,sent_at FROM messages WHERE request_key=? FOR UPDATE');$q->execute([$key]);$existing=$q->fetch();
+            if($existing){if((int)$existing['sender_id']!==$userId || (int)$existing['conversation_id']!==$conversationId || $existing['body']!==$body)throw new DomainException('Request key already used.',409);return self::present($existing,$userId);}
+            $q=$db->prepare('INSERT INTO messages(conversation_id,sender_id,body,request_key) VALUES(?,?,?,?)');$q->execute([$conversationId,$userId,$body,$key]);$id=(int)$db->lastInsertId();
+            // Generic previews keep private message content out of bells and notifications.
+            $paths=['customer'=>'Customer','renting_party'=>'Renting%20Party','freelance_worker'=>'Freelance%20Worker','delivery_personnel'=>'Delivery%20Personnel','maintenance_tech'=>'Technician'];
+            foreach($users as $recipient=>$target)if($recipient!==$userId)NotificationService::notify($recipient,'message','New message','You have a new message in a conversation.','/frontend/'.$paths[$target['role']].'/Messages/index.html?conversation_id='.$conversationId,'message:'.$id.':sent');
+            $q=$db->prepare('SELECT message_id,conversation_id,sender_id,body,sent_at FROM messages WHERE message_id=?');$q->execute([$id]);return self::present($q->fetch(),$userId);
+        });
     }
 
     private static function present(array $row, int $userId): array

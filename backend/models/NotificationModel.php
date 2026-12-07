@@ -7,6 +7,16 @@ require_once __DIR__ . '/../config/db_config.php';
 
 final class NotificationModel
 {
+    /** Legacy/imported rows do not gain permission to navigate off-site. */
+    public static function safeLink(?string $link): ?string
+    {
+        if ($link===null || !preg_match('#\A/(?!/)#',$link)
+            || preg_match('/[\x00-\x20\x7f\\\\]/',$link)
+            || preg_match('/[\x00-\x1f\x7f\\\\]/',rawurldecode($link))
+            || str_starts_with(rawurldecode($link),'//')) return null;
+        return $link;
+    }
+
     public static function eventKeysSupported(): bool
     {
         static $cached = null;
@@ -47,7 +57,9 @@ final class NotificationModel
             FROM notifications WHERE ' . $where . ' ORDER BY created_at DESC, notification_id DESC LIMIT '
             . $perPage . ' OFFSET ' . (($page - 1) * $perPage));
         $stmt->execute($args);
-        return ['items' => $stmt->fetchAll(), 'page' => $page, 'per_page' => $perPage,
+        return ['items' => array_map(static function(array $row):array {
+            $row['link']=self::safeLink($row['link']); return $row;
+        },$stmt->fetchAll()), 'page' => $page, 'per_page' => $perPage,
             'total' => $total, 'total_pages' => (int) ceil($total / $perPage)];
     }
 

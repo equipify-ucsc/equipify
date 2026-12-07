@@ -1,2 +1,2 @@
-/* Complaint Management is implemented by ../../shared/complaints.js,
-   loaded directly by this page so all roles share the same API behavior. */
+/* Complaint Management self-initializes in ../../shared/complaints.js.
+ * Uses real session-scoped APIs; no mock store or second initializer. */

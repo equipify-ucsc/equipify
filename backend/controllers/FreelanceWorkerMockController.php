@@ -1,11 +1,11 @@
 <?php
 /**
- * Placeholder data for the parts of the freelance-worker portal whose tables
+ * Legacy placeholder data for the parts of the freelance-worker portal whose tables
  * the schema does not have yet (job history, payments and messages).
  * Notifications and notification-derived dashboard activity are persisted.
  * Job offers, bids and declines are real now
- * (JobOfferController); the offers()/bids() generators below only still feed
- * the dashboard's placeholder tiles.
+ * (JobOfferController); the dashboard now combines those real counts with persisted notification activity.
+ * Unsupported earnings and active-job metrics remain unavailable.
  *
  * These endpoints are deliberately shaped exactly like the real ones: same
  * {success, data} envelope, same {items, page, per_page, total, total_pages}
@@ -14,13 +14,16 @@
  * tables land, only the bodies below change. The pages, their pagers, search
  * boxes and filters keep working untouched.
  *
- * The rows are generated from a fixed seed so every request returns the same
+ * Registered history/payment/rating/invoice handlers now fail closed with 409.
+ * Unregistered legacy helpers below are not operational APIs.
+ * The legacy rows are generated from a fixed seed so every request returns the same
  * data; nothing is persisted, so the write endpoints validate their input and
  * echo the result back instead of storing it.
  */
 
 declare(strict_types=1);
 require_once __DIR__ . '/../models/NotificationModel.php';
+require_once __DIR__ . '/JobOfferController.php';
 
 require_once __DIR__ . '/../core/ListQuery.php';
 require_once __DIR__ . '/../models/FreelanceWorkerModel.php';
@@ -62,29 +65,18 @@ final class FreelanceWorkerMockController
     {
         Auth::requireActiveAccount();
         Auth::requireRole(['freelance_worker']);
-        $openOffers  = array_values(array_filter(self::offers(), static fn ($o) => $o['status'] === 'open'));
-        $activeJobs  = array_values(array_filter(self::jobRows(), static fn ($j) => $j['status'] === 'in_progress'));
-        $pendingBids = array_values(array_filter(self::bids(), static fn ($b) => in_array($b['status'], ['submitted', 'shortlisted'], true)));
-
-        $monthEarnings = 0.0;
-        foreach (self::paymentRows() as $payment) {
-            if ($payment['status'] === 'paid' && strpos($payment['paid_at'], substr(self::ANCHOR, 0, 7)) === 0) {
-                $monthEarnings += $payment['amount_lkr'];
-            }
-        }
-
+        $jobs=JobOfferController::dashboardSummary((int)Auth::userId());
         Response::ok([
             'stats' => [
-                'open_offers'    => count($openOffers),
-                'active_jobs'    => count($activeJobs),
-                'pending_bids'   => count($pendingBids),
-                'month_earnings' => round($monthEarnings, 2),
+                'open_offers'    => $jobs['open_offers'],
+                'active_jobs'    => null,
+                'pending_bids'   => $jobs['pending_bids'],
+                'month_earnings' => null,
                 'unread_notifications' => NotificationModel::unreadCount((int) Auth::userId()),
             ],
-            // Twelve weeks of earnings for the CSS bar chart; `height_pct` keeps
-            // the bar sizing out of the page script.
-            'earnings_chart' => self::earningsChart(),
-            'recent_offers'  => array_slice($openOffers, 0, 4),
+            // Earnings/active-job persistence is not integrated; never expose samples as metrics.
+            'earnings_chart' => [],
+            'recent_offers'  => $jobs['recent_offers'],
             'recent_activity' => array_slice(self::activity(), 0, 6),
         ]);
     }
@@ -94,24 +86,9 @@ final class FreelanceWorkerMockController
     /** GET /freelancer/jobs?q=&status=&from=&to=&page=&per_page= */
     public static function jobs(array $params = []): void
     {
-        $term    = ListQuery::search();
-        $status  = ListQuery::enum('status', self::JOB_STATUSES);
-        $from    = ListQuery::date('from');
-        $to      = ListQuery::date('to');
-        $page    = ListQuery::page();
-        $perPage = ListQuery::perPage();
-
-        Response::ok(ListQuery::paginate(
-            self::jobRows(),
-            $page,
-            $perPage,
-            static function (array $row) use ($term, $status, $from, $to): bool {
-                return ListQuery::contains($term, $row['title'], $row['customer_name'], $row['equipment'], $row['job_ref'])
-                    && ($status === '' || $row['status'] === $status)
-                    && ($from === '' || $row['end_date'] >= $from)
-                    && ($to === '' || $row['start_date'] <= $to);
-            }
-        ));
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
+        Response::error('This feature is unavailable: persisted worker history, ratings and settlement records are not integrated.', 409);
     }
 
     /**
@@ -120,31 +97,9 @@ final class FreelanceWorkerMockController
      */
     public static function rateCustomer(array $params = []): void
     {
-        $in     = Router::jsonBody();
-        $jobId  = (int) ($params['id'] ?? 0);
-        $rating = filter_var($in['rating'] ?? null, FILTER_VALIDATE_INT);
-        $note   = is_string($in['comment'] ?? null) ? trim($in['comment']) : '';
-
-        $job = self::findById(self::jobRows(), 'job_id', $jobId);
-        if ($job === null) {
-            Response::error('That job no longer exists.', 404);
-        }
-
-        $errors = [];
-        if ($rating === false || $rating < 1 || $rating > 5) {
-            $errors['rating'] = 'Choose a rating from 1 to 5 stars.';
-        }
-        if ($message = Validator::maxLength($note, 1000, 'Comment')) {
-            $errors['comment'] = $message;
-        }
-        if ($job['status'] !== 'completed') {
-            $errors['rating'] = 'You can only rate a customer after the job is completed.';
-        }
-        if ($errors !== []) {
-            Response::error('Please fix the highlighted fields.', 422, $errors);
-        }
-
-        Response::ok(['job_id' => $jobId, 'customer_rating_given' => $rating, 'comment' => $note], 201);
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
+        Response::error('This feature is unavailable: persisted worker history, ratings and settlement records are not integrated.', 409);
     }
 
     // --------------------------------------------------------------- payments
@@ -152,58 +107,17 @@ final class FreelanceWorkerMockController
     /** GET /freelancer/payments?q=&status=&from=&to=&page=&per_page= */
     public static function payments(array $params = []): void
     {
-        $term    = ListQuery::search();
-        $status  = ListQuery::enum('status', self::PAYMENT_STATUSES);
-        $from    = ListQuery::date('from');
-        $to      = ListQuery::date('to');
-        $page    = ListQuery::page();
-        $perPage = ListQuery::perPage();
-
-        $rows = self::paymentRows();
-        $envelope = ListQuery::paginate(
-            $rows,
-            $page,
-            $perPage,
-            static function (array $row) use ($term, $status, $from, $to): bool {
-                return ListQuery::contains($term, $row['description'], $row['job_ref'], $row['reference'])
-                    && ($status === '' || $row['status'] === $status)
-                    && ($from === '' || $row['paid_at'] >= $from)
-                    && ($to === '' || $row['paid_at'] <= $to);
-            }
-        );
-
-        // Summary tiles reflect the whole account, not the current page.
-        $envelope['summary'] = [
-            'paid_total'    => round(self::sumWhere($rows, 'paid'), 2),
-            'pending_total' => round(self::sumWhere($rows, 'pending'), 2),
-            'failed_count'  => count(array_filter($rows, static fn ($p) => $p['status'] === 'failed')),
-        ];
-
-        Response::ok($envelope);
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
+        Response::error('This feature is unavailable: persisted worker history, ratings and settlement records are not integrated.', 409);
     }
 
     /** GET /freelancer/invoices/{id} */
     public static function invoice(array $params = []): void
     {
-        $payment = self::findById(self::paymentRows(), 'payment_id', (int) ($params['id'] ?? 0));
-        if ($payment === null) {
-            Response::error('Invoice not found.', 404);
-        }
-
-        $subtotal = $payment['amount_lkr'];
-        $fee      = round($subtotal * 0.08, 2); // 8% platform fee
-
-        Response::ok([
-            'invoice_id'   => $payment['payment_id'],
-            'number'       => 'INV-' . str_pad((string) $payment['payment_id'], 5, '0', STR_PAD_LEFT),
-            'job_ref'      => $payment['job_ref'],
-            'description'  => $payment['description'],
-            'issued_on'    => $payment['paid_at'],
-            'subtotal_lkr' => round($subtotal, 2),
-            'platform_fee_lkr' => $fee,
-            'net_lkr'      => round($subtotal - $fee, 2),
-            'status'       => $payment['status'],
-        ]);
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
+        Response::error('This feature is unavailable: persisted worker history, ratings and settlement records are not integrated.', 409);
     }
 
     // --------------------------------------------------------------- messages

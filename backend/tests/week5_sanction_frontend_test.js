@@ -26,10 +26,19 @@ function check(ok,label){assert.ok(ok,label);checks++;}
 
  try{
   await command('Page.enable');await command('Runtime.enable');await command('Network.enable');
-  await navigate('/frontend/shared/api.js');await login('admin');
-  const id=f.sanction_browser.complaint;
+  // Cosmetic CDN assets must not stall local workflow regressions.
+  await command('Network.setBlockedURLs',{urls:['*://fonts.googleapis.com/*','*://fonts.gstatic.com/*','*://lh3.googleusercontent.com/*']});
+  await navigate('/frontend/shared/api.js');
+  // Fresh synthetic records make the mutation suite repeatable without reactivation.
+  const runId=Date.now().toString(),subject='Prompt4 browser fixture '+runId;
+  const target=await api('/auth/register',{full_name:'Synthetic sanction target',email:'sanction.'+runId+'@week4.test',phone:'076'+runId.slice(-7),district:'Colombo',address:'Synthetic address',password:'Synthetic-Test-Only!42',confirm_password:'Synthetic-Test-Only!42',terms:true});
+  check(target.status===201,'Fresh synthetic sanction target');
+  await login('renting_party');
+  const created=await api('/complaints',{against_user_id:target.body.data.user_id,category:'Other',subject,description:'Synthetic repeatable sanction workflow'});
+  check(created.status===201,'Fresh complaint');const id=created.body.data.complaint_id;
+  await login('admin');check((await api('/complaints/'+id+'/status',{status:'under_review',expected_version:0})).status===200,'Complaint under review');
   await navigate('/frontend/Admin/Complaints%20%26%20Users/index.html');
-  await set('#complaintSearch','Prompt4 browser fixture','input');
+  await set('#complaintSearch',subject,'input');
   async function open(){await wait(`[...document.querySelectorAll('#complaintTable tbody tr')].some(r=>Number(r.cells[0]?.textContent)===${id})`);await evaluate(`[...document.querySelectorAll('#complaintTable tbody tr')].find(r=>Number(r.cells[0]?.textContent)===${id}).querySelector('button').click()`);await wait("!!document.querySelector('.complaint-sanctions')");}
   async function action(name){await evaluate(`[...document.querySelectorAll('.complaint-sanction-actions button')].find(b=>b.textContent===${JSON.stringify(name)}).click()`);}
   async function finish(reason){await set('#sanction-reason',reason,'input');await click('.complaint-sanction-form input');await click('.complaint-sanction-form button[type=submit]');await wait("!document.querySelector('#complaintDetailsModal.is-open')");}
@@ -59,7 +68,7 @@ function check(ok,label){assert.ok(ok,label);checks++;}
   const row=(await api('/complaints/'+id)).body.data;check(row.status==='under_review','Sanction does not resolve complaint');
   const history=(await api('/complaints/'+id+'/history')).body.data;check(history.filter(a=>a.sanction_id).length===2,'Sanctions linked in complaint timeline');
   await evaluate('EquipifyApi.invalidateSession(false)');check(await evaluate("document.getElementById('complaintDetailsContent').textContent===''") ,'Session clears sanction details');
-  await navigate('/frontend/shared/api.js');await login('customer');check((await api('/complaints/'+id+'/sanctions')).status===403,'Owner sanction history denied');
+  await navigate('/frontend/shared/api.js');await login('renting_party');check((await api('/complaints/'+id+'/sanctions')).status===403,'Owner sanction history denied');
   const publicRow=(await api('/complaints/'+id)).body.data;check(!JSON.stringify(publicRow).includes('PRIVATE')&&!('target_account_status' in publicRow),'Owner no private sanctions');
   check(errors.length===0,'No uncaught browser exceptions');console.log(`PASS: ${checks} Prompt 4 live Chrome checks; screenshots ${output}`);
  }finally{socket.close();}

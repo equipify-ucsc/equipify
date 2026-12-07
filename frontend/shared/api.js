@@ -41,7 +41,7 @@
    * @returns {Promise<{ok:boolean,status:number,data:*,error:string,fields:Object}>}
    */
   function request(method, path, body) {
-    if (method !== 'GET' && /^\/auth\/(login|logout)(?:\?|$)/.test(path)) invalidateSession(true);
+    if (method !== 'GET' && /^\/auth\/(?:login|logout|register(?:\/(?:renting-party|freelance-worker))?)(?:\?|$)/.test(path)) invalidateSession(true);
     var version = sessionVersion;
     var options = {
       method: method,
