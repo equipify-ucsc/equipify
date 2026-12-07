@@ -2662,3 +2662,32 @@ Authorized on existing feature/admin-ui-updates after c58c13f. See [Dishanthan W
 Continued clean from 2b95e3a on feature/admin-ui-updates. origin/dev remains 3baa197 and already integrated. See [Week 7 review](dishanthan-week7-review.md) for task statuses, actual source/API/schema/security evidence, approval text, isolated data, tests, learning notes and manual checklist. Staff View now opens real same-area profiles/photos; only approved free active driver available/unavailable changes are enabled. Technician writes and missing maintenance history remain unavailable. The user approved the minimal message/in_app preference extension for isolated implementation; existing complaint/escalation alerts and all other notifications are unchanged. Real message creation filters only its optional notice inside the existing source transaction. No new dispute/intake/rental-overdue source is invented, no Week 6 mapping is activated, and M2 remains blocked. This supersedes historical “no Week 7 work” scope statements for this explicitly authorized continuation only. Week 1–6 is not claimed fully complete; no production/original database changes or Week 8–10 work.
 
 Final Week 7 dev refresh correction: origin/dev advanced to **776ed64** (PR #25, Trimasha's nine DDL additions). These were reviewed; no runtime producer arrived. Missing rentals prerequisites and collisions with existing numbered migrations prevent safe executable-schema integration. See proposal F and the Week 7 final checkpoint. The group DDL is preserved unchanged on origin/dev, not blindly merged/run or renumbered. This branch is not certified against a combined latest-dev schema; Draft PR remains not merge-ready.
+
+
+## Week 7 conditional review approval - 7 December 2026
+
+**REVIEWED AND CONDITIONALLY APPROVED — PARTIALLY COMPLETE.** The user approved
+the supported implementation at `01571c3`, its reported automated security,
+model, concurrency, persistence, browser/regression results and English/Tamil
+documentation, with all limitations and external dependencies.
+
+Approved scope: database-backed driver/technician profiles, protected photos,
+same-area driver availability safeguards, optional in-app message preferences,
+existing Admin complaint/escalation alerts and automated synthetic preparation.
+See [the recorded decision](dishanthan-week7-review.md#review-decision---7-december-2026)
+for the approval boundary and unchanged dependency handoffs.
+
+Technician ownership/scheduling, damage-dispute and new-delivery event/recipient
+contracts, Week 6 return/failure dependencies and unverified deadline/recipient
+mappings remain blocked. Missing rental prerequisites and migration collisions
+with dev `776ed64` still require an owner-approved unified manifest and isolated
+fresh/legacy integration proof. All previously documented Week 1-6 blockers,
+including maintenance, complaint-area ownership, document aggregation, reset
+deployment and database compatibility, remain in force. No group responsibility
+is reassigned and no blocked functionality is activated.
+
+**Human manual acceptance: NOT RUN. M2: BLOCKED. Draft PR #27: NOT MERGE-READY.**
+This documentation-only approval preserves code, schema, tests, evidence and
+security restrictions without claiming new test results. No original database
+work, production migration, unapproved collision resolution, deployment or merge
+is authorized. Stop after recording approval and await instruction before Week 8.

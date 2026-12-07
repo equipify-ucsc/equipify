@@ -6,6 +6,49 @@ Review date: 7 December 2026, Asia/Colombo. Requested period: December 2–8, 20
 **PARTIAL Week 7. Human acceptance NOT RUN. M2 BLOCKED.** This implements the
 independently supported scope; Week 1–6 is not claimed fully complete.
 
+## Review decision - 7 December 2026
+
+**REVIEWED AND CONDITIONALLY APPROVED — PARTIALLY COMPLETE.** The user explicitly
+approved the supported Week 7 implementation at `01571c3`, with all documented
+limitations and external dependency blockers.
+
+Approved functionality: database-backed Delivery Personnel and Maintenance
+Technician profiles; protected profile photos; same-area driver availability
+controls with outstanding-assignment safeguards; optional in-app message
+notification preferences; existing Admin complaint/escalation alerts; automated
+synthetic demo preparation; the reported automated security, model, concurrency,
+persistence, browser and regression results; English and Tamil documentation.
+
+**Human manual acceptance remains NOT RUN. M2 remains BLOCKED. Draft PR #27
+remains NOT MERGE-READY and must remain a draft.** This is conditional review
+approval, not human acceptance or activation approval. Existing implementation,
+test evidence and security restrictions remain unchanged. No tests were rerun for
+this documentation-only decision; no new test pass is claimed.
+
+All blockers remain: technician availability ownership/scheduling; damage-dispute
+and new-delivery-request event/recipient contracts; Week 6 return-delivery
+assignment and failed-delivery lifecycle dependencies; unverified completion
+deadline and alert-recipient mappings; missing rental prerequisites; migration
+number collisions with `origin/dev` at `776ed64`; maintenance workflows,
+complaint-area ownership, document aggregation, password-reset deployment
+readiness, database deployment compatibility, and every other previously
+documented Week 1-6 limitation. No blocked functionality or mapping is activated.
+
+Handoffs remain unchanged: the maintenance workflow/schema owner must supply
+area/schedule/hold rules (sole owner unconfirmed); Trimasha's schema needs a
+unified migration manifest and rental prerequisites; Vidmantha/Pasindu supply
+return/delivery/rental intake contracts; Rangajeewa/Peiris supply claim/dispute/
+mediation event boundaries; Rangajeewa owns rental overdue work;
+Vidmantha/Rangajeewa retain extension/early-return/review responsibilities;
+Peiris retains freelancer payment/invoice and financial workflows. Dishanthan
+integrates only approved manager/notification boundaries. Exact contracts and
+unresolved ownership remain documented below, in the Week 6 audit and proposals.
+
+Only this report and the integration documentation change to record approval.
+No original database changes, production migrations, unapproved migration
+reconciliation, deployment or merge into dev/main are authorized.
+**Stop after recording approval; await the user's instruction before Week 8.**
+
 ## Requirements, Git checkpoint and ownership
 
 The user's attached Week 7 request supplies the page-17 allocation below; the
