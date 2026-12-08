@@ -1,5 +1,103 @@
 # Dishanthan Week 6 — delivery monitoring and history
 
+## Week 6 completion checkpoint - 8 December 2026
+
+**Supported scope verified; Week 6 remains partially complete.** The user explicitly
+selected **keep late activation disabled pending group policy** in this session.
+The approved grace remains **30 minutes**, inclusive at deadline plus 30 minutes.
+No new business rule, permission, schema migration or Week 7 implementation was added.
+
+### Latest group review
+
+Fetched origin before running implementation checks. Latest `origin/dev` is
+`4bcc186b7e894fd16d85b56e9b21028706ceca2c` (PR #28), following PR #25 (`776ed64`).
+Reviewed the incoming rental contract and numbered rental, status-log, blackout,
+maintenance, wishlist, agreement, handover-code, inspection, damage-claim,
+change-request and review schemas read-only. The draft rental contract now proposes
+`POST /customer/rentals/{id}/return-logistics`, and handover codes distinguish
+`handover` from `return`. Neither supplies an implemented durable return-request
+producer linked to deliveries or a persisted failed-delivery event. Rental overdue
+policy (24 hours) is separate from the approved delivery grace (30 minutes).
+Incoming numbered files collide with this branch's existing numbered schema;
+no merge, renumbering, combined-schema compatibility claim or migration was attempted.
+
+### Task outcomes
+
+| Requested task | Verified outcome |
+| --- | --- |
+| Return delivery assignment | BLOCKED: durable return request, delivery link and lifecycle contract absent; explicit unavailable UI retained |
+| Live active delivery board | Implemented; actual 30-second refresh and dialog pause verified |
+| Automatic late alerts | Implemented worker/policy tested in explicit test processes; activation DISABLED by user decision pending deadline/recipient policy |
+| Immediate failed alerts | BLOCKED: durable failure source, legal transitions and recipient contract absent |
+| Area-specific delivery history | Implemented; terminal history and audited completion verified |
+| Search/filter/sort/pagination | Implemented; real API and browser checks pass |
+| Database notifications | Existing supported events persist; late writes, replay, rollback and privacy verified under explicit test mappings |
+| Area authorization/security | Passed model/API/browser and existing regression suites |
+| Automatic synthetic demo | Prepared automatically on isolated port 13307; 42 synthetic logistics records across two areas, plus API test mutation; no manual data setup |
+| Backend/API/browser/Week 1-5 regressions | Actual results below; no separate Week 2 suite or human acceptance claimed |
+
+### Actual automated results from this session
+
+Logs are ignored `tmp/week6-dec8-*` artifacts; overlapping suites are not additive.
+Tests ran against disposable databases in workspace `tmp`, never the original database.
+
+| Check | Result |
+| --- | --- |
+| Week 6 model/API/security (`run_week6.ps1 -Fresh`) | 216 passed |
+| Reservation/assignment/area contract evidence | 21 passed |
+| 30-minute grace/configuration/timezone policy | 39 passed |
+| Late-event database/privacy/replay/rollback | 33 passed |
+| Separate-process late races and persisted verification | 3 + 3 passed |
+| Real Chrome Week 6 | 30 passed; zero uncaught errors; 16 observed delivery API requests |
+| Week 1 fresh/upgrade, complaint/controller/integration | 37 ordered migrations; upgrade passed; 132 / 39 / 52 checks passed |
+| Week 1 Apache/API/security | 74 passed |
+| PHP syntax | 177 files passed |
+| Week 3 | 129 passed |
+| Week 4 backend/vehicle/concurrency/HTTP/vehicle HTTP/fixture safety | 89 / 41 / 14 / 162 / 116 / 63 passed |
+| Week 5 backend/workflow/compatibility/sanction/notification upgrade/events | 74 / 120 / 19 / 415 / 30 / 198 passed; workflow upgrade passed |
+| Week 5 process races | 3 / 4 / 8 / 4 / 16 / 8 / 20 passed |
+| Week 5 HTTP/workflow/sanction/area/notification/security | 137 / 98 / 113 / 514 / 86 / 66 passed |
+| Week 2 | Shared CRUD, authentication and area regressions exercised; no standalone suite claimed |
+| Human acceptance / combined latest-dev database / production | NOT RUN / BLOCKED / NOT RUN |
+
+The first alert attempt preceded database readiness and failed to connect; the
+ready-state rerun passed. Initial sandbox Chrome failed to expose its debug port;
+the isolated escalated Chrome rerun passed. Initial sandbox Apache could not read
+DocumentRoot; the isolated escalated Apache rerun passed. No assertion was disabled.
+Mobile history screenshot was visually inspected. Cosmetic CDN assets remain blocked
+in the browser harness; icon-font fallback text is a known visual test limitation.
+Screenshots: `tmp/week6-browser-1796695579437/`; summary: `tmp/week6-browser-results.json`.
+
+### Localhost demonstration
+
+- Login: <http://127.0.0.1:18106/frontend/Area%20Manager/Login/index.html>
+- Assignments: <http://127.0.0.1:18106/frontend/Area%20Manager/Delivery%20Assignments/index.html>
+- Active: <http://127.0.0.1:18106/frontend/Area%20Manager/Delivery%20Assignments/index.html?view=active>
+- History: <http://127.0.0.1:18106/frontend/Area%20Manager/Delivery%20Assignments/index.html?view=history>
+- Notifications: <http://127.0.0.1:18106/frontend/Area%20Manager/Notifications/index.html>
+
+Synthetic local manager: `area_manager@week4.test`; other-area manager:
+`manager_foreign@week4.test`; password for both: `Week4-Test-Only!42`.
+Fixture: `equipify_week4_test_20261208_020240_0c7bdb2a` on loopback port 13307.
+Use History, search `SYNTHETIC-HISTORY`, sort by delivery ID ascending and move to
+page 2; compare the foreign manager's area; open Active and observe automatic refresh.
+Returns display the dependency blocker. Deadlines and late alerts remain unavailable
+in the running demo by explicit policy decision. No return/failure events were fabricated.
+To restart the prepared environment use `backend/tests/run_week6.ps1` without `-Fresh`.
+
+### Delivery and scope boundaries
+
+Only this checkpoint is staged for this turn. Pre-existing uncommitted schema
+relocation and its test/documentation changes are preserved separately. Regression
+results describe that local working tree; no claim is made that those separate
+uncommitted changes were published. This checkpoint supersedes older latest-dev
+hashes and current-run counts below. Existing supported implementation was already
+present; this turn found no additional confirmed application defect in the assigned
+supported scope. PR #27 remains draft and not merge-ready due to the documented
+external dependencies, migration collisions and outstanding human acceptance.
+
+
+
 Developer: S. Dishanthan (24000485), Group 49, UCSC.
 
 ## Source-backed blocker audit — 7 December 2026
