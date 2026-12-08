@@ -84,5 +84,5 @@ $db->exec("UPDATE users SET account_status='suspended' WHERE user_id=".$fixture[
 req($base.'/assign',403,$body,$cookie);
 $db->exec("UPDATE users SET account_status='active' WHERE user_id=".$fixture['ids']['area_manager']);
 req($base.'/assign',401,$body,$cookie);
-foreach(['/tmp/week4-active.json','/backend/tests/week4_fixture.php','/schema/extensions/week4_delivery_personnel_assignment.sql']as$path)req($path,403);
+foreach(['/tmp/week4-active.json','/backend/tests/week4_fixture.php','/schema/week4_delivery_personnel_assignment.sql']as$path)req($path,403);
 echo "PASS: $checks Week 4 HTTP/security checks.\n";

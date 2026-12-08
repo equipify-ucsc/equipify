@@ -18,14 +18,14 @@ function complaint(): int {
 $legacy = complaint(); $before = ComplaintModel::find($legacy);
 check(!ComplaintModel::classificationSupported(), 'Legacy schema reports pending migration');
 reject(fn() => ComplaintActionModel::classify($legacy, $ids['admin'], 0, 'high', 'P1'), 409);
-$migration=file_get_contents(__DIR__ . '/../../schema/extensions/week5_complaint_classification.pending.sql');
+$migration=file_get_contents(__DIR__ . '/../../schema/week5_complaint_classification.pending.sql');
 [$complaintDdl,$auditDdl]=explode('ALTER TABLE complaint_actions',$migration,2);
 $db->exec($complaintDdl);
 check(!ComplaintModel::classificationSupported(),'Partially applied migration is not enabled');
 reject(fn()=>ComplaintActionModel::changeStatus($legacy,'resolved',$ids['admin']),409);
 $db->exec('ALTER TABLE complaint_actions'.$auditDdl);
 check(!ComplaintModel::workflowSupported(), 'Workflow pending');
-$workflow = file_get_contents(__DIR__ . '/../../schema/extensions/week5_complaint_workflow.pending.sql');
+$workflow = file_get_contents(__DIR__ . '/../../schema/week5_complaint_workflow.pending.sql');
 [$workflowComplaint, $workflowAudit] = explode('ALTER TABLE complaint_actions', $workflow, 2);
 $db->exec($workflowComplaint);
 check(!ComplaintModel::workflowSupported(), 'Partial workflow fails closed');

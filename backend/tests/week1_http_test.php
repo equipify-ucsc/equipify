@@ -50,6 +50,10 @@ foreach (['/.git/config','/.gitignore','/schema/031_create_complaints.sql','/bac
     '/backend/storage/uploads/.gitkeep','/tmp/week1/httpd.conf','/README.md',
     '/sessions/sess_precommit_probe','/frontend/sess_precommit_probe','/frontend/precommit-probe.eml'] as $path) request($path, 403);
 request('/frontend/shared/complaints.js', 200);
+foreach (['week4_delivery_personnel_assignment.sql','week5_account_sanctions.pending.sql',
+    'week5_complaint_classification.pending.sql','week5_complaint_workflow.pending.sql',
+    'week5_notification_events.pending.sql','week5_sanction_status_compatibility.pending.sql',
+    'week7_notification_preferences.sql'] as $sql) request('/schema/' . $sql, 403);
 request('/backend/api/notifications', 401);
 request('/backend/api/complaints', 401);
 request('/backend/api/auth/login', 415, ['email' => 'invalid'], '', ['Content-Type: text/plain']);

@@ -26,7 +26,7 @@ The existing `ComplaintModel`, `ComplaintController`, `ComplaintActionModel`, sh
 
 ## Database changes and deployment boundary
 
-Pending unnumbered additive file: `schema/extensions/week5_complaint_classification.pending.sql`.
+Pending unnumbered additive file: `schema/week5_complaint_classification.pending.sql`.
 
 | Table | Additions |
 | --- | --- |
@@ -224,7 +224,7 @@ The details show a chronological action timeline, including existing status/seve
 
 ## Database extension and dependency order
 
-New one-time, additive unnumbered file: `schema/extensions/week5_complaint_workflow.pending.sql`.
+New one-time, additive unnumbered file: `schema/week5_complaint_workflow.pending.sql`.
 
 1. Agreed base schema including existing `031_create_complaints.sql` and `032_create_complaint_actions.sql`.
 2. `week5_complaint_classification.pending.sql` from Prompt 2.
@@ -347,7 +347,7 @@ Prompt 3 extends these existing Prompt 2 application files: `backend/models/Comp
 
 Prompt 3 extends Prompt 2 verification files: `backend/tests/week5_test.php`, `week5_worker.php`, `week5_concurrency_test.js`, `week5_actor_transaction_test.php`, `week5_http_test.php`, `run_week5.ps1`; and existing `backend/tests/week1_test.php`, `week1_http_test.php`, `complaints_security_test.php` for the new workflow contract.
 
-New Prompt 3 files: `schema/extensions/week5_complaint_workflow.pending.sql`, `backend/tests/week5_workflow_test.php`, `week5_workflow_migration_test.php`, `week5_workflow_http_test.php`, `week5_workflow_frontend_test.js`. This document is updated. All other previously uncommitted Prompt 2 files listed in its original inventory remain preserved, including the Admin page, pending classification migration and frontend/classification/security tests.
+New Prompt 3 files: `schema/week5_complaint_workflow.pending.sql`, `backend/tests/week5_workflow_test.php`, `week5_workflow_migration_test.php`, `week5_workflow_http_test.php`, `week5_workflow_frontend_test.js`. This document is updated. All other previously uncommitted Prompt 2 files listed in its original inventory remain preserved, including the Admin page, pending classification migration and frontend/classification/security tests.
 
 - Group migration manifest, 029-035 conflicts and production deployment approval remain unresolved.
 - Authoritative complaint-area ownership/backfill/cross-area access policy is still absent; Area Manager access stays closed.
@@ -374,7 +374,7 @@ Repeated sanctions preserve existing behavior: if the account already has the re
 
 ## Migration, history and deployment contract
 
-New unnumbered pending file: `schema/extensions/week5_account_sanctions.pending.sql`.
+New unnumbered pending file: `schema/week5_account_sanctions.pending.sql`.
 
 Dependency order: agreed base users/complaints/actions schemas -> Prompt 2 `week5_complaint_classification.pending.sql` -> Prompt 3 `week5_complaint_workflow.pending.sql` -> Prompt 4 `week5_account_sanctions.pending.sql`.
 
@@ -482,7 +482,7 @@ Prompt 4 application changes: `backend/models/UserModel.php`, `backend/controlle
 
 Prompt 4 shared test changes: `backend/tests/week1_test.php`, `backend/tests/week5_worker.php`, `backend/tests/run_week5.ps1`.
 
-New files: `schema/extensions/week5_account_sanctions.pending.sql`; `backend/tests/week5_sanction_test.php`, `week5_sanction_concurrency_test.js`, `week5_sanction_race_verify.php`, `week5_sanction_actor_test.php`, `week5_sanction_http_test.php`, `week5_sanction_frontend_test.js`. `docs/week-5.md` is appended; all prior Prompt 2/3 inventories/work remain preserved.
+New files: `schema/week5_account_sanctions.pending.sql`; `backend/tests/week5_sanction_test.php`, `week5_sanction_concurrency_test.js`, `week5_sanction_race_verify.php`, `week5_sanction_actor_test.php`, `week5_sanction_http_test.php`, `week5_sanction_frontend_test.js`. `docs/week-5.md` is appended; all prior Prompt 2/3 inventories/work remain preserved.
 
 Remaining dependencies: group migration manifest and conflicts at 029-035; production deployment review/approval; authoritative Area Manager ownership/backfill/access policy; formal escalation destination; approved reopening/restoration/unban/expiry policies if desired; teammate rental/payment/refund/messaging contracts; Week 4 maintenance schema/area/scheduling/concurrency/notification contracts documented unchanged in `docs/week-4.md`. None is invented here. Automatic complaint notifications/Admin alerts remain deferred to Prompt 6.
 
@@ -676,7 +676,7 @@ The existing authorization policy prevents suspended/banned accounts from listin
 
 ## Database and deployment order
 
-New additive unnumbered extension: `schema/extensions/week5_notification_events.pending.sql`.
+New additive unnumbered extension: `schema/week5_notification_events.pending.sql`.
 
 It adds nullable ASCII `event_key VARCHAR(120)` to existing notifications, plus unique `(user_id,event_key)` index `uq_notifications_user_event`. Existing rows, read state, timestamps, IDs and other fields are preserved; their keys stay NULL, allowing existing unkeyed delivery/other notifications. No historical notifications are deleted, invented, backfilled or guessed to be duplicates.
 
@@ -733,7 +733,7 @@ Prompt 6 application files:
 
 Test/deployment artifacts:
 
-- New `schema/extensions/week5_notification_events.pending.sql`.
+- New `schema/week5_notification_events.pending.sql`.
 - New `backend/tests/week5_notification_test.php`, `week5_notification_concurrency_test.js`, `week5_notification_race_verify.php`, `week5_notification_http_test.php`, `week5_notification_frontend_test.js`.
 - Updated `backend/tests/run_week5.ps1`, `week4_fixture.php`, `week1_test.php`, `week1_http_test.php`, `week5_worker.php`, `notifications_frontend_test.js`: isolated schema installation, independent unread assertions, new suites and conflict-aware concurrency worker.
 - Updated `docs/week-5.md`, retaining all earlier reports and blockers.
@@ -845,7 +845,7 @@ The application/security review found no remaining confirmed high/critical Week 
 
 ## Pending migration deployment amendment
 
-All previous numbered and pending extension files remain unchanged by Prompt 7. New file: `schema/extensions/week5_sanction_status_compatibility.pending.sql`.
+All previous numbered and pending extension files remain unchanged by Prompt 7. New file: `schema/week5_sanction_status_compatibility.pending.sql`.
 
 | Order | Dependency / action |
 | --- | --- |
@@ -943,11 +943,11 @@ New files (33):
 - `backend/tests/week5_workflow_migration_test.php`
 - `backend/tests/week5_workflow_test.php`
 - `docs/week-5.md`
-- `schema/extensions/week5_account_sanctions.pending.sql`
-- `schema/extensions/week5_complaint_classification.pending.sql`
-- `schema/extensions/week5_complaint_workflow.pending.sql`
-- `schema/extensions/week5_notification_events.pending.sql`
-- `schema/extensions/week5_sanction_status_compatibility.pending.sql`
+- `schema/week5_account_sanctions.pending.sql`
+- `schema/week5_complaint_classification.pending.sql`
+- `schema/week5_complaint_workflow.pending.sql`
+- `schema/week5_notification_events.pending.sql`
+- `schema/week5_sanction_status_compatibility.pending.sql`
 
 Prompt 7 itself changes the shared test fixture option, legacy notification test split, fixture-login import safety, final review security tests/runner, deactivated sanction compatibility/readiness/UI handling, isolated Week 1 schema setup and this documentation. Previously uncommitted application work outside those corrections is preserved. No production credentials/configuration or old migration was edited.
 

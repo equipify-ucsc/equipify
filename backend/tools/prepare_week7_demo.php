@@ -18,12 +18,12 @@ $storage=$tmp.'/week7-storage/'.$f['database'];if(!is_dir($storage))mkdir($stora
 if(!NotificationModel::preferencesSupported()){
     $present=$db->query("SHOW TABLES LIKE 'notification_preferences'")->fetchColumn();
     if($present)throw new RuntimeException('Partial preference schema requires review.');
-    $db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week7_notification_preferences.sql'));
+    $db->exec(file_get_contents(__DIR__.'/../../schema/week7_notification_preferences.sql'));
 }
 if(($f['week7_version']??null)===1){echo "REUSED: Week 7 accounts, profiles, photos, preferences and notices preserved.\n";exit;}
 foreach(['week5_complaint_classification.pending.sql','week5_complaint_workflow.pending.sql'] as $i=>$file){
     $supported=$i===0?ComplaintModel::classificationSupported():ComplaintModel::workflowSupported();
-    if(!$supported)$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/'.$file));
+    if(!$supported)$db->exec(file_get_contents(__DIR__.'/../../schema/'.$file));
 }
 $category=(int)$db->query('SELECT category_id FROM equipment_categories ORDER BY category_id LIMIT 1')->fetchColumn();
 foreach(['tech_local','tech_peer','tech_foreign','tech_unavailable'] as $i=>$key){

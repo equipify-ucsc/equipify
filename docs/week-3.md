@@ -724,3 +724,8 @@ Full Week 1/area HTTP regression requires its existing port-3306 environment and
  54 files changed, 112 insertions(+), 566 deletions(-)
 
 New untracked files above are part of the implementation; git diff --stat omits them until staged. No files were staged or committed. Most HTML changes are one script include for the shared notification bell. The delivery page removes static assignment fixtures and their fake state transitions. Database config adds a process environment port override for the isolated server; normal defaults remain unchanged. The existing CLI test router now also allows the strict week3 test database prefix.
+
+
+## Local schema layout refactor - 7 December 2026
+
+The user authorized local-only relocation of the seven existing unnumbered SQL additions into the original schema root. Filenames, SQL bytes, dependency order and pending/isolated approval status are preserved; no migration number is assigned. Existing tests/tools now explicitly load schema/week*.sql. Normal setup still selects only [0-9][0-9][0-9]_*.sql and must never scan all root SQL. See [schema loading rules](../schema/README.md) and [relocation evidence](schema-consolidation-review.md). All previous Week 1-7 approval boundaries, security restrictions, human acceptance NOT RUN, M2 BLOCKED and PR #27 NOT MERGE-READY remain unchanged. This relocation is local and uncommitted; no original database/production work, push, PR update or Week 8 work is authorized.

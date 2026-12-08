@@ -19,7 +19,7 @@ $fixture = week4Fixture(); $db = getDbConnection(); $ids = $fixture['ids']; $man
 $delivery = week4Delivery($manager); $second = week4Delivery($manager); $foreign = week4Delivery($ids['manager_foreign'], 2);
 check(!DeliveryModel::listing(1,1,10)['assignment_supported'], 'old schema listing remains usable');
 rejects(fn() => DeliveryModel::assignPersonnel($manager,$delivery,$driver,'2099-01-01T10:00','2099-01-01T11:00',0),409);
-$db->exec(file_get_contents(__DIR__ . '/../../schema/extensions/week4_delivery_personnel_assignment.sql'));
+$db->exec(file_get_contents(__DIR__ . '/../../schema/week4_delivery_personnel_assignment.sql'));
 check(DeliveryModel::listing(1,1,10)['assignment_supported'], 'extension detected');
 $start = '2090-01-02T10:00'; $end = '2090-01-02T11:00';
 $available = DeliveryModel::availablePersonnel($manager,$delivery,$start,$end)['items'];

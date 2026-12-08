@@ -140,9 +140,9 @@ rejected(static fn() => $db->exec("DELETE FROM deliveries WHERE delivery_id = $d
 rejected(static fn() => $db->exec("INSERT INTO delivery_actions (delivery_id, new_status, description) VALUES (999999, 'pending', 'Invalid')"), 'Delivery action FK enforced');
 
 // Prompt 3 status contract requires both pending extensions in this isolated fixture.
-foreach (['classification','workflow','sanctions'] as $extension) $db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_'.($extension === 'sanctions' ? 'account_sanctions' : 'complaint_'.$extension).'.pending.sql'));
-$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_sanction_status_compatibility.pending.sql'));
-$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_notification_events.pending.sql'));
+foreach (['classification','workflow','sanctions'] as $extension) $db->exec(file_get_contents(__DIR__.'/../../schema/week5_'.($extension === 'sanctions' ? 'account_sanctions' : 'complaint_'.$extension).'.pending.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/week5_sanction_status_compatibility.pending.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/week5_notification_events.pending.sql'));
 $id = ComplaintModel::insert($users['customer'], 'customer', $users['renting_party'],
     ['category' => 'Payment / Billing', 'subject' => 'Week 1 fixture', 'description' => 'Synthetic complaint'], null);
 verify(ComplaintModel::find($id)['status'] === 'open', 'Existing complaint insert defaults to open');

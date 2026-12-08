@@ -168,7 +168,7 @@ The existing `DeliveryModel`, `DeliveryController`, `VehicleModel`, `AreaManager
 
 ### Explicit schema extension
 
-Existing Week 4 file: `schema/extensions/week4_delivery_personnel_assignment.sql`. **The vehicle phase requires no additional schema changes or migration numbers.** Existing vehicle foreign keys/indexes and status fields are reused.
+Existing Week 4 file: `schema/week4_delivery_personnel_assignment.sql`. **The vehicle phase requires no additional schema changes or migration numbers.** Existing vehicle foreign keys/indexes and status fields are reused.
 
 - Adds nullable `scheduled_end_at DATETIME`, without fabricating end times for existing deliveries.
 - Adds `assignment_version INT UNSIGNED NOT NULL DEFAULT 0` for stale-write protection.

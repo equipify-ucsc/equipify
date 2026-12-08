@@ -147,3 +147,8 @@ Reactivation, scheduled late/failed alerts and complete event coverage remain
 unproven/unimplemented where documented in `dishanthan-work-audit.md`. These limits
 must remain explicit in the draft PR. Do not merge or deploy this branch merely
 because supported isolated checks pass.
+
+
+## Local schema layout refactor - 7 December 2026
+
+The user authorized local-only relocation of the seven existing unnumbered SQL additions into the original schema root. Filenames, SQL bytes, dependency order and pending/isolated approval status are preserved; no migration number is assigned. Existing tests/tools now explicitly load schema/week*.sql. Normal setup still selects only [0-9][0-9][0-9]_*.sql and must never scan all root SQL. See [schema loading rules](../schema/README.md) and [relocation evidence](schema-consolidation-review.md). All previous Week 1-7 approval boundaries, security restrictions, human acceptance NOT RUN, M2 BLOCKED and PR #27 NOT MERGE-READY remain unchanged. This relocation is local and uncommitted; no original database/production work, push, PR update or Week 8 work is authorized.

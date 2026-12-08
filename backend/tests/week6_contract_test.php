@@ -6,7 +6,7 @@ require __DIR__.'/week4_fixture.php';
 week4Safety();
 require __DIR__.'/../models/DeliveryModel.php';
 $f=week4Fixture();$db=getDbConnection();
-$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week4_delivery_personnel_assignment.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/week4_delivery_personnel_assignment.sql'));
 $checks=0;
 function check(bool $ok,string $label):void {global $checks;if(!$ok)throw new RuntimeException('FAILED '.$label);$checks++;}
 function record(int $id):array {global $db;$s=$db->prepare('SELECT * FROM deliveries WHERE delivery_id=?');$s->execute([$id]);return $s->fetch();}

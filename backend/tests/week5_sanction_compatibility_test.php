@@ -4,7 +4,7 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli')exit;
 require __DIR__.'/week4_fixture.php';$f=week4Fixture();$db=getDbConnection();$ids=$f['ids'];
 require __DIR__.'/../models/ComplaintModel.php';require __DIR__.'/../models/UserModel.php';
-foreach(['complaint_classification','complaint_workflow','account_sanctions'] as $name)$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_'.$name.'.pending.sql'));
+foreach(['complaint_classification','complaint_workflow','account_sanctions'] as $name)$db->exec(file_get_contents(__DIR__.'/../../schema/week5_'.$name.'.pending.sql'));
 $checks=0;function check(bool $ok,string $label):void{global $checks;if(!$ok)throw new RuntimeException('FAILED: '.$label);$checks++;}
 $id=ComplaintModel::insert($ids['customer'],'customer',$ids['renting_party'],['category'=>'Other','subject'=>'Historical compatibility fixture','description'=>'Synthetic history'],null);
 $db->prepare("UPDATE complaints SET status='under_review',complaint_version=1 WHERE complaint_id=?")->execute([$id]);
@@ -13,7 +13,7 @@ $db->prepare("INSERT INTO account_sanctions(target_user_id,complaint_id,actor_us
 $db->prepare("INSERT INTO complaint_actions(complaint_id,actor_user_id,action_type,description,previous_status,new_status,sanction_id,previous_account_status,new_account_status) VALUES(?,?,'account_suspended','Known synthetic prior sanction','under_review','under_review',?,'active','suspended')")->execute([$id,$ids['admin'],$sanction]);
 $tables=['users','complaints','complaint_actions','account_sanctions','notifications'];$before=[];foreach($tables as $table)$before[$table]=$db->query('SELECT * FROM '.$table)->fetchAll();
 check(!UserModel::sanctionHistorySupported(),'Legacy sanction enum fails closed');
-$sql=file_get_contents(__DIR__.'/../../schema/extensions/week5_sanction_status_compatibility.pending.sql');[$first,$second]=explode('ALTER TABLE complaint_actions',$sql,2);$db->exec($first);check(!UserModel::sanctionHistorySupported(),'Partially extended status enums fail closed');$db->exec('ALTER TABLE complaint_actions'.$second);check(UserModel::sanctionHistorySupported(),'All dependent status enums compatible');
+$sql=file_get_contents(__DIR__.'/../../schema/week5_sanction_status_compatibility.pending.sql');[$first,$second]=explode('ALTER TABLE complaint_actions',$sql,2);$db->exec($first);check(!UserModel::sanctionHistorySupported(),'Partially extended status enums fail closed');$db->exec('ALTER TABLE complaint_actions'.$second);check(UserModel::sanctionHistorySupported(),'All dependent status enums compatible');
 foreach($tables as $table)check($db->query('SELECT * FROM '.$table)->fetchAll()===$before[$table],'Historical fields preserved '.$table);
 foreach([false,true] as $linked)foreach(['suspended','banned'] as $status){
  $key=bin2hex(random_bytes(5));$db->prepare('INSERT INTO users(email,password_hash,role,full_name,phone) VALUES(?,?,?,?,?)')->execute([$key.'@week4.test',password_hash('Week4-Test-Only!42',PASSWORD_DEFAULT),'renting_party','Synthetic compatibility target','077'.random_int(1000000,9999999)]);$target=(int)$db->lastInsertId();$complaint=null;

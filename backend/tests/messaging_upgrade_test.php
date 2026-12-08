@@ -21,7 +21,7 @@ function cloneDb(PDO $server): array{
     $db->exec(file_get_contents(__DIR__.'/../../schema/001_create_users.sql'));
     $sql=file_get_contents(__DIR__.'/../../schema/036_create_messaging.sql');
     $sql=preg_replace('/^ request_key .*\R/m','',$sql);$sql=preg_replace('/^ UNIQUE INDEX uq_messages_request_key.*\R/m','',$sql);$db->exec($sql);
-    $db->exec(file_get_contents(__DIR__.'/../../schema/033_create_notifications.sql'));$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_notification_events.pending.sql'));
+    $db->exec(file_get_contents(__DIR__.'/../../schema/033_create_notifications.sql'));$db->exec(file_get_contents(__DIR__.'/../../schema/week5_notification_events.pending.sql'));
     $hash=password_hash('Synthetic-Only!42',PASSWORD_DEFAULT);
     foreach(['customer','renting_party'] as $i=>$role)$db->prepare('INSERT INTO users(email,password_hash,role,full_name,phone) VALUES(?,?,?,?,?)')->execute([$role.'@upgrade.test',$hash,$role,'Synthetic '.$role,'077900000'.$i]);
     $db->exec('INSERT INTO conversations(conversation_id) VALUES(1)');$db->exec('INSERT INTO conversation_participants(conversation_id,user_id) VALUES(1,1),(1,2)');

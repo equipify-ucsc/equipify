@@ -18,7 +18,7 @@ if (!in_array('--fresh',$argv,true) && is_file($metadata)) {
     }
 }
 $f=week4Fixture();$db=getDbConnection();
-$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week4_delivery_personnel_assignment.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/week4_delivery_personnel_assignment.sql'));
 $m=$f['ids']['area_manager'];$p=$f['ids']['delivery_personnel'];$v=$f['vehicles']['first'];
 $zone=new DateTimeZone('Asia/Colombo');$now=new DateTimeImmutable('now',$zone);
 $start=$now->modify('+1 day')->format('Y-m-d\TH:i');$end=$now->modify('+1 day +1 hour')->format('Y-m-d\TH:i');

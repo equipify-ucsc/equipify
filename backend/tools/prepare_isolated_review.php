@@ -38,9 +38,9 @@ $extensions = [
     'week5_notification_events.pending.sql',
 ];
 foreach ($extensions as $filename) {
-    $file = $root . '/schema/extensions/' . $filename;
+    $file = $root . '/schema/' . $filename;
     $db->exec(file_get_contents($file));
-    $manifest[] = ['file'=>'schema/extensions/' . $filename, 'sha256'=>hash_file('sha256',$file)];
+    $manifest[] = ['file'=>'schema/' . $filename, 'sha256'=>hash_file('sha256',$file)];
 }
 
 // These are labelled synthetic records, not production accounts or fixtures

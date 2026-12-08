@@ -1210,7 +1210,7 @@ from the recipient's real persisted notifications.
 - NotificationService, its event keys, eligible-recipient selection, safe complaint
   previews, unique recipient/event index and caller transaction ownership are
   unchanged. Replayed events do not reset read state. Business rollback rolls back
-  its notification too. Schema/extensions are unchanged; no original database
+  its notification too. Schema additions are unchanged; no original database
   migration was executed. The pending event-key extension remains a deployment gate.
 - NotificationModel sanitizes saved navigation links on reads, including legacy
   rows. Both page and modal render text through DOM textContent and permit only
@@ -2691,3 +2691,110 @@ This documentation-only approval preserves code, schema, tests, evidence and
 security restrictions without claiming new test results. No original database
 work, production migration, unapproved collision resolution, deployment or merge
 is authorized. Stop after recording approval and await instruction before Week 8.
+
+
+## Local schema layout refactor - 7 December 2026
+
+The user authorized local-only relocation of the seven existing unnumbered SQL additions into the original schema root. Filenames, SQL bytes, dependency order and pending/isolated approval status are preserved; no migration number is assigned. Existing tests/tools now explicitly load schema/week*.sql. Normal setup still selects only [0-9][0-9][0-9]_*.sql and must never scan all root SQL. See [schema loading rules](../schema/README.md) and [relocation evidence](schema-consolidation-review.md). All previous Week 1-7 approval boundaries, security restrictions, human acceptance NOT RUN, M2 BLOCKED and PR #27 NOT MERGE-READY remain unchanged. This relocation is local and uncommitted; no original database/production work, push, PR update or Week 8 work is authorized.
+
+
+## Functional SQL consolidation review - 8 December 2026
+
+See [the complete local consolidation review](schema-consolidation-review.md). No SQL definition was safely foldable into an already applied numbered file under the existing pending/isolated policy. The seven byte-identical additions remain explicit root-level upgrade files; normal numbered selection and all upgrade paths are preserved. The locally available origin/dev is now 4bcc186 (PR #28), adding rental/wishlist/review schema and a rental API contract document but no runtime PHP in that merge. Rental DDL is now available remotely, yet remains unintegrated locally; numbering collisions now cover 029-037. Earlier dated absence statements are historical, not a claim that the new rental DDL is missing from origin. A combined manifest, target-ledger review and approved fresh-baseline/legacy strategy remain required before further consolidation. No migration history or execution policy was rewritten. Work stays local/unstaged at HEAD 2d83e40; no PR update, production migration, merge or Week 8.
+
+
+## Schema folder refactoring approval - 8 December 2026
+
+**REVIEWED AND CONDITIONALLY APPROVED.** The user accepts relocation of all
+seven SQL additions from `schema/extensions/` into the original `schema/`
+directory and explicitly directs that all seven remain separate. No further
+SQL consolidation is required or authorized.
+
+Preserve all 38 numbered SQL files, existing migration history, dependency
+ordering, pending approval boundaries and isolated-only execution restrictions.
+This approval accepts the folder refactoring only; it does not authorize
+automatic pending-schema execution, migration renumbering, migration-history
+rewriting, original-database changes or production rollout.
+
+The following verification limitations remain explicit:
+
+- Week 1 Apache configuration validation remains blocked.
+- Final Week 5 runner groups remain unconfirmed.
+- Standalone Week 2 results remain unverified.
+- Human browser acceptance has not been completed.
+- Migration-number collisions at 029–037 remain unresolved.
+
+All existing Week 1–7 functionality and documented blockers remain unchanged.
+M2 remains BLOCKED and PR #27 remains NOT MERGE-READY. Work is local only:
+no commit, push, merge or PR #27 update. Stop after recording this approval and
+reporting the local checkpoint. **Week 8 remains on hold until the user's
+explicit instruction.**
+
+Final read-only checkpoint: branch `feature/admin-ui-updates`, HEAD `7b556db`;
+38 numbered root SQL files, seven separate root additions, `schema/README.md`
+and the optional `schema/dump/` directory; no `schema/extensions/` directory.
+Backend/test/tool references use the root paths; old paths in the review's
+before/after table are historical evidence only. Normal loading still selects
+only `[0-9][0-9][0-9]_*.sql`, with 000 handled separately. The explicit isolated
+loader retains its six-file order and does not automatically add Week 7
+preferences. Git remains unstaged with 31 modified tracked files, seven old-path
+deletions and ten untracked files. Only approval documentation was changed in
+this approval-recording pass; no database or regression tests were run.
+
+See [the schema review approval](schema-consolidation-review.md#schema-folder-refactoring-approval---8-december-2026). This checkpoint supersedes the earlier HEAD 2d83e40 layout note.
+
+## Authorized commit/push checkpoint - 8 December 2026
+
+The user explicitly authorized committing the approved Week 7/schema changes
+with message `refactor: restore original schema structure and finalize Week 7 updates`,
+pushing only `origin/feature/admin-ui-updates`, and updating existing Draft
+PR #27. This supersedes the earlier local-only/no-push/no-PR-update instructions
+for this checkpoint only. No dev/main push, force push, merge, original-database
+change, production migration, migration-history rewrite or Week 8 work is
+authorized. Week 7 remains partially complete; M2 remains BLOCKED and the PR
+remains DRAFT / NOT MERGE-READY.
+
+Pre-push remote verification found branch HEAD `7b556db`, matching local HEAD.
+The intervening documentation-only checkpoint after `2d83e40` was already
+remote; it is not new unrelated work being added to this push.
+
+Reviewed all 31 modified tracked files, seven old-path deletions and ten
+untracked files. Staging recognizes seven R100 renames and 41 changed paths:
+README, 18 backend test/tool files, 14 documentation files, schema README and
+seven SQL relocations. No temporary files, credentials, test artifacts or dumps
+are included. All 38 numbered SQL blobs match `2d83e40`; all seven relocated
+SQL blobs match their previous committed versions. The old directory is absent,
+runtime references use root paths, the six-file explicit isolated loader order
+is unchanged, and Week 7 preferences are not added to normal migration discovery.
+
+New isolated checks for this push (logs in ignored `tmp/schema-push-*`):
+
+- Complete Week 5 runner passed: backend groups **74/120/19/415/30/198**,
+  workflow legacy upgrade, process/actor/race groups **3/4/8/4/16/8/20**, and
+  HTTP/security groups **137/98/113/514/86/66**. The previously unconfirmed
+  final groups are now confirmed by this new run; earlier incomplete-run
+  records remain historical evidence.
+- Fresh Week 7 runner passed: **33 model, 4 process race, 5 persisted race,
+  320 HTTP/security checks**.
+- Fresh Week 6 runner passed: **216 model/HTTP and 21 contract checks**.
+  Default late activation and return/failed integration remain blocked.
+- Schema fresh/legacy/order/constraint/identity/replay and SQL HTTP protection
+  suite passed **132 checks** (104 without the optional HTTP checks).
+- Messaging passed **15 metadata and 15 legacy upgrade checks**; Week 3
+  passed **129 checks**.
+- Week 1 passed **37 fresh ordered migrations**, legacy upgrade and
+  **132/39/52 database/controller/integration checks**. Apache configuration
+  validation still fails with `DocumentRoot must be a directory`; no new
+  Apache success is claimed.
+- Changed PHP files and the new schema test passed syntax validation.
+  Unstaged and staged `git diff --check` passed.
+
+No new application defect or unexpected file changes were found. Standalone
+Week 2 results remain unverified; human browser acceptance remains incomplete.
+Migration collisions at 029–037 against the available `origin/dev 4bcc186`
+snapshot remain unresolved. Combined-schema/target-ledger/deployment acceptance
+and all previously documented business-policy, maintenance, return/failure,
+deadline/recipient, complaint-area and dispute blockers remain in force.
+No original database was selected or modified. Tests used a newly initialized
+loopback MariaDB instance under workspace `tmp/master-review-db-*/mysql-data`
+on port 13307 and synthetic databases only.

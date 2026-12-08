@@ -12,7 +12,7 @@ check(!NotificationModel::preferencesSupported(),'Legacy preferences unavailable
 $thread=MessageModel::startConversation($ids['customer'],'customer',$ids['delivery_personnel']);$thread=(int)$thread['conversation_id'];
 $first=MessageModel::insert($ids['customer'],$thread,'Synthetic legacy message','customer',str_repeat('a',64));
 check(NotificationModel::unreadCount($ids['delivery_personnel'])===1,'Missing preference table retains original message notices');
-$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week7_notification_preferences.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/week7_notification_preferences.sql'));
 check(NotificationModel::preferencesSupported(),'Approved fresh extension');
 $p=NotificationModel::messagePreference($ids['delivery_personnel']);check($p['enabled']&&$p['version']===0&&$p['source']==='default','No-row default preserves behavior');
 $p=preference($ids['delivery_personnel'],false,0);check(!$p['enabled']&&$p['version']===1,'Opt out persisted');
@@ -37,7 +37,7 @@ $before=(int)$db->query('SELECT COUNT(*) FROM messages')->fetchColumn();
 $db->exec("CREATE TRIGGER week7_fail_notice BEFORE INSERT ON notifications FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic rollback'");
 try{try{MessageModel::insert($ids['customer'],$thread,'Synthetic rollback message','customer',str_repeat('d',64));throw new LogicException('Expected failure');}catch(RuntimeException $e){check((int)$db->query('SELECT COUNT(*) FROM messages')->fetchColumn()===$before,'Failed enabled notice rolls back message');}}finally{$db->exec('DROP TRIGGER week7_fail_notice');}
 $db->exec('ALTER TABLE notification_preferences ADD INDEX week7_user_fk(user_id)');$db->exec('ALTER TABLE notification_preferences DROP PRIMARY KEY');check(!NotificationModel::preferencesSupported(),'Partial preference schema unavailable');$db->exec('ALTER TABLE notification_preferences ADD PRIMARY KEY(user_id,category,channel)');
-$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week4_delivery_personnel_assignment.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/week4_delivery_personnel_assignment.sql'));
 $m=$ids['area_manager'];$driver=$ids['driver_two'];
 $snapshot=$db->query('SELECT * FROM deliveries')->fetchAll();
 $r=DeliveryPersonnelModel::updateAvailability($m,$driver,'unavailable','available');check($r['changed'],'Approved driver opt out');

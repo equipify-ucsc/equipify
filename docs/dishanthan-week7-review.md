@@ -98,7 +98,7 @@ The user explicitly approved both proposals on 7 December:
   alerts/history/unread state and all authentication/sanction behavior are unchanged.
 
 See approved proposals D/E in [database-change-proposals.md](database-change-proposals.md).
-The namespaced [extension](../schema/extensions/week7_notification_preferences.sql)
+The namespaced [extension](../schema/week7_notification_preferences.sql)
 was applied **only to disposable isolated databases**. It creates
 `notification_preferences(user_id,category,channel,enabled,version,updated_at)`;
 composite primary key `(user_id,category,channel)`, user FK (preference-only
@@ -385,3 +385,8 @@ A blind merge would add conflicting numbered migrations (029/030/034/035/036/037
 - The runner's first combined attempt treated the model test's intentional notification-error stderr as a PowerShell error; expected test errors now go to an ignored dedicated log while exit-code failures still stop the runner. The final combined run passed.
 
 No application assertion was disabled or changed into a pass. Human acceptance, deployment compatibility, unsupported module tests and full M2 remain **NOT RUN/BLOCKED**, not successful or skipped application assertions.
+
+
+## Local schema layout refactor - 7 December 2026
+
+The user authorized local-only relocation of the seven existing unnumbered SQL additions into the original schema root. Filenames, SQL bytes, dependency order and pending/isolated approval status are preserved; no migration number is assigned. Existing tests/tools now explicitly load schema/week*.sql. Normal setup still selects only [0-9][0-9][0-9]_*.sql and must never scan all root SQL. See [schema loading rules](../schema/README.md) and [relocation evidence](schema-consolidation-review.md). All previous Week 1-7 approval boundaries, security restrictions, human acceptance NOT RUN, M2 BLOCKED and PR #27 NOT MERGE-READY remain unchanged. This relocation is local and uncommitted; no original database/production work, push, PR update or Week 8 work is authorized.

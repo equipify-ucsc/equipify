@@ -7,7 +7,7 @@ putenv('EQUIPIFY_DELIVERY_MANAGER_SOURCE=assigned_by');
 if(PHP_SAPI!=='cli')exit;
 require __DIR__.'/week4_fixture.php';week4Safety();require __DIR__.'/../models/DeliveryModel.php';
 $checks=0;function check(bool $ok,string $label):void{global $checks;if(!$ok)throw new RuntimeException('FAILED '.$label);$checks++;}
-$f=week4Fixture();$db=getDbConnection();$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week4_delivery_personnel_assignment.sql'));
+$f=week4Fixture();$db=getDbConnection();$db->exec(file_get_contents(__DIR__.'/../../schema/week4_delivery_personnel_assignment.sql'));
 $f['datadir']=realpath($db->query('SELECT @@datadir')->fetchColumn());$now=DeliveryLateAlertService::databaseNow();$m=$f['ids']['area_manager'];
 function delivery(string $status='pending',?DateTimeImmutable $end=null,?int $manager=null,int $area=1):int{
  global $db,$m;$id=week4Delivery($manager??$m,$area,$status);

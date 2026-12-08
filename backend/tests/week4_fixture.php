@@ -22,7 +22,7 @@ function week4Fixture(bool $notificationEvents = true): array
     putenv('EQUIPIFY_DB_NAME=' . $name); $db = getDbConnection();
     if ($db->query('SELECT DATABASE()')->fetchColumn() !== $name) throw new RuntimeException('Isolation failed.');
     foreach (glob(__DIR__ . '/../../schema/[0-9][0-9][0-9]_*.sql') as $file) if (substr(basename($file), 0, 3) !== '000') $db->exec(file_get_contents($file));
-    if ($notificationEvents) $db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_notification_events.pending.sql'));
+    if ($notificationEvents) $db->exec(file_get_contents(__DIR__.'/../../schema/week5_notification_events.pending.sql'));
     $ids = []; $phone = 0;
     $hash = password_hash('Week4-Test-Only!42', PASSWORD_DEFAULT);
     foreach (['admin','area_manager','customer','renting_party','freelance_worker','delivery_personnel','maintenance_tech',

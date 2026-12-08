@@ -14,13 +14,13 @@ function complaint(int $target,string $status='under_review'):int{global $ids,$d
 $historical=target();$db->prepare("UPDATE users SET account_status='suspended',status_reason='Historical metadata' WHERE user_id=?")->execute([$historical]);
 $before=serialize([$db->query('SELECT * FROM users ORDER BY user_id')->fetchAll(),$db->query('SELECT * FROM complaints ORDER BY complaint_id')->fetchAll(),$db->query('SELECT * FROM complaint_actions ORDER BY action_id')->fetchAll()]);
 check(!UserModel::sanctionHistorySupported(),'Pending sanctions');reject(fn()=>UserModel::sanction($historical,$ids['admin'],'banned','Reason'),409);
-$sql=file_get_contents(__DIR__.'/../../schema/extensions/week5_account_sanctions.pending.sql');[$table,$rest]=explode('ALTER TABLE complaint_actions',$sql,2);$db->exec($table);
+$sql=file_get_contents(__DIR__.'/../../schema/week5_account_sanctions.pending.sql');[$table,$rest]=explode('ALTER TABLE complaint_actions',$sql,2);$db->exec($table);
 check(!UserModel::sanctionHistorySupported(),'Partial migration fails closed');reject(fn()=>UserModel::sanction($historical,$ids['admin'],'banned','Reason'),409);
 $db->exec('ALTER TABLE complaint_actions'.$rest);
 check(!UserModel::sanctionHistorySupported(),'Base sanction enum requires compatibility extension');
 $oldSanctionColumns=$db->query('SELECT * FROM account_sanctions')->fetchAll();
 $oldActionValues=$db->query('SELECT * FROM complaint_actions ORDER BY action_id')->fetchAll();
-$db->exec(file_get_contents(__DIR__.'/../../schema/extensions/week5_sanction_status_compatibility.pending.sql'));
+$db->exec(file_get_contents(__DIR__.'/../../schema/week5_sanction_status_compatibility.pending.sql'));
 check($db->query('SELECT * FROM account_sanctions')->fetchAll()===$oldSanctionColumns&&$db->query('SELECT * FROM complaint_actions ORDER BY action_id')->fetchAll()===$oldActionValues,'Compatibility extension preserves historical rows/values');
 check(UserModel::sanctionHistorySupported(),'Complete sanctions support');
 // New nullable action fields excluded to compare every original audit field.

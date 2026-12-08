@@ -155,7 +155,7 @@ Afterwards, `docker stop equipify-mysql` and `docker start equipify-mysql` keep 
 
 The database is built step by step from numbered migration files in `schema/`, named `NNN_verb_object.sql` (e.g. `001_create_users.sql`, `003_add_users_status_changed_by_fk.sql`).
 
-- **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
+- **Run in order:** handle `000_create_database.sql` separately, then select only `[0-9][0-9][0-9]_*.sql` in numeric order for a reviewed target. Unnumbered `week*.sql` files are explicitly loaded isolated/review additions, not automatic production migrations. See [schema loading rules](schema/README.md); existing migration/deployment blockers still apply.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`).
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
