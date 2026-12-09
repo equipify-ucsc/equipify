@@ -6,6 +6,18 @@
 
 declare(strict_types=1);
 
+// Stage 1 keeps the established database-backed route owners and role lists.
+// Incoming routes are deliberately NOT registered until their integration gates pass:
+// - Profiles/photos and Admin documents are approved additions below (Stage 3).
+//   Freelancer account verification aggregation remains a separate policy blocker.
+// - /auth/forgot-password and /auth/reset-password: atomic reset, trusted origin,
+//   session revocation, abuse controls and reviewed mail delivery.
+// - /deliveries, /profile-extras and /appointments: real ownership/persistence.
+// - /conversations, /messages, /messaging/contacts, /notifications/counts and
+//   PUT /notifications/read: adapters to existing real data, not fixture handlers.
+// - /admin/users/{id}/status: no direct update/restore/deactivate bypass of sanctions.
+// Do not enable these through a configuration flag. See docs/integration-admin-dev.md.
+
 // Auth
 $router->add('POST', '/auth/register', [AuthController::class, 'register']);
 $router->add('POST', '/auth/register/renting-party', [AuthController::class, 'registerRentingParty']);
@@ -14,36 +26,28 @@ $router->add('POST', '/auth/login',   [AuthController::class, 'login']);
 $router->add('POST', '/auth/logout',   [AuthController::class, 'logout']);
 $router->add('GET',  '/auth/me',       [AuthController::class, 'me']);
 
-// Forgot password. Public by necessity -- whoever needs these cannot log in.
-// Admins are excluded inside the controller, not here, so an admin address
-// gets the same answer as an unknown one.
-$router->add('POST', '/auth/forgot-password', [PasswordResetController::class, 'request']);
-$router->add('GET',  '/auth/reset-password',  [PasswordResetController::class, 'check']);
-$router->add('POST', '/auth/reset-password',  [PasswordResetController::class, 'reset']);
-
-// Own profile (every role but the freelance worker, which has /freelancer/profile)
-// and own profile photo (every role). Always the signed-in user; see ProfileController.
-$router->add('GET',    '/profile',       [ProfileController::class, 'show'],        ['customer', 'renting_party', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
-$router->add('PUT',    '/profile',       [ProfileController::class, 'update'],      ['customer', 'renting_party', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
-$router->add('GET',    '/profile/photo', [ProfileController::class, 'showPhoto'],   ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
-$router->add('POST',   '/profile/photo', [ProfileController::class, 'uploadPhoto'], ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
-$router->add('DELETE', '/profile/photo', [ProfileController::class, 'deletePhoto'], ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
+$notificationRoles = ['customer', 'renting_party', 'freelance_worker', 'delivery_personnel', 'maintenance_tech', 'area_manager', 'admin'];
+$router->add('GET', '/notifications', [NotificationController::class, 'index'], $notificationRoles);
+$router->add('GET', '/notifications/unread-count', [NotificationController::class, 'unreadCount'], $notificationRoles);
+$router->add('GET', '/area-manager/deliveries', [DeliveryController::class, 'index'], ['area_manager']);
+$router->add('GET', '/area-manager/deliveries/{id}/available-personnel', [DeliveryController::class, 'availablePersonnel'], ['area_manager']);
+$router->add('GET', '/area-manager/deliveries/{id}/available-vehicles', [DeliveryController::class, 'availableVehicles'], ['area_manager']);
+$router->add('POST', '/area-manager/deliveries/{id}/status', [DeliveryController::class, 'status'], ['area_manager']);
+$router->add('POST', '/area-manager/deliveries/{id}/assign', [DeliveryController::class, 'assign'], ['area_manager']);
+$router->add('POST', '/area-manager/deliveries/{id}/cancel', [DeliveryController::class, 'cancel'], ['area_manager']);
+$router->add('POST', '/notifications/read', [NotificationController::class, 'markRead'], $notificationRoles);
+$router->add('GET', '/notification-preferences', [NotificationController::class, 'preferences'], $notificationRoles);
+$router->add('PUT', '/notification-preferences', [NotificationController::class, 'updatePreferences'], $notificationRoles);
 
 // Admin: area manager registration (no public sign-up for this role)
+$router->add('GET', '/admin/areas', [AreaController::class, 'index'], ['admin']);
+$router->add('POST', '/admin/areas', [AreaController::class, 'store'], ['admin']);
+$router->add('PUT', '/admin/areas/{id}', [AreaController::class, 'update'], ['admin']);
+$router->add('POST', '/admin/areas/{id}/activate', [AreaController::class, 'activate'], ['admin']);
+$router->add('POST', '/admin/areas/{id}/deactivate', [AreaController::class, 'deactivate'], ['admin']);
 $router->add('GET',  '/admin/area-managers', [AreaManagerController::class, 'index'], ['admin']);
+$router->add('PUT', '/admin/area-managers/{id}/area', [AreaManagerController::class, 'assignArea'], ['admin']);
 $router->add('POST', '/admin/area-managers', [AreaManagerController::class, 'store'], ['admin']);
-
-// Admin: every non-admin account, and the account-status decision (suspend,
-// ban, deactivate, reactivate). Used by Complaints & Users and Area Managers.
-$router->add('GET',  '/admin/users',             [AdminUserController::class, 'index'],        ['admin']);
-$router->add('POST', '/admin/users/{id}/status', [AdminUserController::class, 'updateStatus'], ['admin']);
-
-// Admin: credential-document verification. The file endpoint streams the
-// stored document inline so the page can open it in a new tab.
-$router->add('GET',  '/admin/documents',             [AdminDocumentController::class, 'index'],  ['admin']);
-$router->add('GET',  '/admin/documents/{id}/file',   [AdminDocumentController::class, 'file'],   ['admin']);
-$router->add('POST', '/admin/documents/{id}/verify', [AdminDocumentController::class, 'verify'], ['admin']);
-$router->add('POST', '/admin/documents/{id}/reject', [AdminDocumentController::class, 'reject'], ['admin']);
 
 // Public: the equipment catalogue (categories -> types -> spec fields). Read
 // only and needs no login, so logged-out visitors can browse and filter.
@@ -91,6 +95,12 @@ $router->add('POST', '/admin/type-requests/{id}/approve',  [EquipmentTypeRequest
 $router->add('POST', '/admin/type-requests/{id}/reject',   [EquipmentTypeRequestController::class, 'reject'],  ['admin']);
 
 // Area manager: staff registration (no public sign-up for either role)
+$router->add('GET', '/area-manager/area', [AreaManagerController::class, 'areaContext'], ['area_manager']);
+$router->add('GET', '/area-manager/delivery-personnel/{id}', [DeliveryPersonnelController::class, 'show'], ['area_manager']);
+$router->add('GET', '/area-manager/technicians/{id}', [MaintenanceTechController::class, 'show'], ['area_manager']);
+$router->add('GET', '/area-manager/delivery-personnel/{id}/photo', [DeliveryPersonnelController::class, 'photo'], ['area_manager']);
+$router->add('PUT', '/area-manager/delivery-personnel/{id}/availability', [DeliveryPersonnelController::class, 'availability'], ['area_manager']);
+$router->add('GET', '/area-manager/technicians/{id}/photo', [MaintenanceTechController::class, 'photo'], ['area_manager']);
 $router->add('GET',  '/area-manager/delivery-personnel', [DeliveryPersonnelController::class, 'index'], ['area_manager']);
 $router->add('POST', '/area-manager/delivery-personnel', [DeliveryPersonnelController::class, 'store'], ['area_manager']);
 $router->add('GET',  '/area-manager/technicians',        [MaintenanceTechController::class, 'index'],   ['area_manager']);
@@ -145,44 +155,90 @@ $router->add('GET',  '/freelancer/job-offers',              [JobOfferController:
 $router->add('POST', '/freelancer/job-offers/{id}/decline', [JobOfferController::class, 'declineOffer'], ['freelance_worker']);
 $router->add('POST', '/freelancer/bids',                    [JobOfferController::class, 'placeBid'],     ['freelance_worker']);
 
-// Freelance worker: placeholder data until the job history/payments/messaging
-// tables exist. Same response shapes as the real endpoints — see the controller.
+// Freelance worker: placeholder data until the job history/payments
+// tables exist. Same response shapes as the real endpoints â€” see the controller.
 $router->add('GET',  '/freelancer/dashboard',                [FreelanceWorkerMockController::class, 'dashboard'],             ['freelance_worker']);
 $router->add('GET',  '/freelancer/jobs',                     [FreelanceWorkerMockController::class, 'jobs'],                  ['freelance_worker']);
 $router->add('POST', '/freelancer/jobs/{id}/rating',         [FreelanceWorkerMockController::class, 'rateCustomer'],          ['freelance_worker']);
 $router->add('GET',  '/freelancer/payments',                 [FreelanceWorkerMockController::class, 'payments'],              ['freelance_worker']);
 $router->add('GET',  '/freelancer/invoices/{id}',            [FreelanceWorkerMockController::class, 'invoice'],               ['freelance_worker']);
-$router->add('GET',  '/freelancer/conversations',            [FreelanceWorkerMockController::class, 'conversations'],         ['freelance_worker']);
-$router->add('GET',  '/freelancer/messages',                 [FreelanceWorkerMockController::class, 'messages'],              ['freelance_worker']);
-$router->add('POST', '/freelancer/messages',                 [FreelanceWorkerMockController::class, 'sendMessage'],           ['freelance_worker']);
-$router->add('GET',  '/freelancer/notifications',            [FreelanceWorkerMockController::class, 'notifications'],         ['freelance_worker']);
-$router->add('POST', '/freelancer/notifications/read',       [FreelanceWorkerMockController::class, 'markNotificationsRead'], ['freelance_worker']);
+$router->add('GET',  '/freelancer/conversations',            [MessageController::class, 'conversations'],         ['freelance_worker']);
+$router->add('GET',  '/freelancer/messages',                 [MessageController::class, 'messages'],              ['freelance_worker']);
+$router->add('POST', '/freelancer/messages',                 [MessageController::class, 'sendMessage'],           ['freelance_worker']);
+$router->add('GET',  '/freelancer/notifications',            [NotificationController::class, 'index'],         ['freelance_worker']);
+$router->add('POST', '/freelancer/notifications/read',       [NotificationController::class, 'markRead'], ['freelance_worker']);
+$router->add('GET',  '/freelancer/complaints',               [ComplaintController::class, 'index'],            ['freelance_worker']);
+$router->add('POST', '/freelancer/complaints',               [ComplaintController::class, 'store'],       ['freelance_worker']);
 
-// Messaging, notifications and complaints for the roles whose tables do not
-// exist yet. The rows come from backend/fixtures/*.json through the normal
-// API, so these pages are written against real endpoints — see the controllers.
-// Paths are role-neutral (like /profile above) because the resources are
-// per-user: widening them to another role is adding a string to the array.
-$router->add('GET',  '/notifications',        [NotificationController::class, 'index'],     ['delivery_personnel', 'maintenance_tech']);
-$router->add('PUT',  '/notifications/read',   [NotificationController::class, 'markRead'],  ['delivery_personnel', 'maintenance_tech']);
-$router->add('GET',  '/notifications/counts', [NotificationController::class, 'counts'],    ['delivery_personnel', 'maintenance_tech']);
+// Complaint management: shared session-scoped APIs; reviewers only read, admin alone updates status.
+$complaintUsers = array_keys(ComplaintModel::TARGET_ROLES);
+$complaintReaders = array_merge($complaintUsers, ComplaintModel::REVIEWERS);
+$router->add('GET', '/complaints/metadata', [ComplaintController::class, 'metadata'], $complaintReaders);
+$router->add('GET', '/complaints/targets', [ComplaintController::class, 'targets'], $complaintUsers);
+$router->add('GET', '/complaints', [ComplaintController::class, 'index'], $complaintReaders);
+$router->add('POST', '/complaints', [ComplaintController::class, 'store'], $complaintUsers);
+$router->add('GET', '/complaints/{id}', [ComplaintController::class, 'show'], $complaintReaders);
+$router->add('GET', '/complaints/{id}/attachment', [ComplaintController::class, 'attachment'], $complaintReaders);
+$router->add('POST', '/complaints/{id}/status', [ComplaintController::class, 'updateStatus'], ['admin']);
+$router->add('POST', '/complaints/{id}/suspend-target', [ComplaintController::class, 'suspendTarget'], ['admin']);
+$router->add('POST', '/complaints/{id}/ban-target', [ComplaintController::class, 'banTarget'], ['admin']);
+$router->add('GET', '/complaints/{id}/sanctions', [ComplaintController::class, 'sanctionHistory'], ['admin']);
+$router->add('POST', '/complaints/{id}/resolve', [ComplaintController::class, 'resolve'], ['admin']);
+$router->add('POST', '/complaints/{id}/dismiss', [ComplaintController::class, 'dismiss'], ['admin']);
+$router->add('POST', '/complaints/{id}/escalate', [ComplaintController::class, 'escalate'], ['admin']);
+$router->add('GET', '/complaints/{id}/history', [ComplaintController::class, 'history'], $complaintReaders);
+$router->add('POST', '/complaints/{id}/classification', [ComplaintController::class, 'classify'], ['admin']);
 
-$router->add('GET',  '/conversations',        [MessageController::class, 'indexConversations'], ['delivery_personnel', 'maintenance_tech']);
-$router->add('POST', '/conversations',        [MessageController::class, 'storeConversation'],  ['delivery_personnel', 'maintenance_tech']);
-$router->add('GET',  '/conversations/{id}',   [MessageController::class, 'showConversation'],   ['delivery_personnel', 'maintenance_tech']);
-$router->add('GET',  '/messages',             [MessageController::class, 'index'],              ['delivery_personnel', 'maintenance_tech']);
-$router->add('POST', '/messages',             [MessageController::class, 'store'],              ['delivery_personnel', 'maintenance_tech']);
-$router->add('GET',  '/messaging/contacts',   [MessageController::class, 'contacts'],           ['delivery_personnel', 'maintenance_tech']);
+// Operational messaging: role gates select the portal; membership controls conversation access.
+$router->add('GET', '/customer/conversations', [MessageController::class, 'conversations'], ['customer']);
+$router->add('GET', '/customer/messages', [MessageController::class, 'messages'], ['customer']);
+$router->add('POST', '/customer/messages', [MessageController::class, 'sendMessage'], ['customer']);
+$router->add('GET', '/renting-party/conversations', [MessageController::class, 'conversations'], ['renting_party']);
+$router->add('GET', '/renting-party/messages', [MessageController::class, 'messages'], ['renting_party']);
+$router->add('POST', '/renting-party/messages', [MessageController::class, 'sendMessage'], ['renting_party']);
+$router->add('GET', '/delivery-personnel/conversations', [MessageController::class, 'conversations'], ['delivery_personnel']);
+$router->add('GET', '/delivery-personnel/messages', [MessageController::class, 'messages'], ['delivery_personnel']);
+$router->add('POST', '/delivery-personnel/messages', [MessageController::class, 'sendMessage'], ['delivery_personnel']);
+$router->add('GET', '/technician/conversations', [MessageController::class, 'conversations'], ['maintenance_tech']);
+$router->add('GET', '/technician/messages', [MessageController::class, 'messages'], ['maintenance_tech']);
+$router->add('POST', '/technician/messages', [MessageController::class, 'sendMessage'], ['maintenance_tech']);
 
-$router->add('GET',  '/complaints',           [ComplaintController::class, 'index'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
-$router->add('POST', '/complaints',           [ComplaintController::class, 'store'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
+// Discover operational counterparts and open a direct conversation.
+$router->add('GET', '/customer/message-users', [MessageController::class, 'users'], ['customer']);
+$router->add('POST', '/customer/conversations', [MessageController::class, 'startConversation'], ['customer']);
+$router->add('GET', '/renting-party/message-users', [MessageController::class, 'users'], ['renting_party']);
+$router->add('POST', '/renting-party/conversations', [MessageController::class, 'startConversation'], ['renting_party']);
+$router->add('GET', '/freelancer/message-users', [MessageController::class, 'users'], ['freelance_worker']);
+$router->add('POST', '/freelancer/conversations', [MessageController::class, 'startConversation'], ['freelance_worker']);
+$router->add('GET', '/delivery-personnel/message-users', [MessageController::class, 'users'], ['delivery_personnel']);
+$router->add('POST', '/delivery-personnel/conversations', [MessageController::class, 'startConversation'], ['delivery_personnel']);
+$router->add('GET', '/technician/message-users', [MessageController::class, 'users'], ['maintenance_tech']);
+$router->add('POST', '/technician/conversations', [MessageController::class, 'startConversation'], ['maintenance_tech']);
 
-// Delivery personnel: assigned deliveries, and the three profile fields the
-// delivery_personnel table has no columns for.
-$router->add('GET',  '/deliveries',              [DeliveryController::class, 'index'],         ['delivery_personnel']);
-$router->add('PUT',  '/deliveries/{id}/status',  [DeliveryController::class, 'updateStatus'],  ['delivery_personnel']);
-$router->add('GET',  '/profile-extras',          [DeliveryController::class, 'profileExtras'], ['delivery_personnel']);
+$router->add('GET', '/admin/users', [AdminUserController::class, 'index'], ['admin']);
+$router->add('POST', '/admin/users/{id}/suspend', [AdminUserController::class, 'suspend'], ['admin']);
+$router->add('POST', '/admin/users/{id}/ban', [AdminUserController::class, 'ban'], ['admin']);
 
-// Maintenance technician: booked appointments.
-$router->add('GET',  '/appointments',             [AppointmentController::class, 'index'],        ['maintenance_tech']);
-$router->add('PUT',  '/appointments/{id}/status', [AppointmentController::class, 'updateStatus'], ['maintenance_tech']);
+$router->add('GET', '/admin/users/{id}/sanctions', [AdminUserController::class, 'history'], ['admin']);
+
+// Integration Stage 3: self-service profiles and active-Admin credential review.
+$profileRoles = ['customer','renting_party','maintenance_tech','delivery_personnel','area_manager','admin'];
+$photoRoles = array_merge($profileRoles,['freelance_worker']);
+$router->add('GET', '/profile', [ProfileController::class,'show'], $profileRoles);
+$router->add('PUT', '/profile', [ProfileController::class,'update'], $profileRoles);
+$router->add('GET', '/profile/photo', [ProfileController::class,'showPhoto'], $photoRoles);
+$router->add('POST', '/profile/photo', [ProfileController::class,'uploadPhoto'], $photoRoles);
+$router->add('DELETE', '/profile/photo', [ProfileController::class,'deletePhoto'], $photoRoles);
+$router->add('GET', '/admin/documents', [AdminDocumentController::class,'index'], ['admin']);
+$router->add('GET', '/admin/documents/{id}/file', [AdminDocumentController::class,'file'], ['admin']);
+$router->add('POST', '/admin/documents/{id}/verify', [AdminDocumentController::class,'verify'], ['admin']);
+$router->add('POST', '/admin/documents/{id}/reject', [AdminDocumentController::class,'reject'], ['admin']);
+
+// Approved proposal B: customer-only persistent private saved equipment.
+$router->add('GET', '/customer/wishlist', [WishlistController::class,'index'], ['customer']);
+$router->add('POST', '/customer/wishlist', [WishlistController::class,'store'], ['customer']);
+$router->add('DELETE', '/customer/wishlist/{equipment_id}', [WishlistController::class,'destroy'], ['customer']);
+
+// Dishanthan audit: current Admin-only totals; unsupported rental metrics are null.
+$router->add('GET', '/admin/dashboard', [AdminDashboardController::class,'index'], ['admin']);
+$router->add('GET', '/area-manager/dashboard', [AreaDashboardController::class,'index'], ['area_manager']);

@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="../../shared/profile.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="area_manager" data-login-url="../Login/index.html">
+<body data-private-page data-require-auth="area_manager" data-login-url="../Login/index.html">
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -26,7 +26,7 @@
         <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
       </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Area Manager · <span data-user-district></span> Region</span></div>
+        <div class="topbar-user-name type-label-md"><span data-user-name>Loadingâ€¦</span><span class="topbar-user-role">Area Manager Â· <span data-manager-area></span></span></div>
         <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
@@ -160,13 +160,13 @@
             <button class="photo-btn photo-btn--danger" type="button" id="removePhotoBtn" hidden><span class="icon" aria-hidden="true">delete</span> Remove</button>
           </div>
           <!-- Name, email, region, status and last login come from GET /profile (script.js) -->
-          <h3 class="type-headline-sm profile-side-name" data-user-name>Loading…</h3>
-          <p class="profile-side-role">Area Manager · <span data-user-district></span> Region</p>
+          <h3 class="type-headline-sm profile-side-name" data-user-name>Loadingâ€¦</h3>
+          <p class="profile-side-role">Area Manager Â· <span data-manager-area></span></p>
           <div class="info-list">
-            <div class="info-row"><strong>Email</strong><span id="sideEmail">–</span></div>
-            <div class="info-row"><strong>Region</strong><span data-user-district></span> Region</div>
+            <div class="info-row"><strong>Email</strong><span id="sideEmail">â€“</span></div>
+            <div class="info-row"><strong>Region</strong><span data-manager-area></span></div>
             <div class="info-row"><strong>Status</strong><span class="badge-status badge-status--active" id="sideStatus">Active</span></div>
-            <div class="info-row"><strong>Last login</strong><span id="sideLastLogin">–</span></div>
+            <div class="info-row"><strong>Last login</strong><span id="sideLastLogin">â€“</span></div>
           </div>
         </div>
 
@@ -195,13 +195,13 @@
                 <input class="input-standard" id="profileRole" value="Area Manager" disabled>
               </div>
               <div class="field field--full">
-                <label class="field-label" for="profileRegion">Assigned district</label>
+                <label class="field-label" for="profileRegion">Assigned operational area</label>
                 <!-- Assigned by an admin; shown here, not editable. Filled by script.js. -->
                 <select class="input-standard" id="profileRegion" disabled></select>
               </div>
               <div class="field field--full">
                 <label class="field-label" for="profileSummary">Profile summary</label>
-                <textarea class="input-standard" id="profileSummary" rows="4">Oversees delivery personnel, maintenance technicians, and the vehicle fleet for the Colombo Region, coordinating assignments and monitoring day-to-day operations.</textarea>
+                <textarea class="input-standard" id="profileSummary" rows="4" readonly>Operational assignment is managed by an administrator.</textarea>
               </div>
             </div>
           </form>
@@ -217,9 +217,9 @@
   <script src="../../shared/api.js"></script>
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/inbox-mock.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/profile.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="../../shared/area-manager-display.js"></script>
+<script src="script.js?v=2"></script>
+<script src="../../shared/notifications.js"></script>
 </body>
 </html>

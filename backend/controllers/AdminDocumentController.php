@@ -30,6 +30,8 @@ final class AdminDocumentController
     /** GET /admin/documents?q=&role=&status=&page=&per_page= */
     public static function index(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['admin']);
         $filters = [
             'q'      => ListQuery::search(),
             'role'   => ListQuery::enum('role', self::ROLES),
@@ -49,17 +51,22 @@ final class AdminDocumentController
     /** GET /admin/documents/{id}/file — the stored file, inline, for a new tab. */
     public static function file(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['admin']);
         $doc      = self::find($params);
         $relative = (string) $doc['file_url'];
         $ext      = strtolower((string) pathinfo($relative, PATHINFO_EXTENSION));
-        $full     = __DIR__ . '/../storage/' . $relative;
+        $full     = Upload::root() . '/' . $relative;
 
         // A path that didn't come out of Upload::store(), or a file that has
         // since been removed, is a 404 rather than a leak of the filesystem.
-        if (strpos($relative, 'uploads/') !== 0
+        if (!preg_match('#\Auploads/[a-f0-9]{32}\.(pdf|jpg|png|webp)\z#D',$relative)
             || !Upload::isStoredPath($relative)
             || !isset(self::FILE_TYPES[$ext])
             || !is_file($full)
+            || is_link($full)
+            || !str_starts_with((string)realpath($full),(string)realpath(Upload::root().'/uploads').DIRECTORY_SEPARATOR)
+            || (new finfo(FILEINFO_MIME_TYPE))->file($full) !== self::FILE_TYPES[$ext]
         ) {
             Response::error('Document file not found.', 404);
         }
@@ -69,6 +76,7 @@ final class AdminDocumentController
         header('Content-Disposition: inline; filename="document-' . (int) $doc['credential_doc_id'] . '.' . $ext . '"');
         header('Cache-Control: private, no-store');
         header('X-Content-Type-Options: nosniff');
+        header('Content-Security-Policy: sandbox');
         readfile($full);
         exit;
     }
@@ -76,12 +84,16 @@ final class AdminDocumentController
     /** POST /admin/documents/{id}/verify */
     public static function verify(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['admin']);
         self::decide(self::find($params), 'verified', null);
     }
 
     /** POST /admin/documents/{id}/reject  {reason} */
     public static function reject(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['admin']);
         $doc    = self::find($params);
         $in     = Router::jsonBody();
         $reason = is_string($in['reason'] ?? null) ? trim($in['reason']) : '';
@@ -95,8 +107,14 @@ final class AdminDocumentController
 
     private static function decide(array $doc, string $status, ?string $reason): void
     {
-        if (!DocumentVerificationService::decide($doc, $status, (int) Auth::userId(), $reason)) {
-            Response::error('This document has already been reviewed.', 422);
+        try { $decided=DocumentVerificationService::decide($doc, $status, (int)Auth::userId(),$reason); }
+        catch (DomainException $e) { Response::error($e->getMessage(),$e->getCode()); }
+        catch (PDOException $e) {
+            if(in_array((int)($e->errorInfo[1]??0),[1205,1213],true))Response::error('Concurrent review. Reload and retry.',409);
+            throw $e;
+        }
+        if (!$decided) {
+            Response::error('This document has already been reviewed.', 409);
         }
         Response::ok([
             'credential_doc_id'   => (int) $doc['credential_doc_id'],

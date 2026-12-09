@@ -9,6 +9,9 @@
 
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // ---------- Toast helper ----------
   var toastTimer;
@@ -45,7 +48,7 @@
     table.querySelectorAll('tbody tr').forEach(function (row) {
       var matchesQuery = row.textContent.toLowerCase().includes(query);
       var matchesStatus = !status || row.getAttribute('data-status') === status;
-      row.hidden = !(matchesQuery && matchesStatus);
+      row.hidden = !(matchesQuery && matchesStatus && AreaResources.matches(row));
     });
   }
 
@@ -94,13 +97,14 @@
   function messageRow(text) {
     var tr = document.createElement('tr');
     var td = cell(text);
-    td.colSpan = 5;
+    td.colSpan = 6;
     tr.appendChild(td);
     return tr;
   }
 
   function renderPersonnel(people) {
     tableBody.textContent = '';
+    AreaResources.rows(people);
     if (people.length === 0) {
       tableBody.appendChild(messageRow('No delivery personnel registered yet.'));
       return;
@@ -117,6 +121,8 @@
         p.driving_license_no + ' (' + p.license_class + ') · expires ' + p.license_expiry
       ));
 
+      tr.dataset.area = String(p.area_id);
+      tr.appendChild(cell(p.area_name));
       var statusCell = document.createElement('td');
       var badge = document.createElement('span');
       badge.className = 'badge-status badge-status--' + status.badge;
@@ -132,7 +138,7 @@
       view.type = 'button';
       view.textContent = 'View';
       view.addEventListener('click', function () {
-        window.showToast(p.full_name + ' — profile view is coming soon.');
+        window.location.href = '../Staff Profile/index.html?type=delivery-personnel&id=' + encodeURIComponent(p.user_id);
       });
       wrap.appendChild(view);
       actions.appendChild(wrap);
@@ -145,9 +151,11 @@
 
   function loadPersonnel() {
     EquipifyApi.get('/area-manager/delivery-personnel').then(function (res) {
+      if (!stage4Current()) return;
       if (res.ok) {
         renderPersonnel(res.data);
       } else {
+        AreaResources.rows([]);
         tableBody.textContent = '';
         tableBody.appendChild(messageRow(res.error));
       }
@@ -178,6 +186,7 @@
         license_expiry: personnelForm.elements.license_expiry.value,
         password: personnelForm.elements.password.value
       }).then(function (res) {
+      if (!stage4Current()) return;
         submitBtn.disabled = false;
         if (!res.ok) {
           // The API answers with a per-field map; show them all at once.

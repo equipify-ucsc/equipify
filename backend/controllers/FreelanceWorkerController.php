@@ -18,6 +18,7 @@ require_once __DIR__ . '/../models/PortfolioItemModel.php';
 require_once __DIR__ . '/../core/Upload.php';
 require_once __DIR__ . '/../core/ListQuery.php';
 require_once __DIR__ . '/ProfileController.php';
+require_once __DIR__ . '/../services/ProfileMutationService.php';
 
 final class FreelanceWorkerController
 {
@@ -55,6 +56,8 @@ final class FreelanceWorkerController
     /** GET /freelancer/profile */
     public static function showProfile(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $profile = FreelanceWorkerModel::findProfile((int) Auth::userId());
         if ($profile === null) {
             Response::error('Profile not found.', 404);
@@ -69,6 +72,8 @@ final class FreelanceWorkerController
      */
     public static function updateProfile(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $userId = (int) Auth::userId();
         $in     = Router::jsonBody();
 
@@ -112,6 +117,9 @@ final class FreelanceWorkerController
         }
 
         try {
+            ProfileMutationService::run($userId,'freelance_worker',function(array $current)use($userId,$fullName,$phone,$nic,$address,$district,$bio,$experience,$availability){
+            $sub=getDbConnection()->prepare('SELECT user_id FROM freelance_workers WHERE user_id=? FOR UPDATE');$sub->execute([$userId]);
+            if(!$sub->fetchColumn())throw new DomainException('Role profile is incomplete.',409);
             UserModel::updateProfile($userId, [
                 'full_name'    => $fullName,
                 'phone'        => $phone,
@@ -124,6 +132,8 @@ final class FreelanceWorkerController
                 'years_experience'    => ($experience === null || $experience === '') ? null : (int) $experience,
                 'availability_status' => $availability,
             ]);
+            });
+        } catch (DomainException $e) { Response::error($e->getMessage(),$e->getCode());
         } catch (PDOException $e) {
             // Lost a race with another account claiming the same phone/NIC.
             if ($e->getCode() === '23000') {
@@ -141,6 +151,8 @@ final class FreelanceWorkerController
      */
     public static function updateAvailability(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $in     = Router::jsonBody();
         $status = self::str($in, 'availability_status');
 
@@ -148,13 +160,17 @@ final class FreelanceWorkerController
             Response::error('Please fix the highlighted fields.', 422, ['availability_status' => $message]);
         }
 
-        FreelanceWorkerModel::updateAvailability((int) Auth::userId(), $status);
+        try { ProfileMutationService::run((int)Auth::userId(),'freelance_worker',function($current)use($status){
+            FreelanceWorkerModel::updateAvailability((int)$current['user_id'],$status);
+        }); } catch(DomainException $e) { Response::error($e->getMessage(),$e->getCode()); }
         Response::ok(['availability_status' => $status]);
     }
 
     /** GET /freelancer/documents?status=&doc_type=&page=&per_page= */
     public static function indexDocuments(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $userId = (int) Auth::userId();
 
         $filters = [
@@ -177,6 +193,8 @@ final class FreelanceWorkerController
      */
     public static function storeDocument(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $in      = Router::jsonBody();
         $docType = self::str($in, 'doc_type');
 
@@ -195,9 +213,12 @@ final class FreelanceWorkerController
 
         $path = Upload::store($file);
         try {
-            CredentialDocModel::insert((int) Auth::userId(), $docType, $path);
+            ProfileMutationService::run((int)Auth::userId(),'freelance_worker',function($current)use($docType,$path){
+                CredentialDocModel::insert((int)$current['user_id'],$docType,$path);
+            });
         } catch (Throwable $e) {
             Upload::discard($path);
+            if($e instanceof DomainException)Response::error($e->getMessage(),$e->getCode());
             throw $e;
         }
 
@@ -209,6 +230,8 @@ final class FreelanceWorkerController
     /** GET /freelancer/portfolio?q=&page=&per_page= */
     public static function indexPortfolio(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $userId  = (int) Auth::userId();
         $filters = ['q' => ListQuery::search()];
         $page    = ListQuery::page();
@@ -231,6 +254,8 @@ final class FreelanceWorkerController
      */
     public static function storePortfolio(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $userId = (int) Auth::userId();
         $in     = Router::jsonBody();
 
@@ -302,6 +327,8 @@ final class FreelanceWorkerController
      */
     public static function showPortfolioImage(array $params = []): void
     {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $itemId = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
         $item   = $itemId === false || $itemId < 1
             ? null
@@ -312,7 +339,7 @@ final class FreelanceWorkerController
         }
 
         $relative = (string) $item['image_url'];
-        $full     = __DIR__ . '/../storage/' . $relative;
+        $full     = Upload::root() . '/' . $relative;
         $ext      = strtolower((string) pathinfo($relative, PATHINFO_EXTENSION));
 
         // A path that didn't come out of Upload::store(), or a file that has

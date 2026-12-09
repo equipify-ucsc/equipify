@@ -12,6 +12,9 @@
 
 (function () {
   'use strict';
+  var epoch=EquipifyApi.sessionVersion();
+  function active(){return epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   var ROLE_LABELS = {
     renting_party: 'Renting party',
@@ -95,6 +98,7 @@
   // ---------- List ----------
   var list = EquipifyList.create({
     endpoint: '/admin/documents',
+    sessionScoped: true,
     container: document.querySelector('#docsTable tbody'),
     searchInput: document.getElementById('docSearch'),
     filters: {
@@ -164,6 +168,7 @@
   function approve(doc, btn) {
     btn.disabled = true;
     EquipifyApi.post('/admin/documents/' + encodeURIComponent(doc.credential_doc_id) + '/verify').then(function (res) {
+      if(!active())return;
       if (!res.ok) {
         btn.disabled = false;
         window.showToast(res.error);
@@ -204,6 +209,7 @@
     EquipifyApi.post('/admin/documents/' + encodeURIComponent(doc.credential_doc_id) + '/reject', {
       reason: rejectForm.elements.reason.value
     }).then(function (res) {
+      if(!active())return;
       submitBtn.disabled = false;
       if (!res.ok) {
         var details = Object.keys(res.fields).map(function (k) { return res.fields[k]; });

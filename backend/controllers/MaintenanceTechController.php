@@ -2,17 +2,18 @@
 /**
  * Area-manager-only management of maintenance technicians. There is no public
  * sign-up for this role: routes.php restricts these endpoints to the
- * area_manager role, and each manager only ever sees or touches the roster
- * they registered.
+ * area_manager role. Rosters are shared within the manager's active area.
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/../models/UserModel.php';
+require_once __DIR__ . '/AreaManagerController.php';
 require_once __DIR__ . '/../models/AreaManagerModel.php';
 require_once __DIR__ . '/../models/MaintenanceTechModel.php';
 require_once __DIR__ . '/../models/EquipmentCategoryModel.php';
 require_once __DIR__ . '/../services/MaintenanceTechRegistrationService.php';
+require_once __DIR__ . '/ProfileController.php';
 
 final class MaintenanceTechController
 {
@@ -21,7 +22,28 @@ final class MaintenanceTechController
     /** GET /area-manager/technicians */
     public static function index(array $params = []): void
     {
+        AreaManagerController::requireOperationalArea();
         Response::ok(MaintenanceTechModel::allForManager((int) Auth::userId()));
+    }
+
+    public static function show(array $params = []): void
+    {
+        AreaManagerController::requireOperationalArea();
+        $id = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
+        $row = $id === false || $id < 1 ? null : MaintenanceTechModel::findForManager($id, (int) Auth::userId());
+        if (!$row) Response::error('Technician not found.', 404);
+        $row['has_profile_photo']=(bool)$row['has_profile_photo'];
+        $row['service_categories'] = MaintenanceTechModel::serviceCategories((int)$row['user_id']);
+        $row['maintenance_activity'] = ['available'=>false,'reason'=>'Authoritative maintenance assignments and history are unavailable.'];
+        Response::ok($row);
+    }
+
+    public static function photo(array $params = []): void
+    {
+        AreaManagerController::requireOperationalArea();
+        $id=filter_var($params['id']??null,FILTER_VALIDATE_INT);
+        if($id===false || $id<1 || !MaintenanceTechModel::findForManager($id,(int)Auth::userId())) Response::error('Technician not found.',404);
+        ProfileController::streamAuthorizedPhoto($id);
     }
 
     /**
@@ -31,6 +53,7 @@ final class MaintenanceTechController
      */
     public static function store(array $params = []): void
     {
+        AreaManagerController::requireOperationalArea();
         $in = Router::jsonBody();
 
         $fullName       = self::str($in, 'full_name');
@@ -94,6 +117,8 @@ final class MaintenanceTechController
                 'years_experience' => $years,
                 'category_ids'     => $categoryIds,
             ], $managerId);
+        } catch (DomainException $e) {
+            Response::error($e->getMessage(), 409);
         } catch (PDOException $e) {
             // Lost a race with another registration for the same email/phone.
             if ($e->getCode() === '23000') {

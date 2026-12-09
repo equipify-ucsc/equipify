@@ -5,6 +5,12 @@
    ========================================================================== */
 
 /* ---------- Topbar overrides (not in shared/styles.css) ---------- */
+.wishlist-controls { display:flex; flex-wrap:wrap; gap:16px; margin:16px 0; }
+.wishlist-controls label { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; }
+.wishlist-controls input, .wishlist-controls select { width:100%; box-sizing:border-box; padding:10px; }
+#wishlist-pager { margin:16px 0; }
+.wishlist-card__body { padding:20px; min-width:0; overflow-wrap:anywhere; }
+.wishlist-card__body .btn-outline { margin:4px; }
 .topbar-user {
   display: flex;
   align-items: center;

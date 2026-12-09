@@ -9,6 +9,9 @@
 
 (function () {
   'use strict';
+  var stage4Epoch=EquipifyApi.sessionVersion();
+  function stage4Current(){return stage4Epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // ---------- Toast helper ----------
   var toastTimer;
@@ -45,7 +48,7 @@
     table.querySelectorAll('tbody tr').forEach(function (row) {
       var matchesQuery = row.textContent.toLowerCase().includes(query);
       var matchesStatus = !status || row.getAttribute('data-status') === status;
-      row.hidden = !(matchesQuery && matchesStatus);
+      row.hidden = !(matchesQuery && matchesStatus && AreaResources.matches(row));
     });
   }
 
@@ -94,13 +97,14 @@
   function messageRow(text) {
     var tr = document.createElement('tr');
     var td = cell(text);
-    td.colSpan = 5;
+    td.colSpan = 6;
     tr.appendChild(td);
     return tr;
   }
 
   function renderTechnicians(technicians) {
     tableBody.textContent = '';
+    AreaResources.rows(technicians);
     if (technicians.length === 0) {
       tableBody.appendChild(messageRow('No maintenance technicians registered yet.'));
       return;
@@ -120,6 +124,8 @@
       tr.appendChild(cell(t.phone + ' · ' + t.email));
       tr.appendChild(cell(categories));
 
+      tr.dataset.area = String(t.area_id);
+      tr.appendChild(cell(t.area_name));
       var statusCell = document.createElement('td');
       var badge = document.createElement('span');
       badge.className = 'badge-status badge-status--' + status.badge;
@@ -135,7 +141,7 @@
       view.type = 'button';
       view.textContent = 'View';
       view.addEventListener('click', function () {
-        window.showToast(t.full_name + ' — profile view is coming soon.');
+        window.location.href = '../Staff Profile/index.html?type=technicians&id=' + encodeURIComponent(t.user_id);
       });
       wrap.appendChild(view);
       actions.appendChild(wrap);
@@ -148,9 +154,11 @@
 
   function loadTechnicians() {
     EquipifyApi.get('/area-manager/technicians').then(function (res) {
+      if (!stage4Current()) return;
       if (res.ok) {
         renderTechnicians(res.data);
       } else {
+        AreaResources.rows([]);
         tableBody.textContent = '';
         tableBody.appendChild(messageRow(res.error));
       }
@@ -162,6 +170,7 @@
   var categoryChecks = document.getElementById('technicianCategories');
   if (categoryChecks) {
     EquipifyCatalogue.load().then(function (categories) {
+      if (!stage4Current()) return;
       categoryChecks.textContent = '';
       if (!categories.length) {
         var note = document.createElement('span');
@@ -217,6 +226,7 @@
         years_experience: technicianForm.elements.years_experience.value || null,
         password: technicianForm.elements.password.value
       }).then(function (res) {
+      if (!stage4Current()) return;
         submitBtn.disabled = false;
         if (!res.ok) {
           // The API answers with a per-field map; show them all at once.

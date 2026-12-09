@@ -28,6 +28,23 @@
   'use strict';
 
   // Customer default; other roles set <body data-login-url="...">.
+  var paused = false;
+  var privatePage = document.body && document.body.hasAttribute('data-private-page');
+  function clearIdentity() {
+    paused = true;
+    fillText('[data-user-name], [data-display-name], [data-user-district], [data-manager-area]', '');
+    renderAvatars(null);
+    document.querySelectorAll('#toast').forEach(function(el){el.textContent='';el.classList.remove('is-visible');});
+    if (privatePage) {
+      document.querySelectorAll('input, textarea').forEach(function(el){el.value='';el.disabled=true;});
+      document.querySelectorAll('.modal-backdrop').forEach(function(el){el.classList.remove('is-open');el.textContent='';});
+      var main=document.querySelector('main');if(main)main.textContent='Session or view changed. Reload to continue.';
+    }
+  }
+  EquipifyApi.onSessionChange(clearIdentity);
+  if(privatePage)document.addEventListener('visibilitychange',function(){if(document.hidden)clearIdentity();else if(paused)window.location.reload();});
+  window.addEventListener('pageshow',function(event){if(privatePage && event.persisted)window.location.reload();});
+
   var LOGIN_URL = (document.body && document.body.getAttribute('data-login-url')) ||
     '../Login & Register Page/login.html';
 
@@ -43,6 +60,7 @@
 
   /** Shows the photo in every [data-user-avatar] box, or the placeholder icon when there is none. */
   function renderAvatars(photoUrl) {
+    if(paused && photoUrl) return;
     document.querySelectorAll('[data-user-avatar]').forEach(function (box) {
       var img = box.querySelector('img[data-avatar-img]');
       if (!photoUrl) {
@@ -62,6 +80,7 @@
   }
 
   function render(me) {
+    if(paused) return;
     fillText('[data-user-name]', me.full_name);
     fillText('[data-display-name]', me.display_name || me.full_name);
     fillText('[data-user-district]', me.district);

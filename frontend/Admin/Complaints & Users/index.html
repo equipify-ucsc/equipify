@@ -8,24 +8,18 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../shared/complaints.css">
 </head>
 <body data-require-auth="admin" data-login-url="../Login/index.html">
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
     <div class="topbar-brand">
-      <div class="topbar-logo">
-        <img alt="Equipify Logo" src="https://lh3.googleusercontent.com/d/1SJMNJWiRtoW3SBn_i18aeXhflRq7Y92g">
-      </div>
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
-        <span class="icon">notifications</span>
-        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
-      </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Super Administrator</span></div>
+        <div class="topbar-user-name type-label-md"><span data-user-name></span><span class="topbar-user-role">Admin</span></div>
         <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
@@ -42,11 +36,7 @@
       <span class="brand-name">Equipify</span>
     </div>
     <div class="topbar-actions">
-      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
-        <span class="icon">notifications</span>
-        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
-      </a>
-      <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
+      <div class="avatar avatar--placeholder" aria-hidden="true">
         <span class="icon icon-base">person</span>
       </div>
     </div>
@@ -100,25 +90,13 @@
         </a>
       </li>
       <li>
-        <a class="sidenav-link" href="../Messages/index.html">
-          <span class="icon" aria-hidden="true">chat</span>
-          <span>Messages</span>
-          <span class="nav-count" data-inbox-count="messages" hidden></span>
-        </a>
-      </li>
-      <li>
-        <a class="sidenav-link" href="../Notifications/index.html">
-          <span class="icon" aria-hidden="true">notifications</span>
-          <span>Notifications</span>
-          <span class="nav-count" data-inbox-count="notifications" hidden></span>
-        </a>
-      </li>
-      <li>
         <a class="sidenav-link" href="../Login/index.html" data-logout>
           <span class="icon" aria-hidden="true">logout</span>
           <span>Logout</span>
         </a>
       </li>
+      <li><a class="sidenav-link" href="../Notifications/index.html"><span class="icon" aria-hidden="true">notifications</span><span>Notifications</span></a></li>
+      <li><a class="sidenav-link" href="../Messages/index.html"><span class="icon" aria-hidden="true">chat</span><span>Messages</span></a></li>
     </ul>
 
   </nav>
@@ -134,172 +112,59 @@
         </div>
       </div>
 
+<p id="complaintMessage" role="status" hidden></p>
       <div class="card">
-        <div class="section-title">
-          <h3 class="type-headline-sm">Complaints</h3>
-        </div>
+        <h2 class="type-headline-sm">Submitted Complaints</h2>
         <div class="toolbar">
-          <div class="search-field">
-            <span class="icon icon-sm" aria-hidden="true">search</span>
-            <input class="search-input" type="search" id="complaintSearch" placeholder="Search complaints, people or references..." aria-label="Search complaints">
-          </div>
-          <select class="select-filter" id="complaintRoleFilter" aria-label="Filter by complainant role">
-            <option value="">All roles</option>
-            <option value="customer">Customer</option>
-            <option value="renting_party">Renting party</option>
-            <option value="freelance_worker">Freelance worker</option>
-            <option value="maintenance_tech">Technician</option>
-            <option value="delivery_personnel">Delivery personnel</option>
-          </select>
-          <select class="select-filter" id="complaintCategoryFilter" aria-label="Filter by category">
-            <option value="">All categories</option>
-          </select>
-          <select class="select-filter" id="complaintStatusFilter" aria-label="Filter by status">
-            <option value="">All statuses</option>
-          </select>
+          <div class="search-field"><span class="icon icon-sm" aria-hidden="true">search</span><input class="search-input" type="search" id="complaintSearch" placeholder="Search complaints..." aria-label="Search complaints"></div>
+          <select class="select-filter" id="statusFilter" aria-label="Filter by status"><option value="">All statuses</option><option value="open">Open</option><option value="under_review">Under Review</option><option value="resolved">Resolved</option></select>
+          <select class="select-filter" id="categoryFilter" aria-label="Filter by category"><option value="">All categories</option></select>
+          <select class="select-filter" id="severityFilter" aria-label="Filter by severity" disabled><option value="">All severities</option><option value="unclassified">Unclassified severity</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="critical">Critical</option></select>
+          <select class="select-filter" id="priorityFilter" aria-label="Filter by priority" disabled><option value="">All priorities</option><option value="unclassified">Unclassified priority</option><option value="P1">P1: Urgent</option><option value="P2">P2: High</option><option value="P3">P3: Normal</option><option value="P4">P4: Low</option></select>
           <span class="result-count" id="complaintCount"></span>
         </div>
-        <div class="table-wrap">
-          <table class="table" id="complaintsTable">
-            <thead>
-              <tr><th>ID</th><th>Complainant</th><th aria-sort="none"><button class="th-sort" type="button" data-sort="role">Role <span class="icon" aria-hidden="true">unfold_more</span></button></th><th>Against</th><th>Category</th><th>Subject</th><th>Priority</th><th aria-sort="none"><button class="th-sort" type="button" data-sort="status">Status <span class="icon" aria-hidden="true">unfold_more</span></button></th><th>Reported</th><th>Action</th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table class="table" id="complaintTable"><thead><tr><th aria-sort="none"><button type="button" data-complaint-sort="complaint_id">ID</button></th><th aria-sort="none"><button type="button" data-complaint-sort="complainant_name">Complainant</button></th><th aria-sort="none"><button type="button" data-complaint-sort="complainant_role">Complainant Role</button></th><th aria-sort="none"><button type="button" data-complaint-sort="against_name">Against</button></th><th aria-sort="none"><button type="button" data-complaint-sort="against_role">Against Role</button></th><th aria-sort="none"><button type="button" data-complaint-sort="category">Category</button></th><th aria-sort="none"><button type="button" data-complaint-sort="subject">Subject</button></th><th aria-sort="none"><button type="button" data-complaint-sort="created_at">Date</button></th><th aria-sort="none"><button type="button" data-complaint-sort="status">Status</button></th><th aria-sort="none"><button type="button" data-complaint-sort="severity" disabled>Severity</button></th><th aria-sort="none"><button type="button" data-complaint-sort="priority" disabled>Priority</button></th><th>Action</th></tr></thead><tbody></tbody></table></div>
         <div class="pager" id="complaintPager"></div>
       </div>
 
-      <div class="card" style="margin-top: 18px;">
-        <div class="section-title">
-          <h3 class="type-headline-sm">Platform users</h3>
-        </div>
+      <section class="card admin-users" aria-labelledby="usersTitle">
+        <div class="section-title"><h2 class="type-headline-sm" id="usersTitle">Operational users</h2><span id="usersMessage" role="status"></span></div>
         <div class="toolbar">
-          <div class="search-field">
-            <span class="icon icon-sm" aria-hidden="true">search</span>
-            <input class="search-input" type="search" id="userSearch" placeholder="Search by name, email or business..." aria-label="Search users">
-          </div>
-          <select class="select-filter" id="userRoleFilter" aria-label="Filter by role">
-            <option value="">All roles</option>
-            <option value="customer">Customer</option>
-            <option value="renting_party">Renting party</option>
-            <option value="freelance_worker">Freelance worker</option>
-            <option value="maintenance_tech">Technician</option>
-            <option value="delivery_personnel">Delivery personnel</option>
-            <option value="area_manager">Area manager</option>
-          </select>
-          <select class="select-filter" id="userStatusFilter" aria-label="Filter by account status">
-            <option value="">All statuses</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-            <option value="banned">Banned</option>
-            <option value="deactivated">Deactivated</option>
-          </select>
+          <input class="search-input" type="search" id="userSearch" aria-label="Search operational users" placeholder="Search name, business or email">
+          <select class="select-filter" id="userRoleFilter" aria-label="Filter users by role"><option value="">All operational roles</option><option value="customer">Customer</option><option value="renting_party">Renting Party</option><option value="freelance_worker">Freelance Worker</option><option value="delivery_personnel">Delivery Personnel</option><option value="maintenance_tech">Technician</option></select>
+          <select class="select-filter" id="userStatusFilter" aria-label="Filter users by account status"><option value="">All statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="banned">Banned</option><option value="deactivated">Deactivated</option></select>
           <span class="result-count" id="userCount"></span>
         </div>
-        <div class="table-wrap">
-          <table class="table" id="usersTable">
-            <thead>
-              <tr><th>User</th><th>Email</th><th aria-sort="none"><button class="th-sort" type="button" data-sort="role">Role <span class="icon" aria-hidden="true">unfold_more</span></button></th><th aria-sort="none"><button class="th-sort" type="button" data-sort="status">Status <span class="icon" aria-hidden="true">unfold_more</span></button></th><th>Joined</th><th>Action</th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
+        <div class="table-wrap"><table class="table" id="usersTable"><thead><tr>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="full_name">User / business</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="email">Email</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="role">Role</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="account_status">Account status</button></th>
+          <th aria-sort="none"><button class="table-sort" type="button" data-user-sort="user_id">User ID</button></th><th>Actions</th>
+        </tr></thead><tbody></tbody></table></div>
         <div class="pager" id="userPager"></div>
-      </div>
+      </section>
 
     </div>
   </main>
 
-  <!-- Complaint review modal (filled from the clicked row by script.js) -->
-  <div class="modal-backdrop" id="complaintModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="complaintModalTitle">
-      <div class="modal-head">
-        <h3 class="type-headline-sm" id="complaintModalTitle">Complaint Review</h3>
-        <button class="modal-close" type="button" data-modal-close aria-label="Close">
-          <span class="icon icon-sm" aria-hidden="true">close</span>
-        </button>
-      </div>
-      <p class="modal-meta" id="complaintModalMeta"></p>
-      <div class="modal-detail-card">
-        <strong id="complaintModalSubject"></strong>
-        <p id="complaintModalDetails"></p>
-        <p id="complaintModalAgainst"></p>
-        <p id="complaintModalResolution" hidden></p>
-      </div>
-      <div class="form-grid">
-        <div class="field">
-          <label class="field-label" for="complaintPriority">Priority</label>
-          <select class="input-standard" id="complaintPriority">
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-        </div>
-        <div class="field">
-          <label class="field-label" for="complaintStatusNow">Current status</label>
-          <input class="input-standard" id="complaintStatusNow" disabled>
-        </div>
-        <div class="field field--full">
-          <label class="field-label" for="complaintNote">Resolution note (shown to the complainant)</label>
-          <textarea class="input-standard" id="complaintNote" rows="3" maxlength="500" placeholder="Required when resolving or dismissing"></textarea>
-        </div>
-      </div>
-      <p class="field-error" id="complaintModalError" role="alert" hidden style="color:#b3261e;margin:12px 0 0;"></p>
-      <div class="modal-actions" style="margin-top: 20px;">
-        <button class="btn-outline" type="button" data-complaint-action="save">Save priority</button>
-        <button class="btn-solid" type="button" data-complaint-action="under_review">Mark Under Review</button>
-        <button class="btn-danger" type="button" data-complaint-action="dismissed">Dismiss</button>
-        <button class="btn-primary" type="button" data-complaint-action="resolved">Resolve</button>
-      </div>
-    </div>
-  </div>
 
-  <!-- Change account status modal (wired by shared/account-status.js) -->
-  <div class="modal-backdrop" id="statusModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="statusModalTitle">
-      <div class="modal-head">
-        <h3 class="type-headline-sm" id="statusModalTitle">Change account status</h3>
-        <button class="modal-close" type="button" data-modal-close aria-label="Close">
-          <span class="icon icon-sm" aria-hidden="true">close</span>
-        </button>
-      </div>
-      <p class="modal-meta" id="statusModalName"></p>
-      <form id="statusForm" novalidate>
-        <p class="field-error" id="statusFormError" role="alert" hidden style="color:#b3261e;margin:12px 0 0;"></p>
-        <div class="form-grid" style="margin-top: 18px;">
-          <div class="field field--full">
-            <label class="field-label" for="statusSelect">Status</label>
-            <select class="input-standard" id="statusSelect" name="status" required>
-              <option value="active">Active</option>
-              <option value="suspended">Suspended</option>
-              <option value="banned">Banned</option>
-              <option value="deactivated">Deactivated</option>
-            </select>
-          </div>
-          <div class="field field--full" id="statusReasonField">
-            <label class="field-label" for="statusReason">Reason</label>
-            <textarea class="input-standard" id="statusReason" name="reason" rows="3" maxlength="255" placeholder="Why is this account being restricted?"></textarea>
-          </div>
-        </div>
-        <div class="modal-actions" style="margin-top: 20px;">
-          <button class="btn-outline" type="button" data-modal-close>Cancel</button>
-          <button class="btn-primary" type="submit">Save status</button>
-        </div>
-      </form>
+  <div class="modal-backdrop" id="complaintDetailsModal" data-complaint-modal>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="complaintDetailsTitle">
+      <div class="modal-head"><h3 class="type-headline-sm" id="complaintDetailsTitle">Complaint Details</h3><button class="modal-close" type="button" data-complaint-close aria-label="Close"><span class="icon icon-sm" aria-hidden="true">close</span></button></div>
+      <div id="complaintDetailsContent"></div>
+      <div class="modal-actions"><button class="btn-outline" type="button" data-complaint-close>Close</button></div>
     </div>
   </div>
 
   <div class="toast" id="toast"></div>
 
   <script src="../../shared/api.js"></script>
-  <script src="../../shared/session.js?v=2"></script>
+  <script src="../../shared/session.js"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/inbox-mock.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/list.js"></script>
-  <script src="../../shared/complaints-mock.js"></script>
-  <script src="../../shared/account-status.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="script.js"></script>
+  <script src="../../shared/complaints.js"></script>
+  <script src="../../shared/notifications.js"></script>
 </body>
 </html>

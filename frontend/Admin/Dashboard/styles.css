@@ -259,3 +259,10 @@
   font-size: 12px;
   text-align: center;
 }
+
+/* Current operational summaries share the existing dashboard layout. */
+.content-inner > section { margin-top: var(--space-lg); }
+.content-inner > section > h2 { margin-bottom: var(--space-sm); }
+#recentAlerts { padding-left: var(--space-lg); }
+#recentAlerts li { margin: var(--space-sm) 0; overflow-wrap: anywhere; }
+.stat-card-value { overflow-wrap: anywhere; }

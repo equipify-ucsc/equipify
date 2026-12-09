@@ -34,6 +34,8 @@ final class JobController
     /** GET /customer/jobs */
     public static function index(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         Response::ok(array_map(
             [self::class, 'present'],
             JobModel::allForCustomer((int) Auth::userId())
@@ -43,6 +45,8 @@ final class JobController
     /** GET /customer/jobs/{id} */
     public static function show(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         Response::ok(self::present(self::findOr404($params)));
     }
 
@@ -54,6 +58,8 @@ final class JobController
      */
     public static function store(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         $customerId = (int) Auth::userId();
         $in         = Router::jsonBody();
         $job        = self::readJob($in);
@@ -66,6 +72,8 @@ final class JobController
     /** PUT /customer/jobs/{id} */
     public static function update(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         $customerId = (int) Auth::userId();
         $current    = self::findOr404($params);
         $jobId      = (int) $current['job_id'];
@@ -87,6 +95,8 @@ final class JobController
      */
     public static function destroy(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         $customerId = (int) Auth::userId();
         $current    = self::findOr404($params);
         $jobId      = (int) $current['job_id'];
@@ -104,6 +114,8 @@ final class JobController
     /** POST /customer/jobs/{id}/publish */
     public static function publish(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         $customerId = (int) Auth::userId();
         $current    = self::findOr404($params);
         $jobId      = (int) $current['job_id'];
@@ -126,6 +138,8 @@ final class JobController
     /** GET /customer/jobs/{id}/bids */
     public static function bids(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         $job = self::findOr404($params);
         Response::ok(array_map([self::class, 'presentBid'], JobBidModel::allForJob((int) $job['job_id'])));
     }
@@ -133,6 +147,8 @@ final class JobController
     /** POST /customer/jobs/{id}/hire  {bid_id} */
     public static function hire(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         $customerId = (int) Auth::userId();
         $current    = self::findOr404($params);
         $jobId      = (int) $current['job_id'];
@@ -157,6 +173,8 @@ final class JobController
     /** POST /customer/jobs/{id}/complete */
     public static function complete(array $params = []): void
     {
+        Auth::requireRole(['customer']);
+        Auth::requireActiveAccount();
         $customerId = (int) Auth::userId();
         $current    = self::findOr404($params);
         $jobId      = (int) $current['job_id'];

@@ -8,8 +8,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../shared/area-manager-display.css">
 </head>
-<body data-require-auth="area_manager" data-login-url="../Login/index.html">
+<body data-require-auth="area_manager" data-login-url="../Login/index.html" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -22,10 +23,10 @@
     <div class="topbar-actions">
       <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
       </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Area Manager · <span data-user-district></span> Region</span></div>
+        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Area Manager · <span data-manager-area>Loading area...</span></span></div>
         <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
@@ -44,7 +45,7 @@
     <div class="topbar-actions">
       <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
       </a>
       <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
         <span class="icon icon-base">person</span>
@@ -103,14 +104,14 @@
         <a class="sidenav-link" href="../Messages/index.html">
           <span class="icon" aria-hidden="true">chat</span>
           <span>Messages</span>
-          <span class="nav-count" data-inbox-count="messages" hidden></span>
+          <span class="nav-count" data-message-count hidden></span>
         </a>
       </li>
       <li>
         <a class="sidenav-link" href="../Notifications/index.html">
           <span class="icon" aria-hidden="true">notifications</span>
           <span>Notifications</span>
-          <span class="nav-count" data-inbox-count="notifications" hidden></span>
+          <span class="nav-count" data-notification-count hidden></span>
         </a>
       </li>
       <li>
@@ -141,7 +142,7 @@
       <div class="page-head">
         <div>
           <h1 class="type-headline-lg page-title">Maintenance Assignments</h1>
-          <p class="type-body-md page-subtitle">Assign a maintenance technician to each pending maintenance request.</p>
+          <p class="type-body-md page-subtitle">Manage maintenance requests and technician assignments for your area.</p>
         </div>
         <div class="page-head-actions">
           <button class="btn-outline" type="button" id="refreshBtn">
@@ -150,192 +151,19 @@
         </div>
       </div>
 
-      <!-- Status filter -->
-      <div class="filter-tabs" role="tablist" aria-label="Filter maintenance requests">
-        <button class="filter-tab is-active" type="button" data-filter="all">All</button>
-        <button class="filter-tab" type="button" data-filter="pending">Pending</button>
-        <button class="filter-tab" type="button" data-filter="assigned">Assigned</button>
-      </div>
-
-      <!-- Maintenance request assignments -->
-      <ul class="assignment-list">
-
-        <li class="assignment-card card" data-status="pending">
-          <div class="assignment-head">
-            <div class="assignment-icon"><span class="icon" aria-hidden="true">engineering</span></div>
-            <div class="assignment-info">
-              <h3 class="assignment-title">#MR-118 · Concrete mixer for BuildPro Lanka</h3>
-              <p class="assignment-meta">Colombo 05 · Reported 40 min ago</p>
-            </div>
-            <span class="badge-status badge-status--pending">Pending</span>
+      <section class="assignment-card card" aria-labelledby="maintenance-status-title">
+        <div class="assignment-head">
+          <div class="assignment-icon"><span class="icon" aria-hidden="true">engineering</span></div>
+          <div class="assignment-info">
+            <h2 class="assignment-title" id="maintenance-status-title">Maintenance assignments unavailable</h2>
+            <p class="assignment-meta" id="maintenance-status" role="status" aria-live="polite">Maintenance requests are not connected yet. Assignments cannot be saved here.</p>
           </div>
-          <div class="assignment-body">
-            <form class="assignment-form">
-              <div class="form-field">
-                <label for="technician-118">Maintenance technician</label>
-                <div class="combobox js-technician-combobox">
-                  <input type="text" class="select-field combobox-input" id="technician-118" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="technician-118-listbox" autocomplete="off" placeholder="Search technician…">
-                  <span class="icon icon-sm combobox-icon" aria-hidden="true">search</span>
-                  <ul class="combobox-list" id="technician-118-listbox" role="listbox" hidden>
-                    <li class="combobox-option" role="option" data-value="N. Wickramasinghe">N. Wickramasinghe</li>
-                    <li class="combobox-option" role="option" data-value="K. Dissanayake">K. Dissanayake</li>
-                    <li class="combobox-option" role="option" data-value="P. Gunasekara">P. Gunasekara</li>
-                    <li class="combobox-option" role="option" data-value="D. Weerasinghe">D. Weerasinghe</li>
-                    <li class="combobox-option" role="option" data-value="H. Abeywardena">H. Abeywardena</li>
-                    <li class="combobox-empty" hidden>No matches found</li>
-                  </ul>
-                </div>
-              </div>
-              <button class="btn-primary btn-sm" type="submit" disabled>Assign</button>
-            </form>
-            <div class="assignment-summary" hidden>
-              <p class="assignment-summary-text">Assigned to technician <strong class="assigned-technician"></strong></p>
-              <button class="btn-outline btn-sm assignment-reassign-btn" type="button">Reassign</button>
-            </div>
-          </div>
-        </li>
-
-        <li class="assignment-card card" data-status="pending">
-          <div class="assignment-head">
-            <div class="assignment-icon"><span class="icon" aria-hidden="true">engineering</span></div>
-            <div class="assignment-info">
-              <h3 class="assignment-title">#MR-115 · Generator for MediaWorks</h3>
-              <p class="assignment-meta">Colombo 03 · Reported 2 hrs ago</p>
-            </div>
-            <span class="badge-status badge-status--pending">Pending</span>
-          </div>
-          <div class="assignment-body">
-            <form class="assignment-form">
-              <div class="form-field">
-                <label for="technician-115">Maintenance technician</label>
-                <div class="combobox js-technician-combobox">
-                  <input type="text" class="select-field combobox-input" id="technician-115" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="technician-115-listbox" autocomplete="off" placeholder="Search technician…">
-                  <span class="icon icon-sm combobox-icon" aria-hidden="true">search</span>
-                  <ul class="combobox-list" id="technician-115-listbox" role="listbox" hidden>
-                    <li class="combobox-option" role="option" data-value="N. Wickramasinghe">N. Wickramasinghe</li>
-                    <li class="combobox-option" role="option" data-value="K. Dissanayake">K. Dissanayake</li>
-                    <li class="combobox-option" role="option" data-value="P. Gunasekara">P. Gunasekara</li>
-                    <li class="combobox-option" role="option" data-value="D. Weerasinghe">D. Weerasinghe</li>
-                    <li class="combobox-option" role="option" data-value="H. Abeywardena">H. Abeywardena</li>
-                    <li class="combobox-empty" hidden>No matches found</li>
-                  </ul>
-                </div>
-              </div>
-              <button class="btn-primary btn-sm" type="submit" disabled>Assign</button>
-            </form>
-            <div class="assignment-summary" hidden>
-              <p class="assignment-summary-text">Assigned to technician <strong class="assigned-technician"></strong></p>
-              <button class="btn-outline btn-sm assignment-reassign-btn" type="button">Reassign</button>
-            </div>
-          </div>
-        </li>
-
-        <li class="assignment-card card" data-status="assigned">
-          <div class="assignment-head">
-            <div class="assignment-icon"><span class="icon" aria-hidden="true">engineering</span></div>
-            <div class="assignment-info">
-              <h3 class="assignment-title">#MR-110 · Excavator hydraulic hose for Nimal Construction</h3>
-              <p class="assignment-meta">Colombo 07 · Reported yesterday</p>
-            </div>
-            <span class="badge-status badge-status--active">Assigned</span>
-          </div>
-          <div class="assignment-body">
-            <form class="assignment-form" hidden>
-              <div class="form-field">
-                <label for="technician-110">Maintenance technician</label>
-                <div class="combobox js-technician-combobox">
-                  <input type="text" class="select-field combobox-input" id="technician-110" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="technician-110-listbox" autocomplete="off" placeholder="Search technician…">
-                  <span class="icon icon-sm combobox-icon" aria-hidden="true">search</span>
-                  <ul class="combobox-list" id="technician-110-listbox" role="listbox" hidden>
-                    <li class="combobox-option" role="option" data-value="N. Wickramasinghe">N. Wickramasinghe</li>
-                    <li class="combobox-option" role="option" data-value="K. Dissanayake">K. Dissanayake</li>
-                    <li class="combobox-option" role="option" data-value="P. Gunasekara">P. Gunasekara</li>
-                    <li class="combobox-option" role="option" data-value="D. Weerasinghe">D. Weerasinghe</li>
-                    <li class="combobox-option" role="option" data-value="H. Abeywardena">H. Abeywardena</li>
-                    <li class="combobox-empty" hidden>No matches found</li>
-                  </ul>
-                </div>
-              </div>
-              <button class="btn-primary btn-sm" type="submit" disabled>Assign</button>
-            </form>
-            <div class="assignment-summary">
-              <p class="assignment-summary-text">Assigned to technician <strong class="assigned-technician">N. Wickramasinghe</strong></p>
-              <button class="btn-outline btn-sm assignment-reassign-btn" type="button">Reassign</button>
-            </div>
-          </div>
-        </li>
-
-        <li class="assignment-card card" data-status="assigned">
-          <div class="assignment-head">
-            <div class="assignment-icon"><span class="icon" aria-hidden="true">engineering</span></div>
-            <div class="assignment-info">
-              <h3 class="assignment-title">#MR-104 · Scaffolding clamps for Silva Traders</h3>
-              <p class="assignment-meta">Colombo 04 · Reported 2 days ago</p>
-            </div>
-            <span class="badge-status badge-status--active">Assigned</span>
-          </div>
-          <div class="assignment-body">
-            <form class="assignment-form" hidden>
-              <div class="form-field">
-                <label for="technician-104">Maintenance technician</label>
-                <div class="combobox js-technician-combobox">
-                  <input type="text" class="select-field combobox-input" id="technician-104" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="technician-104-listbox" autocomplete="off" placeholder="Search technician…">
-                  <span class="icon icon-sm combobox-icon" aria-hidden="true">search</span>
-                  <ul class="combobox-list" id="technician-104-listbox" role="listbox" hidden>
-                    <li class="combobox-option" role="option" data-value="N. Wickramasinghe">N. Wickramasinghe</li>
-                    <li class="combobox-option" role="option" data-value="K. Dissanayake">K. Dissanayake</li>
-                    <li class="combobox-option" role="option" data-value="P. Gunasekara">P. Gunasekara</li>
-                    <li class="combobox-option" role="option" data-value="D. Weerasinghe">D. Weerasinghe</li>
-                    <li class="combobox-option" role="option" data-value="H. Abeywardena">H. Abeywardena</li>
-                    <li class="combobox-empty" hidden>No matches found</li>
-                  </ul>
-                </div>
-              </div>
-              <button class="btn-primary btn-sm" type="submit" disabled>Assign</button>
-            </form>
-            <div class="assignment-summary">
-              <p class="assignment-summary-text">Assigned to technician <strong class="assigned-technician">K. Dissanayake</strong></p>
-              <button class="btn-outline btn-sm assignment-reassign-btn" type="button">Reassign</button>
-            </div>
-          </div>
-        </li>
-
-        <li class="assignment-card card" data-status="pending">
-          <div class="assignment-head">
-            <div class="assignment-icon"><span class="icon" aria-hidden="true">engineering</span></div>
-            <div class="assignment-info">
-              <h3 class="assignment-title">#MR-099 · Power drill motor for Home Renovators</h3>
-              <p class="assignment-meta">Colombo 06 · Reported 3 days ago</p>
-            </div>
-            <span class="badge-status badge-status--pending">Pending</span>
-          </div>
-          <div class="assignment-body">
-            <form class="assignment-form">
-              <div class="form-field">
-                <label for="technician-099">Maintenance technician</label>
-                <div class="combobox js-technician-combobox">
-                  <input type="text" class="select-field combobox-input" id="technician-099" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="technician-099-listbox" autocomplete="off" placeholder="Search technician…">
-                  <span class="icon icon-sm combobox-icon" aria-hidden="true">search</span>
-                  <ul class="combobox-list" id="technician-099-listbox" role="listbox" hidden>
-                    <li class="combobox-option" role="option" data-value="N. Wickramasinghe">N. Wickramasinghe</li>
-                    <li class="combobox-option" role="option" data-value="K. Dissanayake">K. Dissanayake</li>
-                    <li class="combobox-option" role="option" data-value="P. Gunasekara">P. Gunasekara</li>
-                    <li class="combobox-option" role="option" data-value="D. Weerasinghe">D. Weerasinghe</li>
-                    <li class="combobox-option" role="option" data-value="H. Abeywardena">H. Abeywardena</li>
-                    <li class="combobox-empty" hidden>No matches found</li>
-                  </ul>
-                </div>
-              </div>
-              <button class="btn-primary btn-sm" type="submit" disabled>Assign</button>
-            </form>
-            <div class="assignment-summary" hidden>
-              <p class="assignment-summary-text">Assigned to technician <strong class="assigned-technician"></strong></p>
-              <button class="btn-outline btn-sm assignment-reassign-btn" type="button">Reassign</button>
-            </div>
-          </div>
-        </li>
-
-      </ul>
+        </div>
+        <div class="assignment-body">
+          <p class="type-body-md">You can view and manage your area's technicians while maintenance assignments are being connected.</p>
+          <a class="btn-outline" href="../Maintenance Technicians/index.html">View maintenance technicians</a>
+        </div>
+      </section>
 
     </div>
   </main>
@@ -343,10 +171,10 @@
   <div class="toast" id="toast"></div>
 
   <script src="../../shared/api.js"></script>
-  <script src="../../shared/session.js?v=2"></script>
+  <script src="../../shared/session.js"></script>
+  <script src="../../shared/area-manager-display.js"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/inbox-mock.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
   <script src="script.js"></script>
+  <script src="../../shared/notifications.js"></script>
 </body>
 </html>

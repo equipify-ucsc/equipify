@@ -6,26 +6,12 @@
 
 (function () {
   'use strict';
+  var profileEpoch=EquipifyApi.sessionVersion();
+  function profileActive(){return profileEpoch===EquipifyApi.sessionVersion() && !document.hidden;}
 
-  // Review tabs: simple active-state toggle (no content switching wired up,
-  // since this is UI-only per project scope)
-  var reviewTabs = document.querySelectorAll('.review-tab');
-  reviewTabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      reviewTabs.forEach(function (t) {
-        t.classList.remove('is-active');
-        t.setAttribute('aria-selected', 'false');
-      });
-      tab.classList.add('is-active');
-      tab.setAttribute('aria-selected', 'true');
-    });
-  });
 
-  // ---------- Profile header + edit form (GET/PUT /profile) ----------
-  // Only the personal details are real: company, contact name, email,
-  // address, phone and photo. The stats, active rentals and reviews are still
-  // sample content until those features have tables. The contact name and
-  // photo are drawn by session.js ([data-user-name], [data-user-avatar]).
+  // Profile fields and open jobs use persisted APIs. Unsupported metrics,
+  // rentals and reviews are explicitly unavailable in the HTML.
   var editCard = document.getElementById('editCard');
   var editBtn = document.getElementById('editProfileBtn');
   var form = document.getElementById('profileForm');
@@ -76,6 +62,7 @@
   }
 
   EquipifyApi.get('/profile').then(function (res) {
+      if(!profileActive())return;
     if (!res.ok) {
       setText('profileCompany', 'Profile unavailable');
       return;
@@ -106,6 +93,7 @@
       address_line: form.elements.address_line.value,
       district: form.elements.district.value
     }).then(function (res) {
+      if(!profileActive())return;
       saveBtn.disabled = false;
       if (!res.ok) {
         EquipifyProfile.showFormError(formError, res);
@@ -175,6 +163,7 @@
 
   if (openJobsGrid) {
     EquipifyApi.get('/customer/jobs').then(function (res) {
+      if(!profileActive())return;
       openJobsGrid.textContent = '';
       if (!res.ok) {
         openJobsGrid.appendChild(el('p', 'open-jobs-state', res.error));

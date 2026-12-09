@@ -10,6 +10,9 @@
 
 (function () {
   'use strict';
+  var profileEpoch=EquipifyApi.sessionVersion();
+  function profileActive(){return profileEpoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   var editCard = document.getElementById('editCard');
   var editBtn = document.getElementById('editProfileBtn');
@@ -30,6 +33,7 @@
   }
 
   function fill(profile) {
+    if(!profileActive())return;
     saved = profile;
     setText('profileLocation', profile.district ? profile.district + ', Sri Lanka' : '');
     setText('profileEmail', profile.email);
@@ -44,21 +48,8 @@
     photo.setHasPhoto(!!profile.photo_url);
   }
 
-  /**
-   * The bio, experience and vehicle type. These come from /profile-extras
-   * rather than /profile because the delivery_personnel table has no columns
-   * for them yet — unlike maintenance_techs, which carries all three. Until it
-   * does, they are served from backend/fixtures/profile-extras.json.
-   */
-  function fillExtras(extras) {
-    var bio = document.getElementById('profileBio');
-    if (bio) bio.textContent = extras.bio || '';
-    setText('profileYears', extras.years_experience ? extras.years_experience + ' Years' : '');
-    setText('profileVehicle', extras.vehicle_type);
-  }
-
-  EquipifyApi.get('/profile-extras').then(function (res) {
-    if (res.ok) fillExtras(res.data);
+  ['profileBio','profileYears','profileVehicle'].forEach(function(id){
+    var el=document.getElementById(id);if(el)el.textContent='Not recorded';
   });
 
   function setEditing(on) {
@@ -74,6 +65,7 @@
   }
 
   EquipifyApi.get('/profile').then(function (res) {
+      if(!profileActive())return;
     if (!res.ok) {
       EquipifyProfile.toast(res.error);
       return;
@@ -103,6 +95,7 @@
       nic_number: form.elements.nic_number.value,
       address_line: form.elements.address_line.value
     }).then(function (res) {
+      if(!profileActive())return;
       saveBtn.disabled = false;
       if (!res.ok) {
         EquipifyProfile.showFormError(formError, res);

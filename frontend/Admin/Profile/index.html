@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="../../shared/profile.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="admin" data-login-url="../Login/index.html">
+<body data-private-page data-require-auth="admin" data-login-url="../Login/index.html">
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -26,7 +26,7 @@
         <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
       </a>
       <div class="topbar-user">
-        <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Super Administrator</span></div>
+        <div class="topbar-user-name type-label-md"><span data-user-name>Loadingâ€¦</span><span class="topbar-user-role">Super Administrator</span></div>
         <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
           <span class="icon icon-base">person</span>
         </div>
@@ -149,10 +149,10 @@
             <button class="photo-btn photo-btn--danger" type="button" id="removePhotoBtn" hidden><span class="icon" aria-hidden="true">delete</span> Remove</button>
           </div>
           <!-- Name and email come from GET /profile (script.js) -->
-          <h3 class="type-headline-sm profile-side-name" data-user-name>Loading…</h3>
+          <h3 class="type-headline-sm profile-side-name" data-user-name>Loadingâ€¦</h3>
           <p class="profile-side-role">Super Administrator</p>
           <div class="info-list">
-            <div class="info-row"><strong>Email</strong><span id="sideEmail">–</span></div>
+            <div class="info-row"><strong>Email</strong><span id="sideEmail">â€“</span></div>
             <div class="info-row"><strong>Access</strong>Full platform control</div>
           </div>
         </div>
@@ -199,9 +199,8 @@
   <script src="../../shared/api.js"></script>
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/inbox-mock.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/profile.js"></script>
   <script src="script.js?v=3"></script>
+<script src="../../shared/notifications.js"></script>
 </body>
 </html>

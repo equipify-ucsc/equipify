@@ -4,8 +4,10 @@
  * password. Open to everyone except admins, whose accounts are created by
  * backend/tools/create_admin.php and have no self-service reset.
  *
- * The email is written to disk by the mock core/Mailer.php; nothing is sent
- * over the network yet.
+ * Not routed during Integration Stage 1. Atomic reset/issuance, trusted URL
+ * origin, session revocation and abuse controls still require the later stage.
+ * core/Mailer.php adapts this plain-text message to the existing controlled
+ * services/Mailer.php; transport configuration and disabled-send controls apply.
  *
  * Two rules shape most of the code below:
  *
@@ -177,7 +179,7 @@ final class PasswordResetController
         $portal = self::PORTAL_LABELS[$role] ?? 'Equipify';
         $link   = self::resetUrl($token);
 
-        Mailer::send(
+        PlainTextMailer::send(
             $email,
             'Reset your Equipify password',
             "Someone asked to reset the password for your Equipify {$portal} account.\n"

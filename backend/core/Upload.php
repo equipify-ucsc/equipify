@@ -22,14 +22,27 @@ final class Upload
     /** The storage/ sub-folders files may be written to, read from or removed from. */
     public const FOLDERS = ['uploads', 'profile-photos'];
 
+    /** Server-only review override; never accept a storage root from a request. */
+    public static function root(): string
+    {
+        $override = getenv('EQUIPIFY_REVIEW_STORAGE');
+        if ($override === false || $override === '') return __DIR__ . '/../storage';
+        $tmp = realpath(__DIR__ . '/../../tmp');
+        $resolved = realpath($override);
+        $database = (string)getenv('EQUIPIFY_DB_NAME');
+        if (getenv('EQUIPIFY_DB_PORT') !== '13307'
+            || !preg_match('/\Aequipify_(?:review|week4)_test_[a-z0-9_]+\z/D', $database)
+            || $tmp === false || $resolved === false || !is_dir($resolved)
+            || !str_starts_with(strtolower($resolved), strtolower($tmp . DIRECTORY_SEPARATOR))) {
+            throw new RuntimeException('Invalid isolated review storage configuration.');
+        }
+        return $resolved;
+    }
+
     /** True when $path is "<allowed folder>/<name>" with no way to climb out of storage/. */
     public static function isStoredPath(string $path): bool
     {
-        $slash = strpos($path, '/');
-        return $slash !== false
-            && in_array(substr($path, 0, $slash), self::FOLDERS, true)
-            && strpos($path, '..') === false
-            && strpos(substr($path, $slash + 1), '/') === false;
+        return preg_match('#\A(?:uploads|profile-photos)/[a-f0-9]{32}\.(?:pdf|jpg|png|webp)\z#D',$path) === 1;
     }
 
     /**
@@ -63,7 +76,7 @@ final class Upload
 
     /**
      * Writes a prepared file into storage/<folder> and returns its path relative
-     * to storage/ (e.g. uploads/ab12….pdf, profile-photos/cd34….jpg).
+     * to storage/ (e.g. uploads/ab12â€¦.pdf, profile-photos/cd34â€¦.jpg).
      */
     public static function store(array $prepared, string $folder = 'uploads'): string
     {
@@ -71,11 +84,12 @@ final class Upload
             throw new InvalidArgumentException('Unknown storage folder.');
         }
         $name = bin2hex(random_bytes(16)) . '.' . $prepared['ext'];
-        $dir  = __DIR__ . '/../storage/' . $folder;
+        $dir  = self::root() . '/' . $folder;
         if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) {
             throw new RuntimeException('Could not create the storage folder.');
         }
-        if (file_put_contents($dir . '/' . $name, $prepared['bytes']) === false) {
+        if (file_put_contents($dir . '/' . $name, $prepared['bytes'], LOCK_EX) !== strlen($prepared['bytes'])) {
+            self::discard($folder . '/' . $name);
             throw new RuntimeException('Could not save the uploaded file.');
         }
         return $folder . '/' . $name;
@@ -84,7 +98,7 @@ final class Upload
     /** Removes a stored file (used to clean up when the database write fails, or on replacement). */
     public static function discard(string $path): void
     {
-        $full = __DIR__ . '/../storage/' . $path;
+        $full = self::root() . '/' . $path;
         if (self::isStoredPath($path) && is_file($full)) {
             @unlink($full);
         }

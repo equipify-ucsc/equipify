@@ -24,6 +24,9 @@
     'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya'
   ];
 
+  var epoch=EquipifyApi.sessionVersion();
+  function active(){return epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
   var MAX_PHOTO_BYTES = 2 * 1024 * 1024;
   var PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -55,6 +58,7 @@
 
   var toastTimer;
   function toast(message) {
+    if(!active())return;
     var el = document.getElementById('toast');
     if (!el) {
       el = document.createElement('div');
@@ -121,10 +125,11 @@
 
     changeBtn.addEventListener('click', function () {
       if (errorEl) errorEl.hidden = true;
-      input.click();
+      if(active())input.click();
     });
 
     input.addEventListener('change', function () {
+      if(!active())return;
       var file = input.files && input.files[0];
       input.value = '';
       if (!file) return;
@@ -140,8 +145,10 @@
 
       busy(true);
       readFileAsBase64(file).then(function (photo) {
+        if(!active())throw new Error('Session changed.');
         return EquipifyApi.post('/profile/photo', { photo: photo });
       }).then(function (res) {
+        if(!active())return;
         busy(false);
         if (!res.ok) {
           fail(res.error);
@@ -158,9 +165,11 @@
 
     if (removeBtn) {
       removeBtn.addEventListener('click', function () {
+        if(!active())return;
         if (errorEl) errorEl.hidden = true;
         busy(true);
         EquipifyApi.del('/profile/photo').then(function (res) {
+          if(!active())return;
           busy(false);
           if (!res.ok) {
             fail(res.error);

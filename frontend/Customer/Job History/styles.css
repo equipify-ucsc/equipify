@@ -387,3 +387,8 @@ select.input-standard {
 .toast.is-visible {
   display: block;
 }
+
+.history-controls { display:flex; flex-wrap:wrap; gap:16px; margin:16px 0; }
+.history-controls label { display:flex; flex-direction:column; gap:6px; flex:1; min-width:0; }
+.history-controls input, .history-controls select { padding:10px; width:100%; box-sizing:border-box; }
+#jobHistoryPager { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:16px 0; }
