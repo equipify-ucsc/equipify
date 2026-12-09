@@ -241,3 +241,4 @@ $router->add('DELETE', '/customer/wishlist/{equipment_id}', [WishlistController:
 
 // Dishanthan audit: current Admin-only totals; unsupported rental metrics are null.
 $router->add('GET', '/admin/dashboard', [AdminDashboardController::class,'index'], ['admin']);
+$router->add('GET', '/area-manager/dashboard', [AreaDashboardController::class,'index'], ['area_manager']);

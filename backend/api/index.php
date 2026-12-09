@@ -61,6 +61,7 @@ try {
     require_once __DIR__ . '/../controllers/MessageController.php';
     require_once __DIR__ . '/../controllers/AdminUserController.php';
     require_once __DIR__ . '/../controllers/AdminDashboardController.php';
+    require_once __DIR__ . '/../controllers/AreaDashboardController.php';
     require_once __DIR__ . '/../controllers/ProfileController.php';
     require_once __DIR__ . '/../controllers/AdminDocumentController.php';
     require_once __DIR__ . '/../controllers/PasswordResetController.php';

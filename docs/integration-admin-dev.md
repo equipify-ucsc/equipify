@@ -2798,3 +2798,56 @@ deadline/recipient, complaint-area and dispute blockers remain in force.
 No original database was selected or modified. Tests used a newly initialized
 loopback MariaDB instance under workspace `tmp/master-review-db-*/mysql-data`
 on port 13307 and synthetic databases only.
+
+
+## Week 8 supported dashboard implementation - 8 December 2026
+
+The user explicitly authorized Week 8 local implementation from approved
+`3d65808`. See [the Week 8 audit, metric definitions, test evidence, owner
+handoffs and Tamil guide](dishanthan-week8-review.md). This supersedes the
+previous Week 8 hold for the initial local task. The 9 December conditional
+acceptance now authorizes the supported branch-only commit/push and PR #27
+update; no merge or Week 9/10 work is authorized.
+
+Existing Admin GET /admin/dashboard now adds real users-by-role and bounded
+daily registration/complaint/document trends, preserving legacy snapshot keys.
+New GET /area-manager/dashboard derives its scope from the current active
+manager/area and reports scheduled-today workload, active deliveries and
+conservative free-driver/free-vehicle counts. No browser area override is
+accepted. Existing mutation policies and Week 1–7 functionality are preserved.
+
+Rentals, revenue/commission, technician scheduling, maintenance queue and delayed
+delivery metrics remain explicitly Unavailable. No guessed revenue/deposit/
+commission arithmetic, rental statuses or deadline/owner mapping was introduced.
+All 38 numbered SQL files and seven separate root additions remain unchanged;
+no schema/extensions directory, automatic pending execution, migration history
+rewrite or collision resolution.
+
+Week 8 checks passed: 54 model, 4 numbered-only legacy, 168 HTTP/security,
+31 frontend state and 31 real Chrome integration/responsive checks. Week 1
+database, Week 3/area, full Week 4/5/6/7 supported runners and messaging
+regressions passed as detailed in the review. Week 1 Apache configuration is
+still BLOCKED; standalone Week 2 and official-plan page 18 remain unverified.
+The previous incomplete Week 5 record remains historical; its final groups
+passed in later complete runs, including this one. External fonts/logo were
+blocked in automated Chrome; human browser acceptance remains incomplete.
+
+Week 8 overall remains PARTIAL; supported scope is ready for review only.
+No requirement has been cut or deferred without group/user approval.
+**M2 BLOCKED; PR #27 DRAFT / NOT MERGE-READY.** Existing business-policy,
+maintenance, finance/rental, return/failure, deadline/recipient, complaint-area,
+document aggregation, dispute/reset/deployment blockers and 029–037 collisions
+remain open. No original database work or production migration occurred.
+
+
+### Week 8 conditional acceptance - 9 December 2026
+
+**REVIEWED AND CONDITIONALLY APPROVED — PARTIALLY COMPLETE. M2 BLOCKED.**
+The user explicitly accepts pushing the verified supported analytics to
+origin/feature/admin-ui-updates and updating existing PR #27 as Draft /
+NOT MERGE-READY. This supersedes earlier local-only and full-completion gates.
+See the fresh 9 December verification table in the Week 8 review; the preceding
+8 December results are historical. Official page 18 remains unavailable and
+unreconciled; human acceptance is incomplete. Unsupported metrics and every
+documented external/deployment/schema blocker remain. No original database,
+production migration, dev/main push, merge or Week 9 work is authorized.

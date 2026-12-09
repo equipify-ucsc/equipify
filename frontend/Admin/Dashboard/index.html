@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../shared/dashboard-analytics.css">
 </head>
 <body data-require-auth="admin" data-private-page data-login-url="../Login/index.html">
 
@@ -125,21 +126,32 @@
 
   <!-- Main Content -->
   <main class="main-content"><div class="content-inner">
-    <div class="page-head"><div><h1 class="type-headline-lg page-title">Admin Dashboard</h1><p>Current database totals. Refresh to reload.</p></div>
+    <div class="page-head"><div><h1 class="type-headline-lg page-title">Admin Dashboard</h1><p>Current database totals. Date filters affect daily trends only.</p></div>
       <button class="btn-outline" id="refreshBtn" type="button">Refresh</button>
       <a class="btn-primary" href="../Complaints%20%26%20Users/index.html">Review Reports</a></div>
-    <p id="dashboardStatus" role="status">Loading dashboard…</p>
-    <section class="admin-grid admin-grid--4" aria-label="Platform totals">
-      <div class="card stat-card"><div class="stat-card-body"><p>Total users</p><h2 class="stat-card-value" id="totalUsers">Loading…</h2><p>All account statuses</p></div></div>
-      <div class="card stat-card"><div class="stat-card-body"><p>Active rentals</p><h2 class="stat-card-value">Unavailable</h2><p>Rental backend is not implemented.</p></div></div>
-      <div class="card stat-card"><div class="stat-card-body"><p>Pending documents</p><h2 class="stat-card-value" id="pendingDocs">Loading…</h2><p>Documents awaiting verification</p></div></div>
-      <div class="card stat-card"><div class="stat-card-body"><p>Open complaints</p><h2 class="stat-card-value" id="openComplaints">Loading…</h2><p>Status: open</p></div></div>
+    <p id="dashboardStatus" role="status" aria-live="polite">Loading dashboard...</p>
+    <section class="analytics-grid" aria-label="Current platform totals">
+      <div class="card"><h2>Total users</h2><p class="analytics-value" id="totalUsers">Loading...</p><p class="analytics-note">All account statuses, current records</p></div>
+      <div class="card"><h2>Pending documents</h2><p class="analytics-value" id="pendingDocs">Loading...</p><p class="analytics-note">Document submissions awaiting review, not unique accounts</p></div>
+      <div class="card"><h2>Open complaints</h2><p class="analytics-value" id="openComplaints">Loading...</p><p class="analytics-note">Current status: open</p></div>
+      <div class="card"><h2>Unresolved complaints</h2><p class="analytics-value" id="unresolvedComplaints">Loading...</p><p class="analytics-note">Open, under review or escalated</p></div>
+      <div class="card"><h2>Rentals by status</h2><p class="analytics-value">Unavailable</p><p class="analytics-note">Awaiting compatible approved rental data.</p></div>
+      <div class="card"><h2>Platform revenue (LKR)</h2><p class="analytics-value">Unavailable</p><p class="analytics-note">Awaiting approved finance ledger data. Refundable deposits are not revenue.</p></div>
+      <div class="card"><h2>Platform commission (LKR)</h2><p class="analytics-value">Unavailable</p><p class="analytics-note">Awaiting approved commission records.</p></div>
     </section>
-    <section class="card"><h2>Rental activity</h2><p>Unavailable — rental activity and historical trends are not supported.</p></section>
-    <section class="card"><h2>Document verification</h2><p id="documentSummary">Loading…</p>
-      <a href="../Document%20Verification/index.html">Review documents</a></section>
-    <section class="card"><h2>Your recent notifications</h2><p>These are your alerts, not a platform-wide activity audit.</p>
-      <ul id="recentAlerts"></ul><a href="../Notifications/index.html">View all notifications</a></section>
+    <section class="card analytics-chart"><h2>Users by role</h2><p>Current accounts, including inactive accounts. No personal information is displayed.</p><ul class="analytics-roles" id="userRoles"></ul></section>
+    <form class="analytics-filters" id="analyticsFilters">
+      <label>Trend start <input type="date" name="from" required></label><label>Trend end <input type="date" name="to" required></label>
+      <button class="btn-outline" type="submit">Apply dates</button><p class="analytics-note">Up to 92 days, inclusive. Sri Lanka time.</p>
+    </form>
+    <p id="rangeSummary">Loading date range...</p>
+    <section class="analytics-grid" aria-label="Daily database trends">
+      <div class="card analytics-chart"><h2>New accounts</h2><p>Account creation date</p><div id="registrationTrend"></div></div>
+      <div class="card analytics-chart"><h2>Complaints submitted</h2><p>Submission date, across all current statuses</p><div id="complaintTrend"></div></div>
+      <div class="card analytics-chart"><h2>Documents submitted</h2><p>Submission date, across all current decisions</p><div id="documentTrend"></div></div>
+    </section>
+    <section class="card"><h2>Document verification</h2><p id="documentSummary">Loading...</p><p class="analytics-note">Account-level verification is unavailable pending an approved aggregation policy.</p><a href="../Document%20Verification/index.html">Review documents</a></section>
+    <section class="card"><h2>Your recent notifications</h2><p>Your alerts, not a platform-wide activity audit.</p><ul id="recentAlerts"></ul><a href="../Notifications/index.html">View all notifications</a></section>
   </div></main>
 
   <div class="toast" id="toast"></div>
@@ -148,6 +160,7 @@
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
+  <script src="../../shared/dashboard-charts.js"></script>
   <script src="script.js"></script>
   <script src="../../shared/notifications.js"></script>
 </body>

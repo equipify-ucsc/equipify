@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../shared/dashboard-analytics.css">
 <link rel="stylesheet" href="../../shared/area-manager-display.css">
 </head>
 <body data-require-auth="area_manager" data-login-url="../Login/index.html" data-private-page>
@@ -137,15 +138,21 @@
 
   <!-- Main Content -->
   <main class="main-content"><div class="content-inner">
-    <h1 class="type-headline-lg page-title">Area Manager Dashboard</h1>
-    <section class="card"><h2 class="type-headline-md">Your operational area</h2><p data-resource-area>Loading area...</p>
-    <p>Open the area lists to view current records. An active assigned area is required.</p>
-    <div class="dashboard-links"><a class="btn-outline" href="../Delivery Assignments/index.html">Delivery assignments</a>
-    <a class="btn-outline" href="../Delivery Personnel/index.html">Delivery personnel</a>
-    <a class="btn-outline" href="../Maintenance Technicians/index.html">Maintenance technicians</a>
-    <a class="btn-outline" href="../Vehicles/index.html">Vehicles</a></div></section>
-    <section class="card"><h2 class="type-headline-md">Activity summaries unavailable</h2>
-    <p>Delivery trends, complaint totals and maintenance workload summaries are not connected. No sample totals are shown.</p></section>
+    <div class="page-head"><h1 class="type-headline-lg page-title">Area Manager Dashboard</h1><button class="btn-outline" id="refreshBtn" type="button">Refresh</button></div>
+    <p id="dashboardStatus" role="status" aria-live="polite">Loading dashboard...</p>
+    <section class="card"><h2>Your operational area</h2><p data-resource-area>Loading area...</p><p id="areaSummary">Loading...</p>
+      <div class="dashboard-links"><a class="btn-outline" href="../Delivery Assignments/index.html">Delivery assignments</a><a class="btn-outline" href="../Delivery Personnel/index.html">Delivery personnel</a><a class="btn-outline" href="../Maintenance Technicians/index.html">Maintenance technicians</a><a class="btn-outline" href="../Vehicles/index.html">Vehicles</a></div></section>
+    <section class="analytics-grid" aria-label="Current area totals">
+      <div class="card"><h2>Deliveries today</h2><p class="analytics-value" id="deliveriesToday">Loading...</p><p class="analytics-note">Scheduled start falls today in Asia/Colombo, across all statuses. Not creation date.</p></div>
+      <div class="card"><h2>Active deliveries</h2><p class="analytics-value" id="activeDeliveries">Loading...</p><p class="analytics-note">Assigned or in transit, across all scheduled dates</p></div>
+      <div class="card"><h2>Delayed deliveries</h2><p class="analytics-value">Unavailable</p><p class="analytics-note">Completion deadline and alert-owner rules await approval. The 30-minute grace policy is unchanged.</p></div>
+      <div class="card"><h2>Free eligible drivers</h2><p class="analytics-value" id="freeDrivers">Loading...</p><p class="analytics-note" id="driverSummary">Loading...</p></div>
+      <div class="card"><h2>Free vehicles</h2><p class="analytics-value" id="freeVehicles">Loading...</p><p class="analytics-note" id="vehicleSummary">Loading...</p></div>
+      <div class="card"><h2>Technician availability</h2><p class="analytics-value">Unavailable</p><p class="analytics-note">Authoritative scheduling and availability rules are pending.</p></div>
+      <div class="card"><h2>Maintenance queue</h2><p class="analytics-value">Unavailable</p><p class="analytics-note">Authoritative queue ownership and workflow are pending.</p></div>
+    </section>
+    <section class="card"><h2>Delivery status totals</h2><p>Current area records, not historical status transitions.</p><ul id="deliveryStates"></ul></section>
+    <p class="analytics-note">Free resources have no outstanding delivery reservation, including future reservations. Use assignment checks for a specific delivery window. Refresh before acting.</p>
   </div></main>
 
   <div class="toast" id="toast"></div>
@@ -155,6 +162,7 @@
   <script src="../../shared/area-manager-display.js"></script>
 <script src="../../shared/script.js"></script>
 
+  <script src="script.js"></script>
   <script src="../../shared/notifications.js"></script>
 </body>
 </html>
