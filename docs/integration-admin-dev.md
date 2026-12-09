@@ -2847,7 +2847,33 @@ The user explicitly accepts pushing the verified supported analytics to
 origin/feature/admin-ui-updates and updating existing PR #27 as Draft /
 NOT MERGE-READY. This supersedes earlier local-only and full-completion gates.
 See the fresh 9 December verification table in the Week 8 review; the preceding
-8 December results are historical. Official page 18 remains unavailable and
-unreconciled; human acceptance is incomplete. Unsupported metrics and every
+8 December results are historical. Official page 18 requirements have now been
+supplied by the user and reconciled in the Week 8 review. Direct inspection of
+the original PDF remains unavailable; human acceptance is incomplete. Unsupported metrics and every
 documented external/deployment/schema blocker remain. No original database,
 production migration, dev/main push, merge or Week 9 work is authorized.
+
+
+### Official Week 8 plan reconciliation - 9 December 2026
+
+The user supplied the official page 18 checklist: Admin users by role, rentals
+by status, revenue/commission, pending verifications, open complaints and trend
+charts; Area Manager deliveries today, active/delayed deliveries, staff/vehicle
+availability and maintenance queue. Every entry is reconciled in the Week 8
+review against implementation and fresh 9 December test evidence for b791b60.
+
+Users by role, exact-open complaints and scheduled-today deliveries are
+implemented. Pending documents are supported but account aggregation is not;
+trends cover registrations/complaints/documents; active deliveries, eligible
+drivers and conservative free vehicles are supported. Rentals, finance,
+delayed deliveries, technician availability and maintenance remain Unavailable.
+The requirement-text source gap is resolved. Direct PDF inspection remains
+unavailable and is not claimed; no additional PDF wording is inferred.
+
+**REVIEWED AND CONDITIONALLY APPROVED — PARTIALLY COMPLETE. M2 BLOCKED.**
+All unsupported functionality, owner handoffs, schema/deployment blockers and
+human acceptance limits remain. This follow-up is documentation only: existing
+fresh model/API/frontend/browser/regression/syntax results are reused and are
+not represented as a new run. Staged scope/security/whitespace are checked.
+PR #27 remains Draft / NOT MERGE-READY. No production database or migration,
+dev/main push, merge or Week 9 work.

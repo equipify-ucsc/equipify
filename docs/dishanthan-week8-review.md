@@ -9,10 +9,11 @@ Week 7 remains partially complete. M2 is BLOCKED. PR #27 remains Draft /
 NOT MERGE-READY.** Nothing is cut or deferred by unilateral decision.
 
 Work began from clean `feature/admin-ui-updates` at approved `3d65808`.
-The attached Week 8 master prompt is the implementation checklist. The official
-10-Week Completion Plan page 18 is absent from the repository, as in earlier
-reviews; its location/text was requested while independent work continued.
-Exact official-plan coverage remains unverified until it is supplied.
+The user supplied the official Equipify Completion Plan page 18 requirements
+on 9 December 2026. Those supplied requirements are the authoritative checklist
+for the reconciliation below. The original PDF has not been inspected directly;
+that source-inspection limitation does not prevent reconciliation against the
+official requirement text supplied by the user.
 The user's 9 December conditional acceptance supersedes the earlier local-only
 hold and full-completion push condition. The supported implementation may be
 committed and pushed only to origin/feature/admin-ui-updates, and existing
@@ -64,7 +65,7 @@ Date labels and chart tables explicitly use Asia/Colombo.
 | Vehicle availability | COMPLETE for conservative free-resource snapshot | `AnalyticsModel::area`; vehicle custodian's current area; free=not retired, status=available, no outstanding delivery hold (including future). Maintenance/retired/orphan in_use/held excluded. Each vehicle once. Not a substitute for window/load-specific assignment eligibility. | Existing custodian/assignment rules unchanged |
 | Maintenance queue | BLOCKED | Explicit unavailable; neither fake requests nor an assigned_by-derived queue. | Maintenance workflow owner/group to confirm; relevant DDL came through Trimasha's changes, but runtime ownership/area policy is not inferred from authorship |
 | Dashboard UX | COMPLETE supported scope | Page scripts, shared dashboard-analytics.css and dashboard-charts.js; loading/empty/error/unavailable, refresh/retry, responsive cards, accessible SVG plus exact date/count tables, literal text output, role checks, revision/session guards and BFCache reload. | Existing shared design/navigation/auth preserved |
-| Official page 18 acceptance | BLOCKED verification | Original plan unavailable; attached prompt implemented where supported. | User/group supplies plan |
+| Official page 18 reconciliation | COMPLETE against user-supplied requirements | Every supplied requirement is mapped below to actual implementation and 9 December test evidence. This is reconciliation, not full implementation or human acceptance. | Original PDF direct inspection remains unavailable |
 
 Snapshot totals do not change when Admin trend dates change. `open_complaints`
 retains the existing API definition, avoiding a silent Week 1–7 contract change.
@@ -221,7 +222,8 @@ defer missing requirements; none has been cut here:
 - Compatible rental lifecycle/status integration (rental/shared-schema owners).
 - Maintenance queue area ownership and technician scheduling (maintenance owner
   and group to confirm); completion-deadline/current-recipient policies.
-- Official plan page 18 reconciliation and human acceptance.
+- Direct inspection of the original plan PDF remains unavailable; reconciliation
+  against the supplied page 18 requirements is complete. Human acceptance remains incomplete.
 - Unified migration manifest/target ledger/fresh-and-legacy proof resolving
   029–037 collisions; production database compatibility and rollout approval.
 
@@ -268,11 +270,11 @@ only in guarded fixtures/tests. Unsupported rental, revenue, commission,
 delayed-delivery, technician availability and maintenance metrics stay
 Unavailable. Existing schema and mutation/authentication policies are preserved.
 
-Official-plan reconciliation: repository filename/content review did not locate
-the official 10-Week Completion Plan/page 18. Its location/text was requested
-again. The requirement matrix above documents the available Week 8 checklist;
-exact reconciliation against the missing official source remains BLOCKED and
-is not claimed complete.
+Official-plan reconciliation is complete against the page 18 requirements
+supplied by the user on 9 December. The original PDF itself remains unavailable
+for direct inspection; its layout, exact wording beyond the supplied text and
+any surrounding material have not been independently verified. This limitation
+is distinct from the now-completed requirement reconciliation below.
 
 Fresh verification uses only loopback 13307, verified workspace-tmp MariaDB
 storage and unique synthetic databases. Week 1 clones the fresh Week 3 test
@@ -313,6 +315,45 @@ Earlier messaging evidence above is historical, not a fresh-run claim.
 
 All external blockers and owner handoffs listed above remain, including finance,
 rental integration, maintenance ownership/scheduling, deadline/recipient rules,
-official plan, human acceptance, schema collisions/target ledger and deployment.
+direct PDF inspection, human acceptance, schema collisions/target ledger and deployment.
 Week 8 remains PARTIALLY COMPLETE; M2 remains BLOCKED; PR #27 must remain
 Draft / NOT MERGE-READY. No Week 9 work is authorized.
+
+
+## Official Week 8 requirement reconciliation — user-supplied page 18
+
+Source: the user's 9 December 2026 message explicitly identifies the following
+as Dishanthan's official Equipify Completion Plan page 18 requirements. Each
+requirement is retained, including blocked portions. No missing capability is
+declared complete merely because its Unavailable state passes a test.
+
+Evidence refers to the fresh isolated verification on 9 December for application
+commit `b791b600d8fd7d6cc23d0d91d32228c6a2117c61`: 54 model, 4 numbered-only,
+168 HTTP/security, 31 frontend-state and 31 real-browser checks. These groups
+overlap and are not summed. Tests below are in backend/tests/week8_model_test.php,
+week8_http_test.php, week8_frontend_test.js and week8_browser_test.js. This
+follow-up changes documentation only; application, regression and syntax suites
+were not rerun because executable code and schema are unchanged. Staged scope,
+credential-pattern and Git whitespace checks are performed for this update.
+
+| Official requirement | Actual implementation and status | Fresh evidence and remaining limitation |
+| --- | --- | --- |
+| Admin: users by role | COMPLETE for current accounts. AnalyticsModel::admin groups users by role, includes inactive accounts and all seven role keys, and the UI renders the API totals. | Model verifies total 15 and all role keys; frontend verifies a real zero; browser verifies seven roles. No personal identities are exposed. |
+| Admin: rentals by status | BLOCKED / Unavailable. API rentals has available=false/value=null; legacy rental keys remain null; UI has no invented rental counts. | Model and HTTP assert null/unavailable. These tests verify honest absence, not rental analytics. Compatible approved rental lifecycle/schema integration is still required from rental/shared-schema owners. |
+| Admin: revenue and commission | BLOCKED / Unavailable for both metrics. No ledger approximation, deposit arithmetic or guessed commission rate. | Model and HTTP verify both unavailable/null; browser checks the financial Unavailable display. No monetary calculation, precision or reversal acceptance is claimed. Peiris must supply authoritative finance/commission records and recognition rules. |
+| Admin: pending verifications | PARTIALLY COMPLETE against the broad requirement; COMPLETE for pending document submissions. CredentialDocModel::summary counts pending credential_docs rows, not distinct accounts. | Model verifies 2 pending documents plus verified/rejected summary; HTTP and browser verify the pending count. Account-level verification remains Unavailable pending required-document, expiry and rejection aggregation policy. The supplied plan text does not resolve that policy. |
+| Admin: open complaints | COMPLETE for the retained exact-open definition. SQL groups complaints by status; open_complaints excludes under_review/escalated, while a separate unresolved metric includes them. | Model, HTTP and browser verify 2 open versus 4 unresolved. Existing complaint contracts and privacy are preserved. |
+| Admin: trend charts | PARTIALLY COMPLETE overall; COMPLETE for registrations, complaint submissions and document submissions. Daily SQL counts use bounded inclusive dates (default 30, maximum 92), zero filling and Asia/Colombo; accessible SVG and exact-value tables are rendered. | Model covers midnight, leap/date bounds, SQL clock and empty ranges; HTTP covers daily range/real zero; frontend and browser cover chart/table values, filters and empty states. Rental/financial series remain blocked; these are surviving-record submission dates, not immutable historical status snapshots. |
+| Area Manager: deliveries today | COMPLETE for the documented scheduled-start-day definition. Current authorized area only; scheduled_at in local [today,tomorrow), all statuses, NULL excluded. | Model verifies 3 today and day boundaries, foreign and empty areas, and SQL clock; HTTP and browser verify 3. Actual completion-day counts are not substituted. |
+| Area Manager: active and delayed deliveries | PARTIALLY COMPLETE. Active=assigned+in_transit in the authorized area across all dates; delayed remains Unavailable. | Model, HTTP and browser verify 2 active, foreign-area isolation and real zero; model verifies delayed=null/unavailable. Late-policy regression has 39 policy and 33 isolated event checks, but does not authorize the missing dashboard deadline/current-recipient mappings. Approved 30-minute grace is unchanged. |
+| Area Manager: staff and vehicle availability | PARTIALLY COMPLETE overall. Active same-area drivers are free only if available, licence valid today and without any outstanding delivery hold; vehicles use custodian area and exclude retired/maintenance/in-use/held resources. Technician availability remains Unavailable. | Model verifies 4 active drivers, 1 free eligible driver and 0 free vehicles, duplicate/future holds, eligibility and cross-area/empty cases; HTTP/browser verify free counts; model verifies technician unavailable. These are conservative current free-resource snapshots, not window/load-specific assignment guarantees. Technician scheduling/ownership contract is still required. |
+| Area Manager: maintenance queue | BLOCKED / Unavailable. No queue ownership inferred from assigned_by or schema authorship. | Model verifies unavailable/null; the UI preserves its explicit blocked notice. No maintenance workload calculation is claimed. Authoritative maintenance workflow and operational area ownership remain required. |
+
+Reconciliation outcome: all ten supplied requirement entries are accounted for;
+supported implementation and tested limitations are explicit. **Week 8 remains
+REVIEWED AND CONDITIONALLY APPROVED — PARTIALLY COMPLETE. M2 remains BLOCKED.**
+The supplied text resolves the missing-requirements-source blocker only. It does
+not resolve the unavailable original-PDF inspection, unsupported business
+contracts, schema/target-ledger/deployment blockers or human acceptance limits.
+Human manual acceptance remains NOT COMPLETED; automated external asset
+appearance remains uncertified. PR #27 stays Draft / NOT MERGE-READY.
