@@ -88,7 +88,8 @@ final class JobOfferController
             Response::error('You have already bid on this job, so it cannot be declined.', 409);
         }
 
-        JobDeclineModel::insert($jobId, $workerId);
+        try { JobDeclineModel::insert($jobId, $workerId); }
+        catch (DomainException $e) { Response::error($e->getMessage(),$e->getCode()); }
 
         Response::ok([
             'offer_id' => $jobId,
@@ -160,6 +161,8 @@ final class JobOfferController
                 number_format((float) $amount, 2, '.', ''),
                 $message === '' ? null : $message
             );
+        } catch (DomainException $e) {
+            Response::error($e->getMessage(),$e->getCode());
         } catch (PDOException $e) {
             // Lost a race with a second submit of the same bid.
             if ($e->getCode() === self::SQLSTATE_DUPLICATE) {

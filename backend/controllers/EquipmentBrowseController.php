@@ -129,7 +129,9 @@ final class EquipmentBrowseController
             Response::error('Photo not found.', 404);
         }
 
-        $isOwner = Auth::role() === 'renting_party'
+        $identity = Auth::userId() === null ? null : UserModel::findById((int)Auth::userId());
+        $isOwner = $identity !== null && $identity['role'] === 'renting_party'
+            && Auth::role() === $identity['role'] && $identity['account_status'] === 'active'
             && EquipmentModel::findForOwner($equipmentId, (int) Auth::userId()) !== null;
         $photo   = ($isOwner || EquipmentModel::isPublic($equipmentId))
             ? EquipmentPhotoModel::find($photoId, $equipmentId)
@@ -145,9 +147,12 @@ final class EquipmentBrowseController
         // A path that didn't come out of Upload::store(), or a file that has
         // since been removed, is a 404 rather than a leak of the filesystem.
         if (strpos($relative, 'uploads/') !== 0
+            || !Upload::isStoredPath($relative)
             || strpos($relative, '..') !== false
             || !isset(self::PHOTO_TYPES[$ext])
             || !is_file($full)
+            || !str_starts_with((string)realpath($full),(string)realpath(Upload::root().'/uploads').DIRECTORY_SEPARATOR)
+            || (new finfo(FILEINFO_MIME_TYPE))->file($full) !== self::PHOTO_TYPES[$ext]
         ) {
             Response::error('Photo not found.', 404);
         }
@@ -157,7 +162,7 @@ final class EquipmentBrowseController
         header('Content-Disposition: inline');
         // A photo never changes under its id (a replacement gets a new id), so
         // browsers may keep it; "private" keeps shared caches out of it.
-        header('Cache-Control: private, max-age=86400');
+        header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
         readfile($full);
         exit;

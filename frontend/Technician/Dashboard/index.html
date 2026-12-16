@@ -116,47 +116,7 @@
   </nav>
 
   <!-- Main Content -->
-  <main class="main-content">
-    <div class="content-inner">
-
-      <h1 class="type-headline-lg page-title">Dashboard</h1>
-
-      <section class="section">
-        <div class="section-header">
-          <h2 class="type-headline-md">Active Jobs</h2>
-          <div class="section-tools">
-            <span class="result-count" id="jobCount"></span>
-            <label class="sort-control">
-              <span class="sort-control-label">Sort</span>
-              <select class="sort-select" id="jobSort" aria-label="Sort appointments">
-                <option value="scheduled_asc">Scheduled: soonest first</option>
-                <option value="scheduled_desc">Scheduled: latest first</option>
-                <option value="customer">Customer A–Z</option>
-                <option value="reference">Reference</option>
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <!-- Filter tabs -->
-        <div class="filter-tabs" role="tablist" aria-label="Filter jobs by status">
-          <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">All</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="active">Active</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="in_progress">In Progress</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="on_hold">On Hold</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="completed">Completed</button>
-        </div>
-
-        <div class="card-grid" id="job-grid"></div>
-
-        <div class="pager" id="jobPager"></div>
-
-      </section>
-
-    </div>
-  </main>
-
-  <div class="toast" id="toast"></div>
+  <main class="main-content"><div class="content-inner"><section class="card"><h1>Maintenance appointments unavailable</h1><p role="status">Authoritative maintenance ownership and scheduling are not integrated. No appointment status can be changed.</p></section></div></main>
 
   <script src="../../shared/api.js"></script>
   <script src="../../shared/session.js?v=2"></script>

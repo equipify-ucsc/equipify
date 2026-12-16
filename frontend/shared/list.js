@@ -27,7 +27,7 @@
 
    A UI-only page with no endpoint yet passes source instead of endpoint: a
    function (params) => Promise<{ok, data|error}> in the same shape
-   EquipifyApi.query resolves with (see shared/inbox-mock.js).
+   EquipifyApi.query resolves with (see shared/api.js).
    ========================================================================== */
 
 (function () {

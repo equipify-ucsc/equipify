@@ -57,7 +57,7 @@ try {
     require_once __DIR__.'/../controllers/DeliveryPersonnelController.php';
     require_once __DIR__.'/../controllers/MaintenanceTechController.php';
     require_once __DIR__.'/../controllers/NotificationController.php';
-    require_once __DIR__.'/../controllers/FreelanceWorkerMockController.php';
+    require_once __DIR__.'/../controllers/FreelancerDashboardController.php';
     $relative = substr($path, strlen('/backend/api'));
     if (!preg_match('#\A/(?:notifications(?:/|$)|auth/(?:login|logout|me)|complaints(?:/|$)|freelancer/complaints(?:/|$)|admin/users(?:/|$)|admin/(?:areas|area-managers)(?:/|$)|area-manager/(?:area|deliveries|vehicles|delivery-personnel|maintenance-techs|technicians)(?:/|$)|profile(?:/|$)|admin/documents(?:/|$)|freelancer/(?:notifications|dashboard|job-offers|profile|availability|documents|portfolio|bids)(?:/|$))#', $relative)) {
         Response::error('Outside focused integration test scope.', 503);

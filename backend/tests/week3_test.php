@@ -13,7 +13,7 @@ require_once __DIR__ . '/../services/Mailer.php';
 require_once __DIR__ . '/../services/EmailTemplates.php';
 require_once __DIR__ . '/../controllers/NotificationController.php';
 require_once __DIR__ . '/../controllers/DeliveryController.php';
-require_once __DIR__ . '/../controllers/FreelanceWorkerMockController.php';
+require_once __DIR__ . '/../controllers/FreelancerDashboardController.php';
 final class Captured extends RuntimeException { public $data; public function __construct($data, int $status) { parent::__construct('', $status); $this->data = $data; } }
 final class Response {
  public static function ok($data = null, int $status = 200): void { throw new Captured($data, $status); }
@@ -48,16 +48,16 @@ foreach ($ids as $role=>$id) {
 }
 $_GET=[];
 $_SESSION=['user_id'=>$ids['freelance_worker'],'role'=>'freelance_worker'];
-check(isset(callController([FreelanceWorkerMockController::class,'dashboard'])['stats']['unread_notifications']), 'active freelancer dashboard');
+check(isset(callController([FreelancerDashboardController::class,'dashboard'])['stats']['unread_notifications']), 'active freelancer dashboard');
 $db->exec("UPDATE users SET account_status='suspended' WHERE user_id=".$ids['freelance_worker']);
-callController([FreelanceWorkerMockController::class,'dashboard'],403);
+callController([FreelancerDashboardController::class,'dashboard'],403);
 check($_SESSION===[], 'suspended dashboard clears identity');
 $db->exec("UPDATE users SET account_status='active' WHERE user_id=".$ids['freelance_worker']);
 $_SESSION=['user_id'=>$ids['freelance_worker'],'role'=>'admin'];
-callController([FreelanceWorkerMockController::class,'dashboard'],401);
+callController([FreelancerDashboardController::class,'dashboard'],401);
 $_SESSION=['user_id'=>$ids['customer'],'role'=>'customer'];
-callController([FreelanceWorkerMockController::class,'dashboard'],403);
-$_SESSION=[]; callController([FreelanceWorkerMockController::class,'dashboard'],401);
+callController([FreelancerDashboardController::class,'dashboard'],403);
+$_SESSION=[]; callController([FreelancerDashboardController::class,'dashboard'],401);
 callController([NotificationController::class,'index'],401); callController([NotificationController::class,'unreadCount'],401);
 $_SESSION=['user_id'=>$ids['customer'],'role'=>'admin']; callController([NotificationController::class,'index'],401);
 $_SESSION=['user_id'=>$ids['customer'],'role'=>'customer']; Router::$body=['notification_id'=>$second['notification_id']]; check(callController([NotificationController::class,'markRead'])['marked']===0,'cross recipient');

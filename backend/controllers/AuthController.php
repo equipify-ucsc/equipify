@@ -351,7 +351,7 @@ final class AuthController
         $userId = Auth::userId();
         $user = $userId === null ? null : UserModel::findById($userId);
 
-        if ($user === null || $user['account_status'] !== 'active') {
+        if ($user === null || $user['account_status'] !== 'active' || $user['role'] !== Auth::role()) {
             if ($userId !== null) {
                 Auth::logout();
             }

@@ -155,13 +155,13 @@ $router->add('GET',  '/freelancer/job-offers',              [JobOfferController:
 $router->add('POST', '/freelancer/job-offers/{id}/decline', [JobOfferController::class, 'declineOffer'], ['freelance_worker']);
 $router->add('POST', '/freelancer/bids',                    [JobOfferController::class, 'placeBid'],     ['freelance_worker']);
 
-// Freelance worker: placeholder data until the job history/payments
+// Freelance worker: persisted dashboard; unsupported history/payments
 // tables exist. Same response shapes as the real endpoints â€” see the controller.
-$router->add('GET',  '/freelancer/dashboard',                [FreelanceWorkerMockController::class, 'dashboard'],             ['freelance_worker']);
-$router->add('GET',  '/freelancer/jobs',                     [FreelanceWorkerMockController::class, 'jobs'],                  ['freelance_worker']);
-$router->add('POST', '/freelancer/jobs/{id}/rating',         [FreelanceWorkerMockController::class, 'rateCustomer'],          ['freelance_worker']);
-$router->add('GET',  '/freelancer/payments',                 [FreelanceWorkerMockController::class, 'payments'],              ['freelance_worker']);
-$router->add('GET',  '/freelancer/invoices/{id}',            [FreelanceWorkerMockController::class, 'invoice'],               ['freelance_worker']);
+$router->add('GET',  '/freelancer/dashboard',                [FreelancerDashboardController::class, 'dashboard'],             ['freelance_worker']);
+$router->add('GET',  '/freelancer/jobs',                     [FreelancerDashboardController::class, 'unavailable'],                  ['freelance_worker']);
+$router->add('POST', '/freelancer/jobs/{id}/rating',         [FreelancerDashboardController::class, 'unavailable'],          ['freelance_worker']);
+$router->add('GET',  '/freelancer/payments',                 [FreelancerDashboardController::class, 'unavailable'],              ['freelance_worker']);
+$router->add('GET',  '/freelancer/invoices/{id}',            [FreelancerDashboardController::class, 'unavailable'],               ['freelance_worker']);
 $router->add('GET',  '/freelancer/conversations',            [MessageController::class, 'conversations'],         ['freelance_worker']);
 $router->add('GET',  '/freelancer/messages',                 [MessageController::class, 'messages'],              ['freelance_worker']);
 $router->add('POST', '/freelancer/messages',                 [MessageController::class, 'sendMessage'],           ['freelance_worker']);

@@ -71,6 +71,16 @@ final class Upload
         if (!is_string($mime) || !isset($allowed[$mime])) {
             return $label . ' must be a ' . strtoupper(implode(', ', array_values($allowed))) . ' file.';
         }
+        if (isset(self::IMAGES[$mime])) {
+            $image = @getimagesizefromstring($bytes);
+            if ($image === false || $image[0] < 1 || $image[1] < 1
+                || ($image['mime'] ?? null) !== $mime
+                || ($mime === 'image/png' && !str_ends_with($bytes, "\x00\x00\x00\x00IEND\xae\x42\x60\x82"))
+                || ($mime === 'image/jpeg' && !str_ends_with($bytes, "\xff\xd9"))
+                || ($mime === 'image/webp' && (strlen($bytes) < 12 || unpack('V',substr($bytes,4,4))[1] + 8 !== strlen($bytes)))) {
+                return 'Upload a valid ' . strtolower($label) . '.';
+            }
+        }
         return ['bytes' => $bytes, 'ext' => $allowed[$mime]];
     }
 

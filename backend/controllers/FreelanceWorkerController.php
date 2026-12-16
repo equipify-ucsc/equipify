@@ -3,7 +3,7 @@
  * The signed-in freelance worker's own profile and credential documents.
  * Everything here is backed by real tables (`users`, `freelance_workers`,
  * `credential_docs`); the parts of the portal that need tables the schema does
- * not have yet live in FreelanceWorkerMockController.
+ * not have yet live in FreelancerDashboardController (explicitly unavailable).
  *
  * The worker is always taken from the session, never from the request, so
  * there is no way to read or write someone else's row.
@@ -345,9 +345,12 @@ final class FreelanceWorkerController
         // A path that didn't come out of Upload::store(), or a file that has
         // since been removed, is a 404 rather than a leak of the filesystem.
         if (strpos($relative, 'uploads/') !== 0
+            || !Upload::isStoredPath($relative)
             || strpos($relative, '..') !== false
             || !isset(self::PHOTO_TYPES[$ext])
             || !is_file($full)
+            || !str_starts_with((string)realpath($full),(string)realpath(Upload::root().'/uploads').DIRECTORY_SEPARATOR)
+            || (new finfo(FILEINFO_MIME_TYPE))->file($full) !== self::PHOTO_TYPES[$ext]
         ) {
             Response::error('Image not found.', 404);
         }
@@ -357,7 +360,7 @@ final class FreelanceWorkerController
         header('Content-Disposition: inline');
         // The owner is the only viewer, so it may be cached by their browser
         // but never by anything in between.
-        header('Cache-Control: private, max-age=3600');
+        header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
         readfile($full);
         exit;
