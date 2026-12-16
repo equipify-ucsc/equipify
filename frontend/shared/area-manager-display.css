@@ -1,0 +1,17 @@
+.topbar-user-name { min-width: 0; max-width: min(40vw, 22rem); }
+.topbar-user-name > [data-user-name],
+.topbar-user-name > .topbar-user-role {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-resource-area] { overflow-wrap: anywhere; }
+
+/* Stage 4 operational pages: allow actual content to shrink within the shell. */
+body[data-private-page] .main-content { min-width:0; width:100%; }
+body[data-private-page] .content-inner { min-width:0; }
+body[data-private-page] .dashboard-links { display:flex; flex-wrap:wrap; gap:12px; }
+body[data-private-page] .card { min-width:0; overflow-wrap:anywhere; }
+@media(min-width:768px) { body[data-private-page] .main-content { width:calc(100% - var(--sidebar-width,260px)); } }

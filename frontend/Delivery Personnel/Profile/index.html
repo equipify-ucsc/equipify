@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="../../shared/profile.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="delivery_personnel" data-login-url="../Login/index.html">
+<body data-private-page data-require-auth="delivery_personnel" data-login-url="../Login/index.html">
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -119,8 +119,7 @@
     <div class="content-inner">
 
       <!-- Everything here is filled by script.js: the personal details from
-           GET /profile, and the bio, experience and vehicle type from
-           GET /profile-extras. -->
+           GET /profile. Unsupported bio, experience and vehicle fields are shown as not recorded. -->
       <section class="card profile-card">
         <div class="profile-top">
           <div class="profile-identity">
@@ -226,9 +225,8 @@
   <script src="../../shared/api.js"></script>
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/inbox-api.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/profile.js"></script>
   <script src="script.js?v=2"></script>
+<script src="../../shared/notifications.js"></script>
 </body>
 </html>

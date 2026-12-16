@@ -420,3 +420,7 @@ td.list-state {
   padding: 6px 12px;
   font-size: 12px;
 }
+
+/* Keep the real queue inside the existing sidebar shell. */
+body[data-private-page] .main-content { min-width: 0; width: 100%; }
+@media (min-width: 768px) { body[data-private-page] .main-content { width: calc(100% - var(--sidebar-width)); } }

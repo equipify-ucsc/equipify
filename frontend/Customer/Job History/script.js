@@ -17,6 +17,7 @@
   // ---------- Toast ----------
   var toastTimer;
   function showToast(message) {
+    if (!alive()) return;
     var toast = document.getElementById('toast');
     if (!toast) return;
     toast.textContent = message;
@@ -31,9 +32,28 @@
   var countLabel = document.getElementById('job-history-count');
   var noResults = document.getElementById('job-history-no-results');
   var loadError = document.getElementById('job-history-error');
+  var retry = document.getElementById('jobHistoryRetry');
   var emptyState = document.getElementById('job-history-empty');
   var tabs = document.querySelectorAll('.filter-tab');
   if (!grid) return;
+  var epoch = EquipifyApi.sessionVersion(), stopped = false, listVersion = 0, bidsVersion = 0;
+  function alive() { return !stopped && !document.hidden && epoch === EquipifyApi.sessionVersion() && document.contains(grid); }
+  function stop() {
+    stopped = true; listVersion++; bidsVersion++; clearTimeout(toastTimer);
+    jobs = []; editing = null; grid.textContent = ''; countLabel.textContent = '';
+    ['bidList', 'bidsModalTitle', 'bidsModalSummary', 'jobFormError', 'jobHistoryPager', 'toast'].forEach(function(id) {
+      var node = document.getElementById(id); if (node) node.textContent = '';
+    });
+    document.querySelectorAll('.modal-backdrop').forEach(function(node) { node.classList.remove('is-open'); });
+    if (jobForm) jobForm.reset();
+    var main = document.querySelector('main');
+    if (main) main.textContent = 'Session or view changed. Reload to continue.';
+    document.querySelectorAll('.modal-backdrop').forEach(function(node) { node.textContent = ''; });
+  }
+  EquipifyApi.onSessionChange(stop);
+  window.addEventListener('pagehide', stop);
+  document.addEventListener('visibilitychange', function() { if (document.hidden) stop(); });
+
 
   // ---------- Status -> label + badge modifier from the design system ----------
   var STATUS = {
@@ -54,6 +74,7 @@
   // ---------- Formatting ----------
   /** 45000 -> "Rs 45,000.00" (the format the freelancer portal uses). */
   function money(amount) {
+    if (amount === null || amount === undefined || !Number.isFinite(Number(amount))) return 'Unavailable';
     return 'Rs ' + Number(amount).toLocaleString('en-LK', {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
@@ -113,7 +134,7 @@
       btn.disabled = true;
       btn.title = disabledReason;
     } else {
-      btn.addEventListener('click', onClick);
+      btn.addEventListener('click', function() { if (alive()) onClick(); });
     }
     return btn;
   }
@@ -124,6 +145,7 @@
 
     var card = el('article', 'card card--hover entity-card');
     card.setAttribute('data-status', job.status);
+    card.dataset.jobId = job.job_id;
 
     var head = el('div', 'entity-card-head');
     var main = el('div', 'entity-card-main');
@@ -136,7 +158,7 @@
     head.appendChild(badge(meta));
     card.appendChild(head);
 
-    card.appendChild(metaRow('payments', 'Price: ' + money(job.budget_lkr)));
+    card.appendChild(metaRow('payments', 'Budget: ' + money(job.budget_lkr)));
     card.appendChild(metaRow('event', formatDate(job.start_date) + ' – ' + formatDate(job.end_date) +
       ' (' + job.duration_days + (job.duration_days === 1 ? ' day)' : ' days)')));
 
@@ -149,10 +171,10 @@
         card.appendChild(metaRow('groups', job.bid_count === 1 ? '1 bid' : job.bid_count + ' bids'));
         break;
       case 'hired':
-        card.appendChild(metaRow('person', 'Hired: ' + job.hired_worker_name));
+        card.appendChild(metaRow('person', 'Hired: ' + (job.hired_worker_name || 'Worker details unavailable')));
         break;
       case 'completed':
-        card.appendChild(metaRow('task_alt', 'Completed by ' + job.hired_worker_name +
+        card.appendChild(metaRow('task_alt', 'Completed by ' + (job.hired_worker_name || 'Worker details unavailable') +
           ' on ' + formatDate(job.completed_at)));
         break;
       case 'cancelled':
@@ -195,15 +217,38 @@
   var jobs = [];
   var activeFilter = 'all';
 
+  var historySearch = document.getElementById('jobHistorySearch');
+  var historySort = document.getElementById('jobHistorySort');
+  var historyPager = document.getElementById('jobHistoryPager');
+  var page = 1, perPage = 8;
   function applyFilter() {
-    var visibleCount = 0;
-    grid.querySelectorAll('.entity-card').forEach(function (card) {
-      var isMatch = activeFilter === 'all' || card.getAttribute('data-status') === activeFilter;
-      card.hidden = !isMatch;
-      if (isMatch) visibleCount += 1;
+    if (!alive()) return;
+    var term = historySearch.value.trim().toLowerCase();
+    var visible = jobs.filter(function(job) {
+      return (activeFilter === 'all' || job.status === activeFilter) &&
+        [job.title, job.job_ref, job.equipment, job.site, job.district, job.hired_worker_name].join(' ').toLowerCase().includes(term);
     });
-    noResults.hidden = jobs.length === 0 || visibleCount !== 0;
+    var order = historySort.value;
+    visible.sort(function(a,b) {
+      if (order === 'oldest') return a.job_id - b.job_id;
+      if (order === 'start') return String(a.start_date).localeCompare(String(b.start_date)) || b.job_id-a.job_id;
+      if (order === 'budget') return a.budget_lkr - b.budget_lkr || b.job_id-a.job_id;
+      return b.job_id-a.job_id;
+    });
+    var pages = Math.max(1, Math.ceil(visible.length/perPage)); page = Math.min(page,pages);
+    grid.textContent = ''; visible.slice((page-1)*perPage,page*perPage).forEach(function(job) { grid.appendChild(jobCard(job)); });
+    countLabel.textContent = visible.length + ' of ' + jobs.length + ' jobs';
+    noResults.hidden = jobs.length === 0 || visible.length !== 0;
+    emptyState.hidden = jobs.length !== 0;
+    historyPager.textContent = '';
+    if (pages > 1) {
+      historyPager.appendChild(button('Previous', 'btn-outline', function(){page--;applyFilter();},page === 1 ? 'First page' : ''));
+      historyPager.appendChild(el('span', '', 'Page '+page+' of '+pages));
+      historyPager.appendChild(button('Next', 'btn-outline', function(){page++;applyFilter();},page === pages ? 'Last page' : ''));
+    }
   }
+  historySearch.addEventListener('input', function(){page=1;applyFilter();});
+  historySort.addEventListener('change', function(){page=1;applyFilter();});
 
   tabs.forEach(function (tab) {
     tab.addEventListener('click', function () {
@@ -213,7 +258,7 @@
       });
       tab.classList.add('is-active');
       tab.setAttribute('aria-selected', 'true');
-      activeFilter = tab.getAttribute('data-filter');
+      page = 1; activeFilter = tab.getAttribute('data-filter');
       applyFilter();
     });
   });
@@ -224,20 +269,20 @@
     loadError.hidden = true;
     countLabel.textContent = list.length === 1 ? '1 job posted' : list.length + ' jobs posted';
     emptyState.hidden = list.length !== 0;
-    list.forEach(function (job) {
-      grid.appendChild(jobCard(job));
-    });
     applyFilter();
   }
 
   function loadJobs() {
+    if (!alive()) return Promise.resolve();
+    var version = ++listVersion;
+    grid.textContent = 'Loading jobs...'; countLabel.textContent = '';
+    emptyState.hidden = noResults.hidden = loadError.hidden = retry.hidden = true;
+    historyPager.textContent = '';
     return EquipifyApi.get('/customer/jobs').then(function (res) {
+      if (!alive() || version !== listVersion) return;
       if (!res.ok) {
-        grid.textContent = '';
-        countLabel.textContent = '';
-        loadError.textContent = res.error;
-        loadError.hidden = false;
-        return;
+        jobs = []; grid.textContent = ''; countLabel.textContent = '';
+        loadError.textContent = res.error; loadError.hidden = retry.hidden = false; return;
       }
       renderJobs(res.data);
     });
@@ -245,10 +290,12 @@
 
   // ---------- Modals ----------
   function openModal(modal) {
+    if (!alive()) return;
     modal.classList.add('is-open');
   }
 
   function closeModal(modal) {
+    if (modal === bidsModal) bidsVersion++;
     modal.classList.remove('is-open');
   }
 
@@ -284,6 +331,7 @@
   var editing = null; // the job being edited, or null when posting a new one
 
   function openJobModal(job) {
+    if (!alive()) return;
     editing = job || null;
     jobForm.reset();
     jobFormError.hidden = true;
@@ -327,6 +375,7 @@
 
   jobForm.addEventListener('submit', function (event) {
     event.preventDefault();
+    if (!alive() || submitBtn.disabled) return;
     jobFormError.hidden = true;
     if (!jobForm.checkValidity()) {
       jobForm.reportValidity();
@@ -353,6 +402,7 @@
       var jobId = editing.job_id;
       var wasDraft = editing.status === 'draft';
       request = EquipifyApi.put('/customer/jobs/' + jobId, body).then(function (res) {
+      if (!alive()) return;
         // "Save & publish" on a draft is a save followed by a publish.
         if (!res.ok || !(wasDraft && publish)) return res;
         return EquipifyApi.post('/customer/jobs/' + jobId + '/publish');
@@ -362,6 +412,7 @@
     saveDraftBtn.disabled = true;
     submitBtn.disabled = true;
     request.then(function (res) {
+      if (!alive() || !res) return;
       saveDraftBtn.disabled = false;
       submitBtn.disabled = false;
       if (!res.ok) {
@@ -385,6 +436,7 @@
   // ---------- Publish / remove / complete ----------
   function publishJob(job) {
     EquipifyApi.post('/customer/jobs/' + job.job_id + '/publish').then(function (res) {
+      if (!alive()) return;
       if (!res.ok) {
         var details = Object.keys(res.fields).map(function (k) { return res.fields[k]; });
         showToast(details.length ? details.join(' ') : res.error);
@@ -403,6 +455,7 @@
     if (!window.confirm(question)) return;
 
     EquipifyApi.del('/customer/jobs/' + job.job_id).then(function (res) {
+      if (!alive()) return;
       if (!res.ok) {
         showToast(res.error);
         return;
@@ -418,6 +471,7 @@
     if (!window.confirm('Mark "' + job.title + '" as completed by ' + job.hired_worker_name + '?')) return;
 
     EquipifyApi.post('/customer/jobs/' + job.job_id + '/complete').then(function (res) {
+      if (!alive()) return;
       if (!res.ok) {
         showToast(res.error);
         return;
@@ -432,6 +486,8 @@
   var bidList = document.getElementById('bidList');
 
   function openBidsModal(job) {
+    if (!alive()) return;
+    var bidVersion = ++bidsVersion;
     document.getElementById('bidsModalTitle').textContent = 'Bids for ' + job.title;
     document.getElementById('bidsModalSummary').textContent =
       job.job_ref + ' · Your price: ' + money(job.budget_lkr);
@@ -440,6 +496,7 @@
     openModal(bidsModal);
 
     EquipifyApi.get('/customer/jobs/' + job.job_id + '/bids').then(function (res) {
+      if (!alive() || bidVersion !== bidsVersion || !bidsModal.classList.contains('is-open')) return;
       bidList.textContent = '';
       if (!res.ok) {
         bidList.appendChild(el('p', 'bid-list__state', res.error));
@@ -500,6 +557,7 @@
     if (!window.confirm(question)) return;
 
     EquipifyApi.post('/customer/jobs/' + job.job_id + '/hire', { bid_id: bid.bid_id }).then(function (res) {
+      if (!alive()) return;
       if (!res.ok) {
         showToast(res.error);
         return;
@@ -510,5 +568,6 @@
     });
   }
 
+  retry.addEventListener('click', loadJobs);
   loadJobs();
 })();

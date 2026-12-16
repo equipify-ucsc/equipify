@@ -16,6 +16,9 @@
 
 (function () {
   'use strict';
+  var profileEpoch=EquipifyApi.sessionVersion();
+  function profileActive(){return profileEpoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   // Same list the backend validates against (AuthController::DISTRICTS).
   var DISTRICTS = [
@@ -51,6 +54,7 @@
   // ---------- Load ----------
   function load() {
     EquipifyApi.get('/freelancer/profile').then(function (res) {
+      if(!profileActive())return;
       if (!res.ok) {
         formError.textContent = res.error;
         formError.hidden = false;
@@ -63,6 +67,7 @@
   load();
 
   function fill(profile) {
+    if(!profileActive())return;
     form.elements.full_name.value = profile.full_name;
     document.getElementById('email').value = profile.email;
     form.elements.phone.value = profile.phone;
@@ -146,6 +151,7 @@
       // Optional field: send null rather than '' when left blank.
       years_experience: form.elements.years_experience.value || null
     }).then(function (res) {
+      if(!profileActive())return;
       submitBtn.disabled = false;
       if (!res.ok) {
         Portal.showFormError(formError, res);
@@ -154,6 +160,7 @@
       // Re-render from the saved row, so what's on screen is what's stored.
       saved = res.data;
       fill(saved);
+      EquipifySession.refresh();
       window.showToast(form.dataset.successMessage);
     });
   });
@@ -260,6 +267,7 @@
     var encoded = file ? Portal.readFileAsBase64(file) : Promise.resolve(null);
 
     encoded.then(function (image) {
+      if(!profileActive())throw new Error('Session changed.');
       var body = {
         title: sampleForm.elements.title.value.trim(),
         equipment: sampleForm.elements.equipment.value.trim(),
@@ -269,6 +277,7 @@
       if (image) body.image = image;
       return EquipifyApi.post('/freelancer/portfolio', body);
     }).then(function (res) {
+      if(!profileActive())return;
       setSampleBusy(false);
       if (!res.ok) {
         Portal.showFormError(sampleError, res);

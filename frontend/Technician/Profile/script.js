@@ -9,6 +9,9 @@
 
 (function () {
   'use strict';
+  var profileEpoch=EquipifyApi.sessionVersion();
+  function profileActive(){return profileEpoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   var editCard = document.getElementById('editCard');
   var editBtn = document.getElementById('editProfileBtn');
@@ -29,6 +32,7 @@
   }
 
   function fill(profile) {
+    if(!profileActive())return;
     saved = profile;
     setText('profileLocation', profile.district ? profile.district + ', Sri Lanka' : '');
     setText('profileYears', profile.years_experience === null
@@ -64,6 +68,7 @@
   }
 
   EquipifyApi.get('/profile').then(function (res) {
+      if(!profileActive())return;
     if (!res.ok) {
       document.getElementById('profileBio').textContent = res.error;
       return;
@@ -97,6 +102,7 @@
       years_experience: form.elements.years_experience.value || null,
       bio: form.elements.bio.value
     }).then(function (res) {
+      if(!profileActive())return;
       saveBtn.disabled = false;
       if (!res.ok) {
         EquipifyProfile.showFormError(formError, res);

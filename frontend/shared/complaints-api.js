@@ -1,19 +1,6 @@
-/* ==========================================================================
-   Equipify — complaints data over the API (vanilla JS, needs shared/api.js)
-
-   The API-backed twin of shared/complaints-mock.js: same
-   window.EquipifyComplaints surface and the same
-   {ok, status, data, error, fields} results, so shared/complaints.js renders
-   the page against either without knowing which is loaded. A page chooses by
-   swapping one <script> tag.
-
-   Loaded by the Freelance Worker, Delivery Personnel and Technician Complaints
-   pages. The other roles still load complaints-mock.js, which is why the
-   tables below are copied rather than shared — when those roles move across,
-   the mock goes and this becomes the only copy. The server enforces the same
-   RULES and CATEGORIES; these exist so the form can be built before the first
-   request comes back.
-   ========================================================================== */
+/* Session-scoped complaint APIs shared by operational role pages.
+ * Response envelopes match EquipifyApi; server metadata and authorization are authoritative.
+ * Static labels below are display fallbacks, never locally persisted complaints. */
 
 (function () {
   'use strict';
@@ -75,7 +62,7 @@
 
   /**
    * The signed-in user's own complaints. `role` is accepted so the signature
-   * matches the mock, but it is ignored: the server takes the role from the
+   * preserves the adapter contract, but it is ignored: the server takes the role from the
    * session, which is the only trustworthy source.
    */
   function mine(role, params) {
@@ -84,8 +71,8 @@
 
   /**
    * The platform-wide list. Only an admin may see it, and the admin pages
-   * still read complaints-mock.js, so nothing calls this yet — it exists so
-   * the surface matches the mock exactly.
+   * use this API adapter, so nothing calls this yet — it exists so
+   * the surface preserves the adapter contract exactly.
    */
   function adminList(params) {
     return Promise.resolve({
@@ -104,7 +91,7 @@
 
   /**
    * Changing a complaint's status or priority is an admin action, and those
-   * pages still use the mock. Kept so the surface matches.
+   * older consumers may use this method. Kept so the surface matches.
    */
   function update(reference, changes) {
     return Promise.resolve({

@@ -1,165 +1,100 @@
 <?php
-/**
- * The delivery person's assigned deliveries.
- *
- * Rows come from backend/fixtures/deliveries.json until the deliveries table
- * exists. Filtering and paging happen here rather than in the page, so a
- * status filter narrows the whole list instead of only the rows on screen —
- * which is what the old client-side tab filtering got wrong.
- *
- * A status the driver sets is kept per session, so the change survives a
- * reload instead of being repainted away.
- */
-
 declare(strict_types=1);
-
-require_once __DIR__ . '/../core/Fixtures.php';
-require_once __DIR__ . '/../core/FixtureState.php';
+require_once __DIR__ . '/../models/DeliveryModel.php';
+require_once __DIR__ . '/AreaManagerController.php';
 
 final class DeliveryController
 {
-    /** The statuses a delivery moves through, in order. */
-    public const STATUSES = ['pending_pickup', 'in_transit', 'delayed', 'delivered'];
-
-    private const BUCKET = 'deliveries.status';
-
-    /**
-     * Sort key => [field, direction]. The key carries its own direction, the
-     * way EquipmentModel::PUBLIC_SORTS does, so the page needs one control
-     * rather than a field and a separate asc/desc.
-     */
-    public const SORTS = [
-        'scheduled_asc'  => ['scheduled_on', 1],
-        'scheduled_desc' => ['scheduled_on', -1],
-        'customer'       => ['customer', 1],
-        'reference'      => ['reference', 1],
-    ];
-
-    /** Used when no sort is asked for, or an unknown one is. */
-    private const DEFAULT_SORT = 'scheduled_asc';
-
-    /** GET /deliveries?status=&q=&sort=&page=&per_page= */
     public static function index(array $params = []): void
     {
-        $status = ListQuery::enum('status', self::STATUSES);
-        $q      = ListQuery::search();
-        // An unknown sort reads as no sort, so a stale link falls back to the
-        // default rather than failing.
-        $sort   = ListQuery::enum('sort', array_keys(self::SORTS)) ?: self::DEFAULT_SORT;
-
-        // Sorting has to happen before paginate(), which slices whatever order
-        // it is handed.
-        Response::ok(ListQuery::paginate(
-            self::sortRows(self::rows(), $sort),
-            ListQuery::page(),
-            ListQuery::perPage(8),
-            static function (array $row) use ($status, $q): bool {
-                if ($status !== '' && $row['status'] !== $status) {
-                    return false;
-                }
-                return ListQuery::contains(
-                    $q,
-                    (string) $row['reference'],
-                    (string) $row['equipment'],
-                    (string) $row['destination'],
-                    (string) $row['customer']
-                );
-            }
-        ));
+        Auth::requireActiveAccount();
+        Auth::requireRole(['area_manager']);
+        $area = AreaManagerController::requireOperationalArea();
+        $options = $_GET;
+        // Preserve the Week 3 listing convention for legacy callers. Explicit
+        // monitoring/history views use strict filters rather than broadening.
+        if (!array_key_exists('view', $options)) $options['status'] = ListQuery::enum('status', ['pending','assigned','in_transit','delivered','cancelled']);
+        self::respond(static fn() => DeliveryModel::listing($area['area_id'], ListQuery::page(), ListQuery::perPage(),
+            '', DeliveryModel::queryOptions($options)));
     }
 
-    /** PUT /deliveries/{id}/status — body {"status": "in_transit"} */
-    public static function updateStatus(array $params = []): void
+    public static function availablePersonnel(array $params = []): void
     {
-        $id = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
-        if ($id === false || $id < 1 || self::find($id) === null) {
-            Response::error('Delivery not found.', 404);
+        self::authorize();
+        self::respond(static fn() => DeliveryModel::availablePersonnel((int) Auth::userId(), self::id($params['id'] ?? null),
+            self::text($_GET, 'scheduled_at'), self::text($_GET, 'scheduled_end_at')));
+    }
+
+    /** Assignment and reassignment share one atomic, versioned operation. */
+    public static function assign(array $params = []): void
+    {
+        self::authorize();
+        $body = Router::jsonBody();
+        self::fields($body, ['delivery_personnel_id', 'scheduled_at', 'scheduled_end_at', 'expected_version', 'vehicle_id']);
+        self::respond(static fn() => DeliveryModel::assignPersonnel((int) Auth::userId(), self::id($params['id'] ?? null),
+            self::id($body['delivery_personnel_id'] ?? null), self::text($body, 'scheduled_at'),
+            self::text($body, 'scheduled_end_at'), self::id($body['expected_version'] ?? null, true),
+            !array_key_exists('vehicle_id',$body) || $body['vehicle_id'] === null ? null : self::id($body['vehicle_id'])));
+    }
+
+    public static function availableVehicles(array $params=[]): void
+    {
+        self::authorize();
+        self::respond(static fn()=>DeliveryModel::availableVehicles((int)Auth::userId(),self::id($params['id']??null),
+            self::text($_GET,'scheduled_at'),self::text($_GET,'scheduled_end_at')));
+    }
+
+    public static function status(array $params=[]): void
+    {
+        self::authorize();$body=Router::jsonBody();self::fields($body,['status','expected_version']);
+        self::respond(static fn()=>DeliveryModel::transition((int)Auth::userId(),self::id($params['id']??null),
+            self::id($body['expected_version']??null,true),self::text($body,'status')));
+    }
+
+    public static function cancel(array $params = []): void
+    {
+        self::authorize();
+        $body = Router::jsonBody();
+        self::fields($body, ['expected_version', 'reason']);
+        self::respond(static fn() => DeliveryModel::cancel((int) Auth::userId(), self::id($params['id'] ?? null),
+            self::id($body['expected_version'] ?? null, true), self::text($body, 'reason')));
+    }
+
+    private static function authorize(): void
+    {
+        Auth::requireActiveAccount();
+        Auth::requireRole(['area_manager']);
+        AreaManagerController::requireOperationalArea();
+    }
+
+    private static function id($value, bool $zero = false): int
+    {
+        if ((!is_int($value) && !is_string($value)) || !preg_match('/\A(?:0|[1-9][0-9]*)\z/', (string) $value)
+            || strlen((string) $value) > 10 || (float) $value > 2147483647 || (int) $value < ($zero ? 0 : 1)) {
+            throw new DomainException('Provide valid integer identifiers and expected_version.', 422);
         }
+        return (int) $value;
+    }
 
-        $in     = Router::jsonBody();
-        $status = is_string($in['status'] ?? null) ? $in['status'] : '';
-        if ($message = Validator::oneOf($status, self::STATUSES, 'status')) {
-            Response::error('Please fix the highlighted fields.', 422, ['status' => $message]);
+    private static function text(array $data, string $key): string
+    {
+        if (!isset($data[$key]) || !is_string($data[$key])) throw new DomainException('Provide ' . $key . ' as text.', 422);
+        return $data[$key];
+    }
+
+    private static function fields(array $body, array $allowed): void
+    {
+        if (array_diff(array_keys($body), $allowed)) Response::error('Unexpected assignment fields.', 422);
+    }
+
+    private static function respond(callable $operation): void
+    {
+        try { $result = $operation(); }
+        catch (DomainException $e) { Response::error($e->getMessage(), in_array($e->getCode(), [404, 409, 422], true) ? $e->getCode() : 409); }
+        catch (PDOException $e) {
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) Response::error('Another assignment is being updated. Refresh and try again.', 409);
+            throw $e;
         }
-
-        FixtureState::put(self::BUCKET, (string) $id, $status);
-        Response::ok(self::find($id));
-    }
-
-    /**
-     * GET /profile-extras
-     *
-     * The bio, years of experience and vehicle type shown on the Profile page.
-     * These three sit in a fixture rather than on the profile endpoint because
-     * `delivery_personnel` has no columns for them, unlike `maintenance_techs`
-     * which carries bio/years_experience/specialization. Serving them here
-     * keeps the page free of hardcoded copy without a schema change.
-     */
-    public static function profileExtras(array $params = []): void
-    {
-        $extras = Fixtures::load('profile-extras')[Auth::role() ?? ''] ?? [];
-        Response::ok([
-            'bio'              => $extras['bio'] ?? null,
-            'years_experience' => $extras['years_experience'] ?? null,
-            'vehicle_type'     => $extras['vehicle_type'] ?? null,
-        ]);
-    }
-
-    /**
-     * Every delivery assigned to this driver, in no particular order, with any
-     * status set during this session applied. sortRows() orders them.
-     *
-     * @return array<int,array<string,mixed>>
-     */
-    private static function rows(): array
-    {
-        $changed = FixtureState::bucket(self::BUCKET);
-
-        $rows = array_map(static function (array $row) use ($changed): array {
-            $id = (int) $row['delivery_id'];
-            return [
-                'delivery_id'  => $id,
-                'reference'    => $row['reference'],
-                'equipment'    => $row['equipment'],
-                'icon'         => $row['icon'],
-                'destination'  => $row['destination'],
-                'customer'     => $row['customer'],
-                'vehicle'      => $row['vehicle'],
-                'scheduled_on' => Fixtures::day((int) $row['days_from_now']),
-                'status'       => $changed[(string) $id] ?? $row['status'],
-            ];
-        }, Fixtures::load('deliveries')['rows'] ?? []);
-
-        return $rows;
-    }
-
-    /**
-     * Orders rows by one of self::SORTS, tie-breaking on the id so a row can
-     * never drift between pages when two share a date or a customer.
-     *
-     * @param array<int,array<string,mixed>> $rows
-     * @return array<int,array<string,mixed>>
-     */
-    private static function sortRows(array $rows, string $sort): array
-    {
-        [$field, $direction] = self::SORTS[$sort] ?? self::SORTS[self::DEFAULT_SORT];
-
-        usort($rows, static function (array $a, array $b) use ($field, $direction): int {
-            $order = strcmp((string) $a[$field], (string) $b[$field]) * $direction;
-            return $order !== 0 ? $order : $a['delivery_id'] <=> $b['delivery_id'];
-        });
-
-        return $rows;
-    }
-
-    /** @return array<string,mixed>|null */
-    private static function find(int $id): ?array
-    {
-        foreach (self::rows() as $row) {
-            if ($row['delivery_id'] === $id) {
-                return $row;
-            }
-        }
-        return null;
+        Response::ok($result);
     }
 }

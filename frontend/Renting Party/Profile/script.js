@@ -11,6 +11,9 @@
 
 (function () {
   'use strict';
+  var profileEpoch=EquipifyApi.sessionVersion();
+  function profileActive(){return profileEpoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   var VERIFICATION = {
     verified: { label: 'Verified Partner', badge: 'badge-status--active' },
@@ -44,6 +47,7 @@
   var isEditing = false;
 
   function fill(profile) {
+    if(!profileActive())return;
     saved = profile;
     inputs.businessName.value = profile.business_name || '';
     inputs.ownerName.value = profile.full_name || '';
@@ -80,6 +84,7 @@
   setEditing(false);
 
   EquipifyApi.get('/profile').then(function (res) {
+      if(!profileActive())return;
     if (!res.ok) {
       EquipifyProfile.showFormError(formError, res);
       return;
@@ -118,6 +123,7 @@
       district: inputs.district.value,
       description: inputs.description.value
     }).then(function (res) {
+      if(!profileActive())return;
       saveBtn.innerHTML = originalLabel;
       if (!res.ok) {
         saveBtn.disabled = false;

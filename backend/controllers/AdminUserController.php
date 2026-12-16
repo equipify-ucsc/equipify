@@ -1,76 +1,41 @@
 <?php
-/**
- * Admin: every platform account (except other admins) and the account-status
- * decision — suspend, ban, deactivate or reactivate. Used by the Complaints &
- * Users page's user list and by the Area Managers page. routes.php restricts
- * both endpoints to the admin role.
- */
-
 declare(strict_types=1);
-
 require_once __DIR__ . '/../models/UserModel.php';
-
 final class AdminUserController
 {
-    private const ROLES = [
-        'customer', 'renting_party', 'freelance_worker', 'maintenance_tech',
-        'delivery_personnel', 'area_manager',
-    ];
-
-    private const STATUSES = ['active', 'suspended', 'banned', 'deactivated'];
-
-    /** GET /admin/users?q=&role=&status=&sort=role|status&dir=asc|desc&page=&per_page= */
-    public static function index(array $params = []): void
-    {
-        $filters = [
-            'q'      => ListQuery::search(),
-            'role'   => ListQuery::enum('role', self::ROLES),
-            'status' => ListQuery::enum('status', self::STATUSES),
-        ];
-        $sort    = ListQuery::enum('sort', ['role', 'status']);
-        $dir     = ListQuery::enum('dir', ['asc', 'desc']);
-        $page    = ListQuery::page();
-        $perPage = ListQuery::perPage();
-
-        $total = UserModel::countForAdmin($filters);
-        $rows  = UserModel::pageForAdmin($filters, $sort, $dir, $perPage, ($page - 1) * $perPage);
-
-        Response::ok(ListQuery::envelope($rows, $page, $perPage, $total));
+    private static function actor(): array {
+        $actor = Auth::requireActiveAccount();
+        if ($actor['role'] !== 'admin') Response::error('Admin access required.', 403);
+        return $actor;
     }
-
-    /** POST /admin/users/{id}/status  {status, reason} */
-    public static function updateStatus(array $params = []): void
-    {
-        $adminId = (int) Auth::userId();
-        $userId  = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
-        $user    = $userId === false || $userId < 1 ? null : UserModel::findById($userId);
-        if ($user === null) {
-            Response::error('User not found.', 404);
+    public static function index(array $params = []): void {
+        self::actor();
+        Response::ok(UserModel::operationalUsers());
+    }
+    public static function suspend(array $params): void { self::change($params, 'suspended'); }
+    public static function ban(array $params): void { self::change($params, 'banned'); }
+    public static function history(array $params): void {
+        self::actor();
+        $id = filter_var($params['id'] ?? '', FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        if ($id === false) Response::error('Invalid user ID.', 422);
+        if (!UserModel::findById($id)) Response::error('User not found.', 404);
+        try { $history = UserModel::sanctionHistory($id); }
+        catch (DomainException $e) { Response::error($e->getMessage(), $e->getCode()); }
+        Response::ok($history);
+    }
+    private static function change(array $params, string $status): void {
+        $actor = self::actor();
+        $id = filter_var($params['id'] ?? '', FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) Response::error('Invalid user ID.', 422);
+        $input = Router::jsonBody();
+        $reason = is_string($input['reason'] ?? null) ? trim($input['reason']) : '';
+        if ($reason === '' || mb_strlen($reason, 'UTF-8') > 255) Response::error('Reason must contain 1 to 255 characters.', 422);
+        try { $user = UserModel::sanction($id, (int)$actor['user_id'], $status, $reason); }
+        catch (DomainException $e) { Response::error($e->getMessage(), (int)$e->getCode()); }
+        catch (PDOException $e) {
+            if (in_array((int)($e->errorInfo[1] ?? 0), [1205,1213],true)) Response::error('Concurrent update. Reload and retry.',409);
+            throw $e;
         }
-        if ($user['role'] === 'admin' || (int) $user['user_id'] === $adminId) {
-            Response::error("An admin account's status can't be changed here.", 422);
-        }
-
-        $in     = Router::jsonBody();
-        $status = is_string($in['status'] ?? null) ? trim($in['status']) : '';
-        $reason = is_string($in['reason'] ?? null) ? trim($in['reason']) : '';
-
-        $errors = [];
-        $statusError = Validator::oneOf($status, self::STATUSES, 'status');
-        if ($statusError !== null) {
-            $errors['status'] = $statusError;
-        }
-        if ($status !== 'active') {
-            $reasonError = Validator::required($reason, 'Reason') ?? Validator::maxLength($reason, 255, 'Reason');
-            if ($reasonError !== null) {
-                $errors['reason'] = $reasonError;
-            }
-        }
-        if ($errors !== []) {
-            Response::error('Please fix the highlighted fields.', 422, $errors);
-        }
-
-        UserModel::setAccountStatus((int) $user['user_id'], $status, $reason === '' ? null : $reason, $adminId);
-        Response::ok(UserModel::findForAdmin((int) $user['user_id']));
+        Response::ok($user);
     }
 }

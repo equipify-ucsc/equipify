@@ -25,7 +25,6 @@
      EquipifyRentalTiming.formatShortDate(isoOrDate) '27 Sep'
      EquipifyRentalTiming.formatDate(isoOrDate)      'Sun, 27 Sep 2026'
      EquipifyRentalTiming.formatDateTime(date)       'Sun, 27 Sep, 11:59 PM'
-     EquipifyRentalTiming.resolveMockDeadlines(root) data-*-ago -> data-deadline
      EquipifyRentalTiming.startCountdowns(root, onExpire)
 
    Front-end timing is only a display aid: the backend decides the real
@@ -126,29 +125,6 @@
   }
 
   /**
-   * Mock rows describe when a request was placed or accepted, relative to
-   * now, so the demo countdowns always look live:
-   *   data-placed-ago="<minutes>"    -> response deadline (end of next day)
-   *   data-accepted-ago="<minutes>"  -> payment deadline  (end of next day)
-   *   data-deadline-in="<minutes>"   -> explicit override, handy for testing
-   * Each becomes a data-deadline ISO timestamp on the same element.
-   */
-  function resolveMockDeadlines(root) {
-    var now = Date.now();
-    (root || document).querySelectorAll('[data-placed-ago], [data-accepted-ago], [data-deadline-in]').forEach(function (el) {
-      var deadline;
-      if (el.hasAttribute('data-deadline-in')) {
-        deadline = new Date(now + Number(el.getAttribute('data-deadline-in')) * MINUTE_MS);
-      } else if (el.hasAttribute('data-accepted-ago')) {
-        deadline = deadlineFrom(new Date(now - Number(el.getAttribute('data-accepted-ago')) * MINUTE_MS), PAYMENT_DAYS);
-      } else {
-        deadline = deadlineFrom(new Date(now - Number(el.getAttribute('data-placed-ago')) * MINUTE_MS), RESPONSE_DAYS);
-      }
-      el.setAttribute('data-deadline', deadline.toISOString());
-    });
-  }
-
-  /**
    * Keeps every [data-deadline] countdown under root up to date. Inside each
    * countdown element, [data-countdown-remaining] gets '17h 42m' and
    * [data-countdown-at] gets the absolute deadline. The element gains
@@ -204,7 +180,6 @@
     formatShortDate: formatShortDate,
     formatDate: formatDate,
     formatDateTime: formatDateTime,
-    resolveMockDeadlines: resolveMockDeadlines,
     startCountdowns: startCountdowns
   };
 })();

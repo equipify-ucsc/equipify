@@ -8,8 +8,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../shared/area-manager-display.css">
 </head>
-<body data-require-auth="admin" data-login-url="../Login/index.html">
+<body data-require-auth="admin" data-login-url="../Login/index.html" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -22,7 +23,7 @@
     <div class="topbar-actions">
       <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
       </a>
       <div class="topbar-user">
         <div class="topbar-user-name type-label-md"><span data-user-name>Loading…</span><span class="topbar-user-role">Super Administrator</span></div>
@@ -44,7 +45,7 @@
     <div class="topbar-actions">
       <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
         <span class="icon">notifications</span>
-        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+        <span class="icon-btn-count" data-notification-count hidden></span>
       </a>
       <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar>
         <span class="icon icon-base">person</span>
@@ -103,14 +104,14 @@
         <a class="sidenav-link" href="../Messages/index.html">
           <span class="icon" aria-hidden="true">chat</span>
           <span>Messages</span>
-          <span class="nav-count" data-inbox-count="messages" hidden></span>
+          <span class="nav-count" data-message-count hidden></span>
         </a>
       </li>
       <li>
         <a class="sidenav-link" href="../Notifications/index.html">
           <span class="icon" aria-hidden="true">notifications</span>
           <span>Notifications</span>
-          <span class="nav-count" data-inbox-count="notifications" hidden></span>
+          <span class="nav-count" data-notification-count hidden></span>
         </a>
       </li>
       <li>
@@ -142,18 +143,18 @@
       <div class="admin-grid admin-grid--3">
         <div class="card">
           <p class="stat-card-label">Active Managers</p>
-          <h3 class="stat-card-value" id="statActive">–</h3>
-          <p class="stat-card-trend">Across operational districts</p>
+          <h3 class="stat-card-value" id="statActive">-</h3>
+          <p class="stat-card-trend">Active accounts; assignments listed below</p>
         </div>
         <div class="card">
-          <p class="stat-card-label">Inactive</p>
-          <h3 class="stat-card-value" id="statInactive">–</h3>
-          <p class="stat-card-trend">Suspended or deactivated</p>
+          <p class="stat-card-label">Inactive Managers</p>
+          <h3 class="stat-card-value" id="statInactive">-</h3>
+          <p class="stat-card-trend">Non-active accounts</p>
         </div>
         <div class="card">
           <p class="stat-card-label">Districts Covered</p>
-          <h3 class="stat-card-value" id="statDistricts">–</h3>
-          <p class="stat-card-trend">By active managers, of 25</p>
+          <h3 class="stat-card-value" id="statDistricts">-</h3>
+          <p class="stat-card-trend">Profile districts, not operational areas</p>
         </div>
       </div>
 
@@ -163,7 +164,7 @@
             <span class="icon icon-sm" aria-hidden="true">search</span>
             <input class="search-input" type="text" data-filter-table="managerTable" placeholder="Search managers or districts...">
           </div>
-          <select class="select-filter" id="districtFilter" aria-label="Filter by district">
+          <select class="select-filter" id="districtFilter" aria-label="Filter manager profile district">
             <option value="">All districts</option>
             <option>Ampara</option>
             <option>Anuradhapura</option>
@@ -195,17 +196,57 @@
         <div class="table-wrap">
           <table class="table" id="managerTable">
             <thead>
-              <tr><th>Manager</th><th>District</th><th>Email</th><th>Phone</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Manager</th><th>District</th><th>Assigned Area</th><th>Email</th><th>Phone</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              <tr><td colspan="6">Loading…</td></tr>
+              <tr><td colspan="7">Loading…</td></tr>
             </tbody>
           </table>
         </div>
       </div>
 
+      <section class="card area-management" aria-labelledby="areasTitle">
+        <div class="page-head">
+          <div><h2 class="type-headline-sm" id="areasTitle">Areas</h2><p>Manage operational areas independently of districts.</p></div>
+          <button class="btn-primary" type="button" id="areaCreate">Create Area</button>
+        </div>
+        <p id="areaMessage" role="status" hidden></p>
+        <div class="toolbar">
+          <div class="field"><label for="areaSearch">Search areas</label><input class="search-input" id="areaSearch" type="search" placeholder="Name or description"></div>
+          <div class="field"><label for="areaStatus">Status</label><select class="select-filter" id="areaStatus"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></div>
+          <button class="btn-outline" type="button" id="areaRefresh">Refresh Areas</button>
+        </div>
+        <p id="areaCount" aria-live="polite"></p>
+        <div class="table-wrap area-table-wrap"><table class="table" id="areaTable" aria-labelledby="areasTitle" role="table"><colgroup><col class="area-col-name"><col class="area-col-description"><col class="area-col-status"><col class="area-col-actions"></colgroup><thead role="rowgroup"><tr role="row"><th scope="col">Name</th><th scope="col">Description</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody role="rowgroup"><tr><td colspan="4">Loading areas...</td></tr></tbody></table></div>
+      </section>
     </div>
   </main>
+
+  <div class="modal-backdrop" id="areaModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="areaFormTitle">
+      <div class="modal-head"><h3 class="type-headline-sm" id="areaFormTitle">Create Area</h3><button class="modal-close" type="button" data-area-close aria-label="Close area form"><span class="icon" aria-hidden="true">close</span></button></div>
+      <form id="areaForm">
+        <p id="areaFormError" class="area-error" role="alert" hidden></p>
+        <div class="form-grid">
+          <div class="field field--full"><label class="field-label" for="areaName">Area name</label><input class="input-standard" id="areaName" name="name" maxlength="100" required></div>
+          <div class="field field--full"><label class="field-label" for="areaDescription">Description (optional)</label><textarea class="input-standard" id="areaDescription" name="description" maxlength="5000" rows="4"></textarea></div>
+        </div>
+        <div class="modal-actions"><button class="btn-outline" type="button" data-area-close>Cancel</button><button class="btn-primary" type="submit" id="areaSave">Create Area</button></div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="managerAreaModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="managerAreaTitle">
+      <div class="modal-head"><h3 class="type-headline-sm" id="managerAreaTitle">Assign Area</h3><button class="modal-close" type="button" data-assignment-close aria-label="Close area assignment"><span class="icon" aria-hidden="true">close</span></button></div>
+      <form id="managerAreaForm">
+        <p id="managerAreaContext"></p>
+        <p id="managerAreaError" class="area-error" role="alert" hidden></p>
+        <div class="field"><label class="field-label" for="managerAreaSelect">Area</label><select class="input-standard" id="managerAreaSelect" name="area_id" aria-describedby="managerAreaSelection"><option value="">Unassigned</option></select><p id="managerAreaSelection" role="status"></p></div>
+        <div class="modal-actions"><button class="btn-outline" type="button" data-assignment-close>Cancel</button><button class="btn-primary" id="managerAreaSave" type="submit">Save Assignment</button></div>
+      </form>
+    </div>
+  </div>
 
   <!-- Register area manager modal -->
   <div class="modal-backdrop" id="managerModal">
@@ -275,48 +316,13 @@
     </div>
   </div>
 
-  <!-- Change account status modal -->
-  <div class="modal-backdrop" id="statusModal">
-    <div class="modal">
-      <div class="modal-head">
-        <h3 class="type-headline-sm">Change account status</h3>
-        <button class="modal-close" type="button" data-modal-close aria-label="Close">
-          <span class="icon icon-sm" aria-hidden="true">close</span>
-        </button>
-      </div>
-      <p class="modal-meta" id="statusModalName"></p>
-      <form id="statusForm" novalidate>
-        <p class="field-error" id="statusFormError" role="alert" hidden style="color:#b3261e;margin:12px 0 0;"></p>
-        <div class="form-grid" style="margin-top: 18px;">
-          <div class="field field--full">
-            <label class="field-label" for="statusSelect">Status</label>
-            <select class="input-standard" id="statusSelect" name="status" required>
-              <option value="active">Active</option>
-              <option value="suspended">Suspended</option>
-              <option value="deactivated">Deactivated</option>
-            </select>
-          </div>
-          <div class="field field--full" id="statusReasonField">
-            <label class="field-label" for="statusReason">Reason</label>
-            <textarea class="input-standard" id="statusReason" name="reason" rows="3" maxlength="255" placeholder="Why is this account being suspended or deactivated?"></textarea>
-          </div>
-        </div>
-        <div class="modal-actions" style="margin-top: 20px;">
-          <button class="btn-outline" type="button" data-modal-close>Cancel</button>
-          <button class="btn-primary" type="submit">Save status</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <div class="toast" id="toast"></div>
 
   <script src="../../shared/api.js"></script>
-  <script src="../../shared/session.js?v=2"></script>
+  <script src="../../shared/session.js"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/inbox-mock.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
-  <script src="../../shared/account-status.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="script.js"></script>
+  <script src="areas.js"></script>
+  <script src="../../shared/notifications.js"></script>
 </body>
 </html>

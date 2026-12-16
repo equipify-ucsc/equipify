@@ -224,13 +224,13 @@ final class EquipmentModel
     }
 
     /** Whether customers may currently see this listing. */
-    public static function isPublic(int $equipmentId): bool
+    public static function isPublic(int $equipmentId, bool $lock = false): bool
     {
         $stmt = getDbConnection()->prepare(
             'SELECT 1 FROM equipment e
                JOIN equipment_types t      ON t.type_id = e.type_id
                JOIN equipment_categories c ON c.category_id = t.category_id
-              WHERE e.equipment_id = :id AND ' . self::PUBLIC_WHERE
+              WHERE e.equipment_id = :id AND ' . self::PUBLIC_WHERE . ($lock ? ' FOR UPDATE' : '')
         );
         $stmt->execute([':id' => $equipmentId]);
         return $stmt->fetchColumn() !== false;
@@ -279,6 +279,17 @@ final class EquipmentModel
     {
         $where = [self::PUBLIC_WHERE];
         $bind  = [];
+        // Server-only wishlist filters; public browsing never accepts these keys.
+        if (isset($filters['_wishlist_customer'])) {
+            $where[] = 'EXISTS (SELECT 1 FROM wishlist_items wi WHERE wi.customer_id=:wishlist_customer AND wi.equipment_id=e.equipment_id)';
+            $bind[':wishlist_customer'] = (int)$filters['_wishlist_customer'];
+            $selected = $filters['_wishlist_equipment_ids'] ?? [];
+            if ($selected) {
+                $slots=[];
+                foreach(array_values($selected) as $i=>$value){$slot=':wishlist_equipment_'.$i;$slots[]=$slot;$bind[$slot]=(int)$value;}
+                $where[]='e.equipment_id IN ('.implode(',',$slots).')';
+            }
+        }
 
         if (!empty($filters['category'])) {
             $where[] = 'c.category_id = :category_id';

@@ -10,6 +10,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db_config.php';
+require_once __DIR__ . '/../services/JobOfferMutationService.php';
 
 final class JobBidModel
 {
@@ -70,7 +71,7 @@ final class JobBidModel
      */
     public static function insert(int $jobId, int $workerId, string $amount, ?string $message): int
     {
-        $db   = getDbConnection();
+        return JobOfferMutationService::write($jobId,$workerId,true,static function(PDO $db) use($jobId,$workerId,$amount,$message): int {
         $stmt = $db->prepare(
             'INSERT INTO job_bids (job_id, worker_id, bid_amount_lkr, message)
              VALUES (:job_id, :worker_id, :amount, :message)'
@@ -82,6 +83,7 @@ final class JobBidModel
             ':message'   => $message,
         ]);
         return (int) $db->lastInsertId();
+        });
     }
 
     /** The hired bid. @return bool false when it was already decided */

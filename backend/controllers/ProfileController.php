@@ -26,6 +26,7 @@ require_once __DIR__ . '/../models/RentingPartyModel.php';
 require_once __DIR__ . '/../models/MaintenanceTechModel.php';
 require_once __DIR__ . '/../models/DeliveryPersonnelModel.php';
 require_once __DIR__ . '/../core/Upload.php';
+require_once __DIR__ . '/../services/ProfileMutationService.php';
 
 final class ProfileController
 {
@@ -47,12 +48,14 @@ final class ProfileController
     /** GET /profile */
     public static function show(array $params = []): void
     {
+        Auth::requireActiveAccount();
         Response::ok(self::load((int) Auth::userId(), (string) Auth::role()));
     }
 
     /** PUT /profile */
     public static function update(array $params = []): void
     {
+        Auth::requireActiveAccount();
         $userId  = (int) Auth::userId();
         $role    = (string) Auth::role();
         $in      = Router::jsonBody();
@@ -131,14 +134,17 @@ final class ProfileController
         }
 
         $db = getDbConnection();
-        $db->beginTransaction();
         try {
+            ProfileMutationService::run($userId, $role, function (array $current) use ($userId,$role,$fullName,$phone,$nic,$address,$district,$company,$businessName,$businessAddress,$description,$bio,$experience,$specialization,$ownsNic,$ownsAddress,$ownsDistrict) {
+            $tables=['customer'=>'customers','renting_party'=>'renting_parties','maintenance_tech'=>'maintenance_techs','delivery_personnel'=>'delivery_personnel','area_manager'=>'area_managers','admin'=>'admins'];
+            $sub=getDbConnection()->prepare('SELECT user_id FROM '.$tables[$role].' WHERE user_id=? FOR UPDATE'); $sub->execute([$userId]);
+            if (!$sub->fetchColumn()) throw new DomainException('Role profile is incomplete. Contact support.',409);
             UserModel::updateProfile($userId, [
                 'full_name'    => $fullName,
                 'phone'        => $phone,
-                'nic_number'   => $nic,
-                'address_line' => ($address === '' ? null : $address),
-                'district'     => $district,
+                'nic_number'   => $ownsNic ? $nic : $current['nic_number'],
+                'address_line' => $ownsAddress ? ($address === '' ? null : $address) : $current['address_line'],
+                'district'     => $ownsDistrict ? $district : $current['district'],
             ]);
             if ($role === 'customer') {
                 CustomerModel::updateDetails($userId, $company === '' ? null : $company, $address);
@@ -156,9 +162,9 @@ final class ProfileController
                     'specialization'   => $specialization === '' ? null : $specialization,
                 ]);
             }
-            $db->commit();
+            });
+        } catch (DomainException $e) { Response::error($e->getMessage(), $e->getCode());
         } catch (PDOException $e) {
-            $db->rollBack();
             // Lost a race with another account claiming the same phone/NIC.
             if ($e->getCode() === '23000') {
                 Response::error('Another account already uses this phone number or NIC.', 422);
@@ -172,6 +178,7 @@ final class ProfileController
     /** POST /profile/photo — body {photo: {name, data}}; replaces any earlier photo. */
     public static function uploadPhoto(array $params = []): void
     {
+        Auth::requireActiveAccount();
         $userId   = (int) Auth::userId();
         $in       = Router::jsonBody();
         $prepared = Upload::prepare($in['photo'] ?? null, Upload::IMAGES, self::MAX_PHOTO_BYTES, 'Profile photo');
@@ -179,17 +186,17 @@ final class ProfileController
             Response::error($prepared, 422, ['photo' => $prepared]);
         }
 
-        $old  = UserModel::profilePhotoPath($userId);
         $path = Upload::store($prepared, 'profile-photos');
         try {
-            UserModel::setProfilePhoto($userId, $path);
+            $old=ProfileMutationService::run($userId,(string)Auth::role(),function(array $account)use($userId,$path){
+                UserModel::setProfilePhoto($userId,$path); return $account['profile_photo_url'];
+            });
         } catch (Throwable $e) {
             Upload::discard($path);
+            if ($e instanceof DomainException) Response::error($e->getMessage(),$e->getCode());
             throw $e;
         }
-        if ($old !== null) {
-            Upload::discard($old);
-        }
+        self::discardPhoto($old);
 
         Response::ok(['photo_url' => self::photoUrl($path)]);
     }
@@ -197,29 +204,41 @@ final class ProfileController
     /** DELETE /profile/photo */
     public static function deletePhoto(array $params = []): void
     {
+        Auth::requireActiveAccount();
         $userId = (int) Auth::userId();
-        $old    = UserModel::profilePhotoPath($userId);
-        UserModel::setProfilePhoto($userId, null);
-        if ($old !== null) {
-            Upload::discard($old);
-        }
+        try {
+            $old=ProfileMutationService::run($userId,(string)Auth::role(),function(array $account)use($userId){
+                UserModel::setProfilePhoto($userId,null); return $account['profile_photo_url'];
+            });
+        } catch (DomainException $e) { Response::error($e->getMessage(),$e->getCode()); }
+        self::discardPhoto($old);
         Response::ok(['photo_url' => null]);
     }
 
     /** GET /profile/photo — streams the signed-in user's own photo. */
     public static function showPhoto(array $params = []): void
     {
-        $relative = UserModel::profilePhotoPath((int) Auth::userId());
+        Auth::requireActiveAccount();
+        self::streamAuthorizedPhoto((int) Auth::userId());
+    }
+
+    /** Internal reuse after the calling controller has authorized this exact user. */
+    public static function streamAuthorizedPhoto(int $userId): void
+    {
+        $relative = UserModel::profilePhotoPath($userId);
         $ext      = $relative === null ? '' : strtolower((string) pathinfo($relative, PATHINFO_EXTENSION));
-        $full     = $relative === null ? '' : __DIR__ . '/../storage/' . $relative;
+        $full     = $relative === null ? '' : Upload::root() . '/' . $relative;
 
         // A path that didn't come out of Upload::store(), or a file that has
         // since been removed, is a 404 rather than a leak of the filesystem.
         if ($relative === null
-            || strpos($relative, 'profile-photos/') !== 0
+            || !preg_match('#\Aprofile-photos/[a-f0-9]{32}\.(jpg|png|webp)\z#D', $relative)
             || !Upload::isStoredPath($relative)
             || !isset(self::PHOTO_TYPES[$ext])
             || !is_file($full)
+            || is_link($full)
+            || !str_starts_with((string)realpath($full),(string)realpath(Upload::root().'/profile-photos').DIRECTORY_SEPARATOR)
+            || (new finfo(FILEINFO_MIME_TYPE))->file($full) !== self::PHOTO_TYPES[$ext]
         ) {
             Response::error('Photo not found.', 404);
         }
@@ -227,9 +246,9 @@ final class ProfileController
         header('Content-Type: ' . self::PHOTO_TYPES[$ext]);
         header('Content-Length: ' . (string) filesize($full));
         header('Content-Disposition: inline');
-        // The URL carries ?v=<file name>, so a replaced photo is a new URL and
-        // the old one may be cached; "private" keeps shared caches out of it.
-        header('Cache-Control: private, max-age=86400');
+        // A session-owned resource must not survive account changes in caches.
+        header('Cache-Control: private, no-store');
+        header('Content-Security-Policy: sandbox');
         header('X-Content-Type-Options: nosniff');
         readfile($full);
         exit;
@@ -245,6 +264,11 @@ final class ProfileController
             return null;
         }
         return '/profile/photo?v=' . rawurlencode((string) pathinfo($path, PATHINFO_FILENAME));
+    }
+
+    private static function discardPhoto(?string $path): void
+    {
+        if ($path !== null && preg_match('#\Aprofile-photos/[a-f0-9]{32}\.(jpg|png|webp)\z#D',$path)) Upload::discard($path);
     }
 
     /** The GET /profile shape: common account fields plus the role's own. */
@@ -270,7 +294,11 @@ final class ProfileController
             'photo_url'      => self::photoUrl($account['profile_photo_url']),
         ];
 
-        if ($role === 'customer') {
+        if ($role === 'area_manager') {
+            $stmt=getDbConnection()->prepare('SELECT am.area_id,a.name AS area_name,a.is_active AS area_active FROM area_managers am LEFT JOIN areas a ON a.area_id=am.area_id WHERE am.user_id=?');
+            $stmt->execute([$userId]); $area=$stmt->fetch();
+            $profile += ['area_id'=>isset($area['area_id'])?(int)$area['area_id']:null,'area_name'=>$area['area_name']??null,'area_active'=>!empty($area['area_active'])];
+        } elseif ($role === 'customer') {
             $d = CustomerModel::findDetails($userId) ?? [];
             $fwAvg   = (float) ($d['freelancer_avg_rating'] ?? 0);
             $fwCount = (int) ($d['freelancer_rating_count'] ?? 0);

@@ -1,4 +1,6 @@
 # Equipify
+
+Week 1 migration, security, API and verification notes: [docs/week-1.md](docs/week-1.md).
  
 A B2B equipment rental platform connecting customers, renting parties, and freelance workers across Sri Lanka's construction and industrial sectors.
  
@@ -52,13 +54,13 @@ Equipify uses a **3-tier layered client–server architecture**, with the **MVC 
 
 Example: a customer removes an item from their wishlist.
 
-1. `frontend/Customer/Wishlist/script.js` sends `DELETE /equipify/backend/api/wishlist/42`.
+1. `frontend/Customer/Wishlist/script.js` sends `DELETE /equipify/backend/api/customer/wishlist/42`, where `42` is the equipment ID.
 2. `backend/api/.htaccess` routes the request to `backend/api/index.php`.
 3. `index.php` starts the session and hands the request to the router.
 4. The router finds the matching route in `routes.php`, and `Auth` checks that the user is logged in as a `customer`.
 5. The wishlist controller validates `42` and calls the wishlist model with the user id from the session.
 6. The model runs a prepared `DELETE` through `getDbConnection()`.
-7. `Response` returns `{ "success": true }`, and the page removes the card.
+7. `Response` returns the persisted removal result (`saved: false`, plus whether an owned relation was removed), and the page reloads the real saved-equipment list.
 
 ## Project structure
 
@@ -153,7 +155,7 @@ Afterwards, `docker stop equipify-mysql` and `docker start equipify-mysql` keep 
 
 The database is built step by step from numbered migration files in `schema/`, named `NNN_verb_object.sql` (e.g. `001_create_users.sql`, `003_add_users_status_changed_by_fk.sql`).
 
-- **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
+- **Run in order:** handle `000_create_database.sql` separately, then select only `[0-9][0-9][0-9]_*.sql` in numeric order for a reviewed target. Unnumbered `week*.sql` files are explicitly loaded isolated/review additions, not automatic production migrations. See [schema loading rules](schema/README.md); existing migration/deployment blockers still apply.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`).
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 

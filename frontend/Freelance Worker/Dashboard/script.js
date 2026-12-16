@@ -1,14 +1,9 @@
 /* ==========================================================================
    Equipify — Freelance Worker Dashboard
 
-   Two fetches, no hardcoded rows:
-     GET /freelancer/profile   (real: users + freelance_workers) for the greeting
-       name, rating, verification banner and the availability toggle
-     GET /freelancer/dashboard for the remaining tiles, the earnings chart, the
-       latest offers and the activity feed. The offer and bid figures there are
-       real (they come from the jobs/job_bids tables, same as the Job Offers
-       page); active jobs, earnings and the activity feed are still placeholder
-       until those tables exist
+   Reads the real profile, offer/bid counts and persisted notification activity.
+   Earnings and active-job metrics remain unavailable until their persistence
+   is integrated.
 
    Changing the availability select saves immediately with
    PUT /freelancer/availability, which writes freelance_workers.availability_status.
@@ -16,9 +11,24 @@
 
 (function () {
   'use strict';
+  var epoch=EquipifyApi.sessionVersion();
+  function current(){return epoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   var availabilitySelect = document.getElementById('availabilitySelect');
   var banner = document.getElementById('verificationBanner');
+  function clearDashboard() {
+    ['recentOffers','earningsChart'].forEach(function(id){var node=document.getElementById(id);if(node)node.replaceChildren();});
+    var activity=document.querySelector('#activityTable tbody');if(activity)activity.replaceChildren();
+    document.querySelectorAll('[data-stat]').forEach(function(node){node.textContent='Unavailable';});
+    var earnings=document.getElementById('monthEarnings');if(earnings)earnings.textContent='Unavailable';
+    availabilitySelect.disabled=true;banner.hidden=true;
+  }
+  EquipifyApi.onSessionChange(clearDashboard);
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden){epoch=null;clearDashboard();}
+    else window.location.reload();
+  });
 
   // ---------- Verification banner ----------
   // freelance_workers.verification_status decides both the wording and which
@@ -61,6 +71,7 @@
 
   // ---------- Profile (real data) ----------
   EquipifyApi.get('/freelancer/profile').then(function (res) {
+    if(!current())return;
     if (!res.ok) {
       window.showToast(res.error);
       return;
@@ -87,6 +98,7 @@
     availabilitySelect.disabled = true;
 
     EquipifyApi.put('/freelancer/availability', { availability_status: chosen }).then(function (res) {
+    if(!current())return;
       availabilitySelect.disabled = false;
       window.showToast(res.ok
         ? 'You are now marked as ' + Portal.label('availability', chosen).toLowerCase() + '.'
@@ -94,8 +106,9 @@
     });
   });
 
-  // ---------- Dashboard figures (offers and bids real, the rest placeholder) ----------
+  // ---------- Dashboard figures (real offers, bids and notifications) ----------
   EquipifyApi.get('/freelancer/dashboard').then(function (res) {
+    if(!current())return;
     if (!res.ok) {
       window.showToast(res.error);
       return;
@@ -103,9 +116,9 @@
     var data = res.data;
 
     document.querySelectorAll('[data-stat]').forEach(function (el) {
-      el.textContent = data.stats[el.dataset.stat];
+      el.textContent = data.stats[el.dataset.stat] == null ? 'Unavailable' : data.stats[el.dataset.stat];
     });
-    document.getElementById('monthEarnings').textContent = Portal.money(data.stats.month_earnings);
+    document.getElementById('monthEarnings').textContent = data.stats.month_earnings == null ? 'Unavailable' : Portal.money(data.stats.month_earnings);
 
     renderChart(data.earnings_chart);
     renderOffers(data.recent_offers);
@@ -115,6 +128,7 @@
   function renderChart(weeks) {
     var chart = document.getElementById('earningsChart');
     chart.textContent = '';
+    if(!weeks.length){chart.textContent='Earnings history unavailable.';return;}
     weeks.forEach(function (week) {
       var column = Portal.element('div', 'bar-col');
       var bar = Portal.element('div', 'bar');

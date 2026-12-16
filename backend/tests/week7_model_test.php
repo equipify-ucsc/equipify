@@ -1,0 +1,62 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli')exit;
+require __DIR__.'/week4_fixture.php';week4Safety();
+require __DIR__.'/../models/DeliveryModel.php';require __DIR__.'/../models/MessageModel.php';require __DIR__.'/../services/ProfileMutationService.php';
+require __DIR__.'/../models/UserModel.php';require __DIR__.'/../models/DeliveryPersonnelModel.php';
+$f=week4Fixture();$db=getDbConnection();$ids=$f['ids'];$checks=0;
+function check(bool $ok,string $label):void{global $checks;if(!$ok)throw new RuntimeException('FAILED '.$label);$checks++;}
+function deny(callable $fn,int $status):void{try{$fn();}catch(DomainException $e){check($e->getCode()===$status,'Denial '.$status);return;}throw new RuntimeException('Expected denial');}
+function preference(int $id,bool $enabled,int $version):array{return ProfileMutationService::run($id,UserModel::findById($id)['role'],static fn(array $a)=>NotificationModel::saveMessagePreference($id,$enabled,$version));}
+check(!NotificationModel::preferencesSupported(),'Legacy preferences unavailable');
+$thread=MessageModel::startConversation($ids['customer'],'customer',$ids['delivery_personnel']);$thread=(int)$thread['conversation_id'];
+$first=MessageModel::insert($ids['customer'],$thread,'Synthetic legacy message','customer',str_repeat('a',64));
+check(NotificationModel::unreadCount($ids['delivery_personnel'])===1,'Missing preference table retains original message notices');
+$db->exec(file_get_contents(__DIR__.'/../../schema/week7_notification_preferences.sql'));
+check(NotificationModel::preferencesSupported(),'Approved fresh extension');
+$p=NotificationModel::messagePreference($ids['delivery_personnel']);check($p['enabled']&&$p['version']===0&&$p['source']==='default','No-row default preserves behavior');
+$p=preference($ids['delivery_personnel'],false,0);check(!$p['enabled']&&$p['version']===1,'Opt out persisted');
+deny(fn()=>preference($ids['delivery_personnel'],true,0),409);
+check(preference($ids['delivery_personnel'],false,1)['version']===1,'Current-version no-op does not increment');
+$second=MessageModel::insert($ids['customer'],$thread,'Synthetic opted out message','customer',str_repeat('b',64));
+check($second['body']==='Synthetic opted out message','Opt out does not suppress actual message');
+check(NotificationModel::unreadCount($ids['delivery_personnel'])===1,'Opt out affects future message notice only');
+$before=(int)$db->query('SELECT COUNT(*) FROM notifications')->fetchColumn();
+MessageModel::insert($ids['customer'],$thread,'Synthetic opted out message','customer',str_repeat('b',64));
+check((int)$db->query('SELECT COUNT(*) FROM notifications')->fetchColumn()===$before,'Message retry does not backfill preference-suppressed notice');
+NotificationService::notify($ids['delivery_personnel'],'delivery','Synthetic assignment notice','Synthetic operational event');
+check(NotificationModel::unreadCount($ids['delivery_personnel'])===2,'Operational notice remains unchanged');
+$p=preference($ids['delivery_personnel'],true,1);check($p['version']===2&&$p['enabled'],'Opt back in persisted');
+MessageModel::insert($ids['customer'],$thread,'Synthetic opted in message','customer',str_repeat('c',64));
+check(NotificationModel::unreadCount($ids['delivery_personnel'])===3,'New optional notices resume');
+check(NotificationModel::markRead($ids['driver_two'],(int)$db->query('SELECT notification_id FROM notifications LIMIT 1')->fetchColumn())===0,'Other recipient cannot mark notice');
+check(NotificationModel::markRead($ids['delivery_personnel'],null)===3,'Mark-all preserves saved preferences');
+check(NotificationModel::messagePreference($ids['delivery_personnel'])['enabled'],'Mark-read does not change preference');
+$db->beginTransaction();preference($ids['delivery_personnel'],false,2);$db->rollBack();check(NotificationModel::messagePreference($ids['delivery_personnel'])['version']===2,'Outer preference rollback');
+$before=(int)$db->query('SELECT COUNT(*) FROM messages')->fetchColumn();
+$db->exec("CREATE TRIGGER week7_fail_notice BEFORE INSERT ON notifications FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Synthetic rollback'");
+try{try{MessageModel::insert($ids['customer'],$thread,'Synthetic rollback message','customer',str_repeat('d',64));throw new LogicException('Expected failure');}catch(RuntimeException $e){check((int)$db->query('SELECT COUNT(*) FROM messages')->fetchColumn()===$before,'Failed enabled notice rolls back message');}}finally{$db->exec('DROP TRIGGER week7_fail_notice');}
+$db->exec('ALTER TABLE notification_preferences ADD INDEX week7_user_fk(user_id)');$db->exec('ALTER TABLE notification_preferences DROP PRIMARY KEY');check(!NotificationModel::preferencesSupported(),'Partial preference schema unavailable');$db->exec('ALTER TABLE notification_preferences ADD PRIMARY KEY(user_id,category,channel)');
+$db->exec(file_get_contents(__DIR__.'/../../schema/week4_delivery_personnel_assignment.sql'));
+$m=$ids['area_manager'];$driver=$ids['driver_two'];
+$snapshot=$db->query('SELECT * FROM deliveries')->fetchAll();
+$r=DeliveryPersonnelModel::updateAvailability($m,$driver,'unavailable','available');check($r['changed'],'Approved driver opt out');
+check(DeliveryPersonnelModel::findForManager($driver,$m)['availability_status']==='unavailable','Roster reflects stored availability');
+deny(fn()=>DeliveryPersonnelModel::updateAvailability($m,$driver,'available','available'),409);
+deny(fn()=>DeliveryPersonnelModel::updateAvailability($ids['manager_foreign'],$driver,'available','unavailable'),404);
+deny(fn()=>DeliveryPersonnelModel::updateAvailability($m,$driver,'busy','unavailable'),422);
+deny(fn()=>DeliveryPersonnelModel::updateAvailability($m,$ids['driver_busy'],'available','available'),409);
+deny(fn()=>DeliveryPersonnelModel::updateAvailability($m,$ids['driver_suspended'],'unavailable','available'),409);
+check($db->query('SELECT * FROM deliveries')->fetchAll()===$snapshot,'Availability leaves assignments unchanged');
+$id=week4Delivery($m);$start='2095-01-01T10:00';$end='2095-01-01T11:00';
+deny(fn()=>DeliveryModel::assignPersonnel($m,$id,$driver,$start,$end,0),409);
+DeliveryPersonnelModel::updateAvailability($m,$driver,'available','unavailable');DeliveryModel::assignPersonnel($m,$id,$driver,$start,$end,0);
+deny(fn()=>DeliveryPersonnelModel::updateAvailability($m,$driver,'unavailable','available'),409);
+check(DeliveryPersonnelModel::findForManager($driver,$m)['availability_status']==='available','Future personnel-only hold prevents toggle');
+DeliveryModel::cancel($m,$id,1,'Synthetic test cancellation');
+$db->beginTransaction();DeliveryPersonnelModel::updateAvailability($m,$driver,'unavailable','available');$db->rollBack();check(DeliveryPersonnelModel::findForManager($driver,$m)['availability_status']==='available','Availability outer rollback');
+$db->prepare("UPDATE users SET role='customer' WHERE user_id=?")->execute([$driver]);check(DeliveryPersonnelModel::findForManager($driver,$m)===null,'Wrong-role subtype hidden');$db->prepare("UPDATE users SET role='delivery_personnel' WHERE user_id=?")->execute([$driver]);
+$db->prepare("UPDATE users SET role='customer' WHERE user_id=?")->execute([$m]);check(DeliveryPersonnelModel::allForManager($m)===[],'Wrong-role manager subtype hidden');$db->prepare("UPDATE users SET role='area_manager' WHERE user_id=?")->execute([$m]);
+$f['datadir']=realpath($db->query('SELECT @@datadir')->fetchColumn());$f['thread']=$thread;$f['race_delivery']=week4Delivery($m);
+file_put_contents(__DIR__.'/../../tmp/week7-test-fixture.json',json_encode($f,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+echo "PASS: $checks Week 7 real preferences/message/rollback/availability/eligibility/privacy checks.\n";

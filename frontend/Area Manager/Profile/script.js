@@ -9,6 +9,9 @@
 
 (function () {
   'use strict';
+  var profileEpoch=EquipifyApi.sessionVersion();
+  function profileActive(){return profileEpoch===EquipifyApi.sessionVersion() && !document.hidden;}
+
 
   window.showToast = EquipifyProfile.toast;
 
@@ -46,10 +49,13 @@
   }
 
   function fill(profile) {
+    if(!profileActive())return;
     form.elements.full_name.value = profile.full_name || '';
     form.elements.phone.value = profile.phone || '';
     document.getElementById('profileEmail').value = profile.email || '';
-    EquipifyProfile.fillDistricts(document.getElementById('profileRegion'), profile.district);
+    var assigned=document.getElementById('profileRegion');
+    assigned.textContent=''; assigned.appendChild(new Option(profile.area_name || 'Unassigned',profile.area_id || ''));
+    document.querySelectorAll('[data-manager-area]').forEach(function(el){el.textContent=profile.area_name || 'Unassigned';});
     setText('sideEmail', profile.email);
     setText('sideLastLogin', formatDateTime(profile.last_login_at));
     setText('sideStatus', profile.account_status === 'active' ? 'Active' : profile.account_status);
@@ -57,6 +63,7 @@
   }
 
   EquipifyApi.get('/profile').then(function (res) {
+      if(!profileActive())return;
     if (!res.ok) {
       EquipifyProfile.showFormError(formError, res);
       return;
@@ -81,6 +88,7 @@
       full_name: form.elements.full_name.value,
       phone: form.elements.phone.value
     }).then(function (res) {
+      if(!profileActive())return;
       saveBtn.disabled = false;
       if (!res.ok) {
         EquipifyProfile.showFormError(formError, res);

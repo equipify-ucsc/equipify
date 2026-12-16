@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="../../shared/inbox.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="admin" data-login-url="../Login/index.html">
+<body data-require-auth="admin" data-login-url="../Login/index.html" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -131,7 +131,7 @@
       <div class="page-head">
         <div>
           <h1 class="type-headline-lg page-title">Notifications</h1>
-          <p class="type-body-md page-subtitle">New and escalated complaints, documents to verify and system alerts, newest first.</p>
+          <p class="type-body-md page-subtitle">Persisted notifications, including new and escalated complaints, newest first.</p>
         </div>
         <div class="page-head-actions">
           <button class="btn-outline" type="button" id="markAllReadBtn">
@@ -164,9 +164,8 @@
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
   <script src="../../shared/list.js"></script>
-  <script src="../../shared/inbox-mock.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/notifications.js"></script>
   <script src="script.js"></script>
+
 </body>
 </html>

@@ -48,6 +48,9 @@ final class Router
             }
             if ($route['roles'] !== null) {
                 Auth::requireRole($route['roles']);
+                // A cached session role must not outlive suspension, deletion
+                // or a role change. Controllers still enforce record ownership.
+                Auth::requireActiveAccount();
             }
             $params = array_filter($m, 'is_string', ARRAY_FILTER_USE_KEY);
             call_user_func($route['handler'], $params);

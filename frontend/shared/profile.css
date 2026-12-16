@@ -150,3 +150,21 @@ textarea.input-standard {
 .toast.is-visible {
   display: block;
 }
+
+/* Keep profile columns inside the shell's sidebar allowance at tablet widths. */
+body[data-private-page] .main-content { min-width: 0; width: 100%; }
+body[data-private-page] .content-inner,
+body[data-private-page] .profile-grid > *,
+body[data-private-page] .form-grid > *,
+body[data-private-page] .profile-identity { min-width: 0; }
+body[data-private-page] .profile-name,
+body[data-private-page] .profile-info { overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  body[data-private-page] .main-content { width: calc(100% - var(--sidebar-width)); }
+}
+
+body[data-private-page] .stat-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 90px), 1fr)); }
+body[data-private-page] .stats-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr)); }
+body[data-private-page] .card-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+body[data-private-page] .card-grid > *,
+body[data-private-page] .entity-card-main > * { min-width: 0; overflow-wrap: anywhere; }

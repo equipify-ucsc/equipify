@@ -59,6 +59,8 @@
       </button>
     </div>
     <ul class="sidenav-list">
+      <li><a class="sidenav-link" href="../Messages/index.html"><span class="icon" aria-hidden="true">chat</span><span>Messages</span></a></li>
+      <li><a class="sidenav-link" href="../Complaints/index.html"><span class="icon" aria-hidden="true">flag</span><span>Complaint Management</span></a></li>
       <li>
         <a class="sidenav-link" href="../Dashboard/index.html">
           <span class="icon" aria-hidden="true">dashboard</span>
@@ -135,203 +137,14 @@
   </nav>
 
   <!-- Main Content -->
-  <main class="main-content">
-    <div class="content-inner">
-
-      <!-- Page Header / Controls -->
-      <div class="page-header">
-        <div class="page-title-group">
-          <h2>Rental Requests</h2>
-          <p>Accept or reject new requests before their deadline. Unanswered requests expire automatically.</p>
-        </div>
-
-        <div class="filter-controls">
-          <button class="attention-chip" type="button" id="attentionChip" hidden>
-            <span class="icon" aria-hidden="true">notification_important</span>
-            <span id="attentionText"></span>
-          </button>
-
-          <div class="select-wrapper">
-            <label class="sr-only" for="statusFilter">Filter by status</label>
-            <select id="statusFilter">
-              <option value="all">All Statuses</option>
-              <option value="response">Awaiting Your Response</option>
-              <option value="payment">Awaiting Payment</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="rejected">Rejected</option>
-              <option value="expired">Expired / Cancelled</option>
-            </select>
-            <span class="icon select-arrow" aria-hidden="true">expand_more</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Requests table -->
-      <div class="requests-grid">
-
-        <!-- Left Column: Requests Data Table -->
-        <div class="card table-card">
-          <div class="table-responsive">
-            <table class="rentals-table">
-              <thead>
-                <tr>
-                  <th>CUSTOMER</th>
-                  <th>EQUIPMENT</th>
-                  <th>RENTAL PERIOD</th>
-                  <th>TOTAL</th>
-                  <th>STATUS</th>
-                  <th>ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody id="requestsBody"></tbody>
-            </table>
-            <p class="table-empty" id="tableEmpty" hidden>No requests match this filter.</p>
-          </div>
-
-          <!-- Table Pagination Footer -->
-          <div class="table-footer">
-            <span class="pagination-info" id="paginationInfo"></span>
-            <div class="pagination-controls">
-              <button class="pagination-btn disabled" type="button" disabled>Prev</button>
-              <button class="pagination-btn active" type="button">1</button>
-              <button class="pagination-btn disabled" type="button" disabled>Next</button>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-    </div>
-  </main>
-
-  <!-- Request details -->
-  <div class="modal-backdrop" id="detailsModal">
-    <div class="modal modal--wide" role="dialog" aria-modal="true" aria-labelledby="detailsTitle">
-      <div class="modal-head">
-        <div>
-          <h3 class="modal-title" id="detailsTitle">Request details</h3>
-          <p class="modal-subtitle" id="detailsSubtitle"></p>
-        </div>
-        <button class="modal-close" type="button" data-modal-close aria-label="Close">
-          <span class="icon" aria-hidden="true">close</span>
-        </button>
-      </div>
-
-      <div class="details-status" id="detailsStatus"></div>
-
-      <div class="details-grid">
-        <section>
-          <h4 class="details-heading">Customer</h4>
-          <dl class="details-list">
-            <div><dt>Company</dt><dd id="dCompany"></dd></div>
-            <div><dt>Requested by</dt><dd id="dContact"></dd></div>
-            <div><dt>On-site contact</dt><dd id="dSiteContact"></dd></div>
-          </dl>
-        </section>
-        <section>
-          <h4 class="details-heading">Rental</h4>
-          <dl class="details-list">
-            <div><dt>Equipment</dt><dd id="dEquipment"></dd></div>
-            <div><dt>Dates</dt><dd id="dDates"></dd></div>
-            <div><dt>Units</dt><dd id="dUnits"></dd></div>
-          </dl>
-        </section>
-        <section>
-          <h4 class="details-heading">Handover</h4>
-          <dl class="details-list">
-            <div><dt>Method</dt><dd id="dHandover"></dd></div>
-            <div><dt id="dPlaceLabel">Location</dt><dd id="dPlace"></dd></div>
-            <div><dt>Handover date</dt><dd id="dHandoverDate"></dd></div>
-          </dl>
-        </section>
-        <section>
-          <h4 class="details-heading">Payment</h4>
-          <dl class="details-list">
-            <div><dt>Rental total</dt><dd id="dTotal"></dd></div>
-            <div><dt>Refundable deposit</dt><dd id="dDeposit"></dd></div>
-          </dl>
-        </section>
-      </div>
-
-      <section class="details-notes">
-        <h4 class="details-heading">Notes from the customer</h4>
-        <p id="dNotes"></p>
-      </section>
-
-      <div class="modal-actions" id="detailsActions">
-        <button class="btn-outline" type="button" data-modal-close>Close</button>
-        <button class="btn-outline btn-outline--danger" type="button" id="detailsRejectBtn">Reject</button>
-        <button class="btn-primary" type="button" id="detailsAcceptBtn">Accept Request</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Accept confirmation -->
-  <div class="modal-backdrop" id="acceptModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="acceptTitle">
-      <div class="modal-head">
-        <div>
-          <h3 class="modal-title" id="acceptTitle">Accept this request?</h3>
-          <p class="modal-subtitle" id="acceptSubtitle"></p>
-        </div>
-        <button class="modal-close" type="button" data-modal-close aria-label="Close">
-          <span class="icon" aria-hidden="true">close</span>
-        </button>
-      </div>
-      <p class="modal-text">The customer must pay by <strong id="acceptPayBy"></strong>. These dates are held for them until then. If they don't pay in time, the request is cancelled and the dates are released.</p>
-      <div class="modal-actions">
-        <button class="btn-outline" type="button" data-modal-close>Not Yet</button>
-        <button class="btn-primary" type="button" id="acceptConfirmBtn">
-          <span class="icon icon-sm" aria-hidden="true">check</span> Accept Request
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Reject with a reason -->
-  <div class="modal-backdrop" id="rejectModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rejectTitle">
-      <div class="modal-head">
-        <div>
-          <h3 class="modal-title" id="rejectTitle">Reject this request?</h3>
-          <p class="modal-subtitle" id="rejectSubtitle"></p>
-        </div>
-        <button class="modal-close" type="button" data-modal-close aria-label="Close">
-          <span class="icon" aria-hidden="true">close</span>
-        </button>
-      </div>
-      <form id="rejectForm" novalidate>
-        <div class="field">
-          <label class="field-label" for="rejectReason">Reason</label>
-          <div class="select-wrapper select-wrapper--block">
-            <select id="rejectReason">
-              <option value="">Select a reason</option>
-              <option>Not available on these dates</option>
-              <option>Under maintenance</option>
-              <option>Other</option>
-            </select>
-            <span class="icon select-arrow" aria-hidden="true">expand_more</span>
-          </div>
-          <p class="field-error" id="rejectReasonError">Choose a reason so the customer knows why.</p>
-        </div>
-        <div class="field">
-          <label class="field-label" for="rejectMessage">Message to the customer <span class="optional">(optional)</span></label>
-          <textarea class="input-textarea" id="rejectMessage" rows="3" maxlength="300" placeholder="e.g. It's free from 15 October if that works for you."></textarea>
-        </div>
-        <div class="modal-actions">
-          <button class="btn-outline" type="button" data-modal-close>Cancel</button>
-          <button class="btn-danger" type="submit">Reject Request</button>
-        </div>
-      </form>
-    </div>
-  </div>
+  <main class="main-content"><div class="content-inner"><section class="card"><h1>Rental requests unavailable</h1><p role="status">Approved rental lifecycle integration is not available. No accept or reject action is supported.</p></section></div></main>
 
   <script src="../../shared/api.js"></script>
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/rental-timing.js"></script>
   <script src="script.js"></script>
+  <script src="../../shared/notifications.js"></script>
 </body>
 </html>

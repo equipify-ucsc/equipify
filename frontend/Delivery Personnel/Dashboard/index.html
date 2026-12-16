@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body data-require-auth="delivery_personnel" data-login-url="../Login/index.html">
+<body data-require-auth="delivery_personnel" data-login-url="../Login/index.html" data-private-page>
 
   <!-- Desktop Top Bar -->
   <header class="topbar topbar--desktop">
@@ -63,6 +63,8 @@
       </button>
     </div>
     <ul class="sidenav-list">
+      <li><a class="sidenav-link" href="../Messages/index.html"><span class="icon" aria-hidden="true">chat</span><span>Messages</span></a></li>
+      <li><a class="sidenav-link" href="../Complaints/index.html"><span class="icon" aria-hidden="true">flag</span><span>Complaint Management</span></a></li>
       <li>
         <a class="sidenav-link is-active" href="index.html" aria-current="page">
           <span class="icon" aria-hidden="true">dashboard</span>
@@ -114,54 +116,19 @@
   </nav>
 
   <!-- Main Content -->
-  <main class="main-content">
-    <div class="content-inner">
-
-      <h1 class="type-headline-lg page-title">Dashboard</h1>
-
-      <section class="section">
-        <div class="section-header">
-          <h2 class="type-headline-md">Active Deliveries</h2>
-          <div class="section-tools">
-            <span class="result-count" id="deliveryCount"></span>
-            <label class="sort-control">
-              <span class="sort-control-label">Sort</span>
-              <select class="sort-select" id="deliverySort" aria-label="Sort deliveries">
-                <option value="scheduled_asc">Scheduled: soonest first</option>
-                <option value="scheduled_desc">Scheduled: latest first</option>
-                <option value="customer">Customer A–Z</option>
-                <option value="reference">Reference</option>
-              </select>
-            </label>
-          </div>
-        </div>
-
-        <!-- Filter tabs -->
-        <div class="filter-tabs" role="tablist" aria-label="Filter deliveries by status">
-          <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">All</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="pending_pickup">Pending Pickup</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="in_transit">In Transit</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delayed">Delayed</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delivered">Delivered</button>
-        </div>
-
-        <div class="card-grid" id="delivery-grid"></div>
-
-        <div class="pager" id="deliveryPager"></div>
-
-      </section>
-
-    </div>
-  </main>
+  <main class="main-content"><div class="content-inner">
+    <h1 class="type-headline-lg page-title">Delivery Dashboard</h1>
+    <section class="card" aria-labelledby="driver-unavailable"><h2 id="driver-unavailable" class="type-headline-md">Assigned deliveries unavailable</h2>
+    <p role="status">This dashboard is an unavailable prototype. Driver access to assigned delivery records is not connected yet.</p>
+    <p>Your Area Manager manages delivery schedules. No delivery status changes or handover actions can be saved here.</p>
+    <a class="btn-outline" href="../Profile/index.html">View your profile</a></section>
+  </div></main>
 
   <div class="toast" id="toast"></div>
 
   <script src="../../shared/api.js"></script>
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
-  <script src="../../shared/list.js"></script>
-  <script src="../../shared/inbox-api.js"></script>
-  <script src="../../shared/inbox-badges.js"></script>
-  <script src="script.js"></script>
+  <script src="../../shared/notifications.js"></script>
 </body>
 </html>
