@@ -19,9 +19,11 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/app_config.php';
 require_once __DIR__ . '/../core/Mailer.php';
 require_once __DIR__ . '/../models/UserModel.php';
 require_once __DIR__ . '/../models/PasswordResetModel.php';
+require_once __DIR__ . '/../models/LoginAttemptModel.php';
 
 final class PasswordResetController
 {
@@ -134,6 +136,9 @@ final class PasswordResetController
         // Any other link that was still outstanding dies with the change.
         PasswordResetModel::invalidateForUser($userId);
 
+        // Whoever forgot their password has probably just been locked out too.
+        LoginAttemptModel::clearFailures((string) $reset['email']);
+
         Response::ok([
             'email'   => $reset['email'],
             'role'    => $reset['role'],
@@ -227,23 +232,12 @@ final class PasswordResetController
     /**
      * The absolute URL of the Reset Password page.
      *
-     * Built from the request rather than configured, so it works on
-     * localhost:8000, on XAMPP under /equipify, and anywhere else the project
-     * is dropped. SCRIPT_NAME's folder is .../backend/api; the app root is
-     * whatever sits in front of that.
+     * Built from config/app_config.php and never from the request: a forged
+     * Host header would otherwise send the token to somebody else's site.
      */
     private static function resetUrl(string $token): string
     {
-        $scheme = empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off' ? 'http' : 'https';
-        $host   = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
-
-        $base = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? ''))), '/');
-        if (substr($base, -12) === '/backend/api') {
-            $base = substr($base, 0, -12);
-        }
-
-        return $scheme . '://' . $host . $base
-            . '/frontend/Account/Reset%20Password/index.html?token=' . $token;
+        return appUrl() . '/frontend/Account/Reset%20Password/index.html?token=' . $token;
     }
 
     /** Recorded for the audit trail only; never trusted for a decision. */

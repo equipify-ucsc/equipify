@@ -1,3 +1,6 @@
+# The one public folder of the backend: undo the block in backend/.htaccess.
+Require all granted
+
 # Send every /api/... URL to the front controller (index.php).
 RewriteEngine On
 RewriteCond %{REQUEST_FILENAME} !-f

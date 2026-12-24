@@ -1,0 +1,4 @@
+# Nothing in backend/ is meant to be opened by URL except api/, which has its
+# own .htaccess that lets requests back in. Without this, the fixture files and
+# anything else that is not PHP could be downloaded.
+Require all denied

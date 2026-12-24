@@ -1,0 +1,3 @@
+# SQL files are run from the command line or phpMyAdmin, never by URL. The demo
+# dumps contain password hashes.
+Require all denied
