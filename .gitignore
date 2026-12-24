@@ -14,6 +14,10 @@ config.php
 # with the repo, which is the whole point of encrypting them.
 backend/config/app_key.php
 
+# PayHere merchant secret (docs/payhere-integration.md). Anyone who has it can
+# forge a successful payment.
+backend/config/payhere_config.php
+
 # IDE / editor
 .vscode/
 .idea/
@@ -50,5 +54,6 @@ error_log
 CLAUDE.md
 /Information/
 .claude/
+Equipify_10_Week_Completion_Plan.pdf
 
 dev-router.php

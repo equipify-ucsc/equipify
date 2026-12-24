@@ -6,6 +6,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../models/UserModel.php';
+
 final class Auth
 {
     /** Marks the session as signed in as this user. Call after credentials are verified. */
@@ -42,6 +44,26 @@ final class Auth
     public static function role(): ?string
     {
         return isset($_SESSION['role']) ? (string) $_SESSION['role'] : null;
+    }
+
+    /**
+     * Signs the session out when its account is no longer active, no longer
+     * exists or has changed role. The router calls this on every request, so a
+     * suspension takes effect at once rather than when the session ends.
+     *
+     * The session is emptied, not destroyed, because the request may be a login
+     * that is about to use it.
+     */
+    public static function dropStaleSession(): void
+    {
+        $userId = self::userId();
+        if ($userId === null) {
+            return;
+        }
+        $account = UserModel::findAccess($userId);
+        if ($account === null || $account['account_status'] !== 'active' || $account['role'] !== self::role()) {
+            $_SESSION = [];
+        }
     }
 
     /**

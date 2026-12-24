@@ -1,0 +1,4 @@
+# No folder listings, and nothing that starts with a dot: .git alone would hand
+# out the whole source code and its history.
+Options -Indexes
+RedirectMatch 404 "/\."

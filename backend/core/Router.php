@@ -1,7 +1,8 @@
 <?php
 /**
  * Maps "METHOD /path" to a controller handler, extracts {param} segments and
- * applies the role gate declared in routes.php.
+ * applies the role gate declared in routes.php. Before the gate it drops the
+ * session of an account that has been suspended, banned or deactivated.
  *
  *     $router->add('POST', '/auth/login', [AuthController::class, 'login']);
  *     $router->add('GET', '/wishlist', [WishlistController::class, 'index'], ['customer']);
@@ -46,6 +47,7 @@ final class Router
             if ($route['method'] !== strtoupper($method)) {
                 continue;
             }
+            Auth::dropStaleSession();
             if ($route['roles'] !== null) {
                 Auth::requireRole($route['roles']);
             }

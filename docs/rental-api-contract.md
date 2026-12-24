@@ -4,7 +4,9 @@ Owner: K.W.P.N. Vidmantha · Reviewers: K.T.D. Rangajeewa, T.S.I. Peiris · Week
 
 Every rental page and endpoint from Week 2 onwards is built against this
 document, so the pages and the backend can be written in parallel. The schema
-it describes is `schema/031`–`033` and `055`. After the Week 1 merge, a change
+it describes is `schema/031`–`033` and `055`. Related: [availability](availability-rules.md),
+[agreement template](rental-agreement-template.md), [pricing](pricing-rules.md),
+[PayHere](payhere-integration.md). After the Week 1 merge, a change
 here that touches the schema needs a new migration. Never edit a merged one.
 
 ---
@@ -418,8 +420,8 @@ Shared backend pieces:
 - **`rental_ref`** is set by `RentalModel` right after the INSERT, in the same
   transaction: `CONCAT('RQ-', LPAD(rental_id, 6, '0'))`.
 - **055 `reviews`** expects these primary keys:
-  - `deliveries.delivery_id` (041);
-  - `maintenance_requests.request_id` (040).
+  - `deliveries.delivery_id` (043);
+  - `maintenance_requests.request_id` (030).
 
   Tell Vidmantha if either name changes.
 - **MariaDB 10.4 pitfall** (`explicit_defaults_for_timestamp = OFF`): the

@@ -68,9 +68,18 @@ equipify/
 │   ├── shared/        code shared by many pages (dashboard shell, login/register shell)
 │   └── <Role>/<Page>/ index.html + styles.css + script.js for each page
 ├── backend/           Tier 2: PHP application (Controller + Model)
-└── schema/            Tier 3: numbered MySQL migration files
-    └── dump/          optional demo data, run by hand (not part of the build)
+├── schema/            Tier 3: numbered MySQL migration files
+│   └── dump/          optional demo data, run by hand (not part of the build)
+└── docs/              design documents the code is written against
 ```
+
+| Document | What it fixes |
+|---|---|
+| [rental-api-contract.md](docs/rental-api-contract.md) | Rental states, deadlines, prices, and every rental and wishlist endpoint |
+| [availability-rules.md](docs/availability-rules.md) | How many units of a listing are free on given dates |
+| [rental-agreement-template.md](docs/rental-agreement-template.md) | The agreement text and where each value comes from |
+| [pricing-rules.md](docs/pricing-rules.md) | What the customer pays, commission, earnings, deposit |
+| [payhere-integration.md](docs/payhere-integration.md) | Checkout hash, notify callback, test cards, testing on localhost |
 
 ### Backend
 
@@ -81,6 +90,7 @@ backend/
 │   └── index.php      front controller: the only entry point for the browser
 ├── config/
 │   ├── db_config.php  database settings and getDbConnection()
+│   ├── app_config.php the site's own address, for links in emails
 │   └── app_key.php    encryption key, generated on first use — git ignored, never committed
 ├── core/              small hand-written framework, built once and reused everywhere
 │   ├── Router.php     matches method + URL to a controller method and runs the role check
@@ -118,6 +128,25 @@ Build each feature through every layer on its own `feature/<name>` branch:
 4. `backend/routes.php`: register the endpoint and its allowed roles.
 5. `frontend/<Role>/<Page>/script.js`: call the endpoint and render the result.
 
+### Telling a user something happened
+
+Every module uses the same call, inside the transaction of the change it reports:
+
+```php
+require_once __DIR__ . '/NotificationService.php';
+NotificationService::notify($customerId, 'rental', 'Request accepted',
+    'RQ-000042 was accepted. Sign the agreement and pay by 30 Oct.',
+    '../Rental History/index.html?rental=42');   // a page of the reader's own role, or null
+```
+
+It stores a row in `notifications`. The Notifications pages still show placeholder data until Week 3, when email is added behind the same call.
+
+### Accounts and access
+
+- **Every request** checks that the account is still active. Suspending or banning a user signs them out immediately, wherever they are logged in.
+- **Five wrong passwords** in a row for one email from one IP address lock that pair for 15 minutes (429). A successful password reset unlocks it. To unlock by hand while testing: `DELETE FROM login_attempts;`
+- **Over HTTP**, Apache serves only `frontend/` and `backend/api/`. The rest of `backend/`, `schema/`, folder listings and anything starting with a dot (such as `.git`) are blocked by `.htaccess` files.
+
 ### Running locally
 
 Open pages over HTTP, never by double-clicking the file: `fetch()` and PHP session cookies only work over HTTP. Because the frontend and backend share the same origin, no CORS setup is needed either way.
@@ -130,7 +159,7 @@ Open pages over HTTP, never by double-clicking the file: `fetch()` and PHP sessi
 php -S localhost:8000 -t . dev-router.php
 ```
 
-Then open `http://localhost:8000/frontend/Customer/Login%20&%20Register%20Page/login.html` (or any other page). `dev-router.php` is a development convenience only — Apache uses the committed `.htaccess` files and ignores it.
+Then open `http://localhost:8000/frontend/Customer/Login%20&%20Register%20Page/login.html` (or any other page). `dev-router.php` is a development convenience only — Apache uses the committed `.htaccess` files and ignores it. It is git-ignored, so get a copy from a teammate, and make sure it blocks the same paths. Links in emails use the address in `backend/config/app_config.php`, so also set `EQUIPIFY_APP_URL=http://localhost:8000` in the environment.
 
 You still need a MySQL on `127.0.0.1:3306` matching `backend/config/db_config.php`. Either install MySQL locally, or run one in Docker:
 
@@ -154,7 +183,9 @@ Afterwards, `docker stop equipify-mysql` and `docker start equipify-mysql` keep 
 The database is built step by step from numbered migration files in `schema/`, named `NNN_verb_object.sql` (e.g. `001_create_users.sql`, `003_add_users_status_changed_by_fk.sql`).
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
-- **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`).
+- **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in.
+- **Current:** `001`–`058`. `041`–`058` add areas, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -178,7 +209,8 @@ cat "$(ls -t backend/storage/mail/*.eml | head -1)"
 
 The same line is also logged, so it appears in the terminal running the dev
 server. That folder is blocked over HTTP and gitignored — the files hold live
-reset links. Swapping in a real transport means rewriting `Mailer::send()` and
+reset links. The address in the link comes from `backend/config/app_config.php`,
+never from the request. Swapping in a real transport means rewriting `Mailer::send()` and
 nothing else.
 
 ### Demo data
@@ -186,8 +218,25 @@ nothing else.
 `schema/dump/` holds optional demo data — sample rows for trying the pages out, not part of the numbered build. Run these by hand after the migrations, and skip them entirely on a clean deployment:
 
 ```bash
+mysql -u root -p equipify < dump/demo_full.sql
 mysql -u root -p equipify < dump/jobs_and_bids.sql
 ```
+
+`demo_full.sql` creates one account for every role. They all use the password `Demo2026`:
+
+| Role | Email |
+|---|---|
+| Admin | `demo.admin@equipify.test` |
+| Area manager | `demo.areamanager@equipify.test` |
+| Delivery personnel | `demo.delivery@equipify.test` |
+| Technician | `demo.technician@equipify.test` |
+| Customer | `demo.customer@equipify.test` |
+| Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
+| Freelance worker (verified) | `demo.freelancer@equipify.test` |
+
+Running it again deletes these accounts and creates them afresh. It touches no other account.
+
+`jobs_and_bids.sql` fills the freelance worker pages. It needs a freelance worker registered as `nuwan@example.lk` first, and stops with a foreign key error without one.
 
 ### Connecting from PHP
 

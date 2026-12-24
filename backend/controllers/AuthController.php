@@ -7,6 +7,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../models/UserModel.php';
+require_once __DIR__ . '/../models/LoginAttemptModel.php';
 require_once __DIR__ . '/../services/CustomerRegistrationService.php';
 require_once __DIR__ . '/../services/RentingPartyRegistrationService.php';
 require_once __DIR__ . '/../services/FreelanceWorkerRegistrationService.php';
@@ -22,6 +23,9 @@ final class AuthController
         'Mannar', 'Matale', 'Matara', 'Moneragala', 'Mullaitivu', 'Nuwara Eliya',
         'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya',
     ];
+
+    /** A bcrypt hash of a random string nobody knows, checked when the email has no account. */
+    private const DUMMY_HASH = '$2y$10$BMXebtzO1p69EMsegdGJXe6XILDnDn6oqrkAq5p6FXnagAdooAZrq';
 
     private const MAX_UPLOAD_BYTES = 2097152; // 2 MB per file (both ride in one JSON body)
 
@@ -275,7 +279,7 @@ final class AuthController
         Response::ok(['user_id' => $userId, 'role' => 'freelance_worker', 'full_name' => $fullName], 201);
     }
 
-    /** POST /auth/login */
+    /** POST /auth/login. 429 while the email is locked after too many wrong passwords. */
     public static function login(array $params = []): void
     {
         $in       = Router::jsonBody();
@@ -293,18 +297,34 @@ final class AuthController
             Response::error('Enter your email and password.', 422);
         }
 
+        // The address of the connection itself; forwarding headers are whatever
+        // the caller says they are.
+        $ip = substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+
+        $wait = LoginAttemptModel::secondsLocked($email, $ip);
+        if ($wait > 0) {
+            header('Retry-After: ' . $wait);
+            $minutes = (int) ceil($wait / 60);
+            Response::error(
+                'Too many failed attempts. Try again in ' . $minutes . ($minutes === 1 ? ' minute.' : ' minutes.'),
+                429
+            );
+        }
+
         $user = UserModel::findByEmail($email);
 
         // Verify against a dummy hash for unknown emails so response time doesn't
         // reveal which emails are registered.
-        $hash = $user['password_hash'] ?? password_hash('equipify-dummy-password', PASSWORD_DEFAULT);
+        $hash = $user['password_hash'] ?? self::DUMMY_HASH;
         $valid = password_verify($password, $hash);
 
         // Same message for unknown email, wrong password and accounts of another role.
         if ($user === null || !$valid || $user['role'] !== $role) {
+            LoginAttemptModel::record($email, $user === null ? null : (int) $user['user_id'], $ip, 'invalid_credentials');
             Response::error('Incorrect email or password.', 401);
         }
         if ($user['account_status'] !== 'active') {
+            LoginAttemptModel::record($email, (int) $user['user_id'], $ip, 'inactive_account');
             Response::error('This account is not active. Please contact support.', 403);
         }
 
@@ -312,6 +332,7 @@ final class AuthController
         if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
             UserModel::updatePasswordHash($userId, password_hash($password, PASSWORD_DEFAULT));
         }
+        LoginAttemptModel::record($email, $userId, $ip, null);
         UserModel::touchLastLogin($userId);
         Auth::login($userId, $role);
 
