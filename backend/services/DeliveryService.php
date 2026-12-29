@@ -1,16 +1,49 @@
 <?php
 /**
- * Changes to a delivery that also tell somebody about it.
+ * Every change to a delivery. Each one runs in a transaction that also writes
+ * the delivery_status_log row and tells whoever needs to know.
+ *
+ *   createFromRental()  -> pending, when a rental is paid
+ *   assign()            pending / failed / cancelled -> assigned, or assigned to
+ *                       somebody else (area manager)
+ *   cancel()            pending / assigned / failed -> cancelled (area manager)
+ *   advance()           assigned -> picked_up -> in_transit -> delivered, or
+ *                       failed from any of the first three (delivery person)
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/../models/AreaManagerModel.php';
 require_once __DIR__ . '/../models/DeliveryModel.php';
+require_once __DIR__ . '/../models/DeliveryPersonnelModel.php';
+require_once __DIR__ . '/../models/InspectionModel.php';
+require_once __DIR__ . '/../models/RentalModel.php';
+require_once __DIR__ . '/../models/VehicleModel.php';
+require_once __DIR__ . '/HandoverService.php';
 require_once __DIR__ . '/NotificationService.php';
 
 final class DeliveryService
 {
+    /** Results of assign(), cancel() and advance(). advance() can also return a HandoverService::CODE_ one. */
+    public const DONE          = 'done';
+    public const MOVED_ON      = 'moved_on';
+    public const VEHICLE_TAKEN = 'vehicle_taken';
+    public const PERSON_TAKEN  = 'person_taken';
+    public const NOT_INSPECTED = 'not_inspected';
+
+    /** Statuses an area manager can plan a trip from. */
+    public const ASSIGNABLE = ['pending', 'assigned', 'failed', 'cancelled'];
+
+    /** Statuses an area manager can call a trip off in: not once it is loaded. */
+    public const CANCELLABLE = ['pending', 'assigned', 'failed'];
+
+    /** What the delivery person does next, by status. */
+    public const NEXT = [
+        'assigned'   => 'picked_up',
+        'picked_up'  => 'in_transit',
+        'in_transit' => 'delivered',
+    ];
+
     /**
      * Asks the area manager to deliver a rental that has just been paid. The
      * PayHere callback calls it in the transaction that marks the rental paid
@@ -55,5 +88,313 @@ final class DeliveryService
             );
         }
         return $deliveryId;
+    }
+
+    // -------------------------------------------------------- area manager
+
+    /**
+     * The manager's vehicles and delivery people, each with why it cannot take a
+     * trip in this window ('problem', null = it can).
+     *
+     * @param int $exceptId the trip being planned, which does not block itself
+     * @return array{vehicles:array<int,array<string,mixed>>,people:array<int,array<string,mixed>>}
+     */
+    public static function options(int $managerId, string $from, string $to, int $exceptId): array
+    {
+        $busy     = DeliveryModel::busyBetween($from, $to, $exceptId);
+        $vehicles = [];
+        foreach (VehicleModel::allForManager($managerId) as $v) {
+            if ($v['retired_at'] !== null) {
+                continue;
+            }
+            $id = (int) $v['vehicle_id'];
+            $vehicles[$id] = [
+                'vehicle_id'   => $id,
+                'plate_number' => $v['plate_number'],
+                'vehicle_type' => $v['vehicle_type'],
+                'max_load_kg'  => (int) $v['max_load_kg'],
+                'problem'      => $v['status'] === 'maintenance'
+                    ? 'In maintenance'
+                    : (in_array($id, $busy['vehicles'], true) ? 'On another delivery then' : null),
+            ];
+        }
+
+        $people = [];
+        foreach (DeliveryPersonnelModel::allForManager($managerId) as $p) {
+            if ($p['account_status'] !== 'active') {
+                continue;
+            }
+            $id      = (int) $p['user_id'];
+            $problem = null;
+            if ($p['availability_status'] === 'unavailable') {
+                $problem = 'Unavailable';
+            } elseif ($p['license_expiry'] < substr($to, 0, 10)) {
+                $problem = 'Licence expired by then';
+            } elseif (in_array($id, $busy['people'], true)) {
+                $problem = 'On another delivery then';
+            }
+            $people[$id] = [
+                'user_id'       => $id,
+                'name'          => $p['full_name'],
+                'license_class' => $p['license_class'],
+                'problem'       => $problem,
+            ];
+        }
+        return ['vehicles' => $vehicles, 'people' => $people];
+    }
+
+    /**
+     * Gives a trip a vehicle, a person and a time window, or changes them.
+     *
+     * @param array{vehicle_id:int,delivery_personnel_id:int,scheduled_at:string,scheduled_end_at:string} $plan
+     * @return string DONE, or why nothing was changed
+     */
+    public static function assign(int $deliveryId, int $managerId, array $plan): string
+    {
+        return self::inTransaction(static function () use ($deliveryId, $managerId, $plan): string {
+            // Lock first, then look: two managers' screens can then never both
+            // give the same vehicle or person away.
+            DeliveryModel::lock($deliveryId);
+            VehicleModel::lock($plan['vehicle_id']);
+            DeliveryPersonnelModel::lock($plan['delivery_personnel_id']);
+
+            $before = (array) DeliveryModel::find($deliveryId);
+            if (!in_array($before['status'], self::ASSIGNABLE, true)) {
+                return self::MOVED_ON;
+            }
+            $options = self::options($managerId, $plan['scheduled_at'], $plan['scheduled_end_at'], $deliveryId);
+            $vehicle = $options['vehicles'][$plan['vehicle_id']] ?? null;
+            $person  = $options['people'][$plan['delivery_personnel_id']] ?? null;
+            if ($vehicle === null || $vehicle['problem'] !== null) {
+                return self::VEHICLE_TAKEN;
+            }
+            if ($person === null || $person['problem'] !== null) {
+                return self::PERSON_TAKEN;
+            }
+
+            $wasAssigned = $before['status'] === 'assigned';
+            $changesHand = $wasAssigned && (int) $before['delivery_personnel_id'] !== $plan['delivery_personnel_id'];
+            DeliveryModel::assign($deliveryId, $managerId, $plan);
+            DeliveryModel::logStatus(
+                $deliveryId,
+                (string) $before['status'],
+                'assigned',
+                $managerId,
+                $changesHand ? 'Reassigned from ' . $before['delivery_person_name'] : null
+            );
+            VehicleModel::syncInUse($plan['vehicle_id']);
+            if ($before['vehicle_id'] !== null && (int) $before['vehicle_id'] !== $plan['vehicle_id']) {
+                VehicleModel::syncInUse((int) $before['vehicle_id']);
+            }
+
+            $trip = (array) DeliveryModel::find($deliveryId);
+            if ($changesHand) {
+                self::tellPerson($before, 'Delivery reassigned', 'is now with somebody else. You no longer need to do it.');
+            }
+            self::tellPerson(
+                $trip,
+                $wasAssigned && !$changesHand ? 'Delivery changed' : 'New delivery',
+                'from ' . $trip['pickup_district'] . ' to ' . $trip['dropoff_district'] . ', ' . self::window($trip)
+                    . ', with vehicle ' . $trip['vehicle_plate_number'] . '.'
+            );
+            self::tellCustomer(
+                $trip,
+                $wasAssigned ? 'Delivery changed' : 'Delivery planned',
+                $trip['delivery_person_name'] . ' delivers ' . $trip['equipment_title'] . ' on ' . self::window($trip) . '.'
+            );
+            return self::DONE;
+        });
+    }
+
+    /** @return string DONE, or MOVED_ON when it is already loaded, delivered or cancelled */
+    public static function cancel(int $deliveryId, int $managerId, string $reason): string
+    {
+        return self::inTransaction(static function () use ($deliveryId, $managerId, $reason): string {
+            DeliveryModel::lock($deliveryId);
+            $trip = (array) DeliveryModel::find($deliveryId);
+            if (!in_array($trip['status'], self::CANCELLABLE, true)) {
+                return self::MOVED_ON;
+            }
+            DeliveryModel::setStatus($deliveryId, 'cancelled', $reason);
+            DeliveryModel::logStatus($deliveryId, (string) $trip['status'], 'cancelled', $managerId, $reason);
+
+            if ($trip['vehicle_id'] !== null) {
+                VehicleModel::syncInUse((int) $trip['vehicle_id']);
+            }
+            if ($trip['status'] === 'assigned') {
+                self::tellPerson($trip, 'Delivery cancelled', 'was cancelled. Reason: ' . $reason);
+            }
+            self::tellCustomer(
+                $trip,
+                'Delivery cancelled',
+                'the delivery of ' . $trip['equipment_title'] . ' was cancelled. Reason: ' . $reason
+            );
+            return self::DONE;
+        });
+    }
+
+    // ----------------------------------------------------- delivery person
+
+    /**
+     * The delivery person moves their trip on.
+     *
+     * @param string $to     picked_up, in_transit, delivered or failed
+     * @param string $detail the customer's handover code for delivered, the reason for failed
+     * @return string DONE, or why nothing was changed
+     */
+    public static function advance(int $deliveryId, int $personId, string $to, string $detail = ''): string
+    {
+        return self::inTransaction(static function () use ($deliveryId, $personId, $to, $detail): string {
+            DeliveryModel::lock($deliveryId);
+            // Null when it has just been given to somebody else.
+            $trip = DeliveryModel::findForPerson($deliveryId, $personId);
+            $from = $trip['status'] ?? '';
+            if ($to === 'failed' ? !in_array($from, DeliveryModel::ACTIVE, true) : (self::NEXT[$from] ?? null) !== $to) {
+                return self::MOVED_ON;
+            }
+            if ($trip['trip_type'] !== 'outbound') {
+                throw new LogicException('Return trips are not handled yet (Week 6).');
+            }
+            $rentalId = (int) $trip['rental_id'];
+
+            // The check has to be made while the equipment is still with its owner.
+            if ($to === 'picked_up'
+                && InspectionModel::findByRental($rentalId, InspectionModel::PRE_HANDOVER) === null) {
+                return self::NOT_INSPECTED;
+            }
+            if ($to === 'delivered') {
+                $rental = (array) RentalModel::findForCustomer($rentalId, (int) $trip['customer_id']);
+                $result = HandoverService::useCode($rental, $detail, $personId);
+                if ($result !== HandoverService::CODE_OK) {
+                    return $result;
+                }
+            }
+
+            $reason = $to === 'failed' ? $detail : null;
+            DeliveryModel::setStatus($deliveryId, $to, $reason);
+            DeliveryModel::logStatus($deliveryId, $from, $to, $personId, $reason);
+            if ($to === 'delivered' || $to === 'failed') {
+                VehicleModel::syncInUse((int) $trip['vehicle_id']);
+            }
+            self::tellProgress($trip, $to, $detail);
+            return self::DONE;
+        });
+    }
+
+    /**
+     * 'delivered' needs nothing here: RentalService::markActive() tells both
+     * parties that the rental has started.
+     *
+     * @param array<string,mixed> $trip
+     */
+    private static function tellProgress(array $trip, string $to, string $reason): void
+    {
+        $what = $trip['equipment_title'];
+        if ($to === 'picked_up') {
+            self::tellOwner($trip, 'Equipment collected', $trip['delivery_person_name'] . ' collected ' . $what . '.');
+        } elseif ($to === 'in_transit') {
+            self::tellCustomer(
+                $trip,
+                'Your equipment is on the way',
+                $what . ' is on its way to you. Have your handover code ready: you get it when you confirm the condition check.'
+            );
+        } elseif ($to === 'failed') {
+            // The reason goes last: people rarely end theirs with a full stop.
+            $failed = 'the delivery of ' . $what . ' could not be completed. ';
+            $why    = 'Reason: ' . $reason;
+            foreach (AreaManagerModel::activeInArea((int) $trip['area_id']) as $managerId) {
+                NotificationService::notify(
+                    $managerId,
+                    'delivery',
+                    'Delivery failed',
+                    $trip['delivery_ref'] . ': ' . $failed . 'Plan it again or cancel it. ' . $why,
+                    '../Delivery Assignments/index.html?status=failed'
+                );
+            }
+            self::tellCustomer($trip, 'Delivery failed', $failed . 'Our team will plan it again. ' . $why);
+            self::tellOwner($trip, 'Delivery failed', $failed . $why);
+        }
+    }
+
+    // ------------------------------------------------------------- helpers
+
+    /** The day a trip is due: the day before the rental starts, or the day it ends. @param array<string,mixed> $trip */
+    public static function dueDate(array $trip): string
+    {
+        return $trip['trip_type'] === 'outbound'
+            ? (new DateTimeImmutable((string) $trip['start_date']))->modify('-1 day')->format('Y-m-d')
+            : (string) $trip['end_date'];
+    }
+
+    /** Still going after its window has passed. @param array<string,mixed> $trip */
+    public static function isLate(array $trip): bool
+    {
+        return in_array($trip['status'], DeliveryModel::ACTIVE, true)
+            && new DateTimeImmutable((string) $trip['scheduled_end_at']) < new DateTimeImmutable();
+    }
+
+    /** '4 Nov, 8:00 AM to 12:00 PM' @param array<string,mixed> $trip */
+    private static function window(array $trip): string
+    {
+        $from = new DateTimeImmutable((string) $trip['scheduled_at']);
+        $to   = new DateTimeImmutable((string) $trip['scheduled_end_at']);
+        $sameDay = $from->format('Y-m-d') === $to->format('Y-m-d');
+        return $from->format('j M, g:i A') . ' to ' . $to->format($sameDay ? 'g:i A' : 'j M, g:i A');
+    }
+
+    /** @param array<string,mixed> $trip */
+    private static function tellPerson(array $trip, string $title, string $what): void
+    {
+        NotificationService::notify(
+            (int) $trip['delivery_personnel_id'],
+            'delivery',
+            $title,
+            $trip['delivery_ref'] . ' (' . $trip['equipment_title'] . ') ' . $what,
+            '../Dashboard/index.html'
+        );
+    }
+
+    /** @param array<string,mixed> $trip */
+    private static function tellCustomer(array $trip, string $title, string $what): void
+    {
+        NotificationService::notify(
+            (int) $trip['customer_id'],
+            'delivery',
+            $title,
+            $trip['rental_ref'] . ': ' . $what,
+            '../Rental History/index.html?rental=' . (int) $trip['rental_id']
+        );
+    }
+
+    /** @param array<string,mixed> $trip */
+    private static function tellOwner(array $trip, string $title, string $what): void
+    {
+        NotificationService::notify(
+            (int) $trip['owner_id'],
+            'rental',
+            $title,
+            $trip['rental_ref'] . ': ' . $what,
+            '../Rental Requests/index.html?rental=' . (int) $trip['rental_id']
+        );
+    }
+
+    /**
+     * Commits whatever $work returns: it only writes once nothing stands in the
+     * way, and a wrong handover code has to stay counted.
+     */
+    private static function inTransaction(callable $work): string
+    {
+        $db = getDbConnection();
+        $db->beginTransaction();
+        try {
+            $result = $work();
+            $db->commit();
+            return $result;
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
     }
 }

@@ -11,6 +11,7 @@
  *   reject()                   requested -> rejected
  *   sign()                     accepted -> agreement_signed
  *   markPaid()                 agreement_signed -> paid (only from PaymentService)
+ *   markActive()               paid -> active (only from HandoverService)
  *   expireOverdueDeadlines()   requested / accepted / agreement_signed -> expired
  */
 
@@ -225,6 +226,43 @@ final class RentalService
             throw new LogicException('Mark a rental paid in the transaction that records its payment.');
         }
         return $rental['status'] === 'agreement_signed' && self::transition($rental, 'paid', null, null);
+    }
+
+    /**
+     * The customer has the equipment. HandoverService calls it in the
+     * transaction that uses up the handover code. Tells both parties.
+     *
+     * @param array<string,mixed> $rental  a RentalModel row
+     * @param int                 $actorId who typed the code in
+     * @return bool false when it was not waiting for a handover (nothing is changed)
+     */
+    public static function markActive(array $rental, int $actorId): bool
+    {
+        if (!getDbConnection()->inTransaction()) {
+            throw new LogicException('Mark a rental active in the transaction that uses its handover code.');
+        }
+        if ($rental['status'] !== 'paid' || !self::transition($rental, 'active', $actorId, null)) {
+            return false;
+        }
+
+        $rentalId = (int) $rental['rental_id'];
+        $end      = self::day((string) $rental['end_date']);
+        NotificationService::notify(
+            (int) $rental['customer_id'],
+            'rental',
+            'Rental started',
+            $rental['rental_ref'] . ': you have received ' . $rental['title'] . '. Return it by ' . $end . '.',
+            self::customerLink($rentalId)
+        );
+        NotificationService::notify(
+            (int) $rental['owner_id'],
+            'rental',
+            'Equipment handed over',
+            $rental['rental_ref'] . ': ' . self::customerName($rental) . ' has received ' . $rental['title']
+                . '. The rental is active until ' . $end . '.',
+            self::ownerLink($rentalId)
+        );
+        return true;
     }
 
     /**

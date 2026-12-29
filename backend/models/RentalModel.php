@@ -32,7 +32,7 @@ final class RentalModel
     /** Columns a status change may set along with the status. */
     private const TRANSITION_COLUMNS = ['pay_by', 'reject_reason', 'cancel_reason'];
 
-    /** A rental with its listing and both parties, as RentalController::present() needs it. */
+    /** A rental with its listing, both parties and how far its handover is, as RentalController::present() needs it. */
     private const SELECT =
         "SELECT r.*,
                 e.owner_id, e.title, e.serial_no, e.district AS equipment_district,
@@ -48,7 +48,9 @@ final class RentalModel
                   LIMIT 1) AS payer_invoice_id,
                 rp.business_name, rp.district AS owner_district, ou.phone AS owner_phone,
                 cu.company_name, u.full_name AS customer_name,
-                u.district AS customer_district, u.phone AS customer_phone
+                u.district AS customer_district, u.phone AS customer_phone,
+                ins.created_at AS inspected_at, ins.acknowledged_at,
+                d.delivery_ref, d.status AS delivery_status, d.scheduled_at, d.scheduled_end_at
            FROM rentals r
            JOIN equipment e            ON e.equipment_id = r.equipment_id
            JOIN equipment_types t      ON t.type_id = e.type_id
@@ -56,7 +58,9 @@ final class RentalModel
            JOIN renting_parties rp     ON rp.user_id = e.owner_id
            JOIN users ou               ON ou.user_id = e.owner_id
            JOIN customers cu           ON cu.user_id = r.customer_id
-           JOIN users u                ON u.user_id = r.customer_id";
+           JOIN users u                ON u.user_id = r.customer_id
+      LEFT JOIN inspections ins        ON ins.rental_id = r.rental_id AND ins.inspection_type = 'pre_handover'
+      LEFT JOIN deliveries d           ON d.rental_id = r.rental_id AND d.trip_type = 'outbound'";
 
     /** Whose rentals a query may see. */
     private const OF_CUSTOMER = 'r.customer_id = ?';

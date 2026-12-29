@@ -121,9 +121,10 @@
 
       <section class="section">
         <div class="section-header">
-          <h2 class="type-headline-md">Active Deliveries</h2>
+          <h2 class="type-headline-md">My Deliveries</h2>
           <div class="section-tools">
             <span class="result-count" id="deliveryCount"></span>
+            <input class="search-input" type="search" id="deliverySearch" placeholder="Search deliveries" aria-label="Search by reference, equipment, customer or address">
             <label class="sort-control">
               <span class="sort-control-label">Sort</span>
               <select class="sort-select" id="deliverySort" aria-label="Sort deliveries">
@@ -138,11 +139,13 @@
 
         <!-- Filter tabs -->
         <div class="filter-tabs" role="tablist" aria-label="Filter deliveries by status">
-          <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">All</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="pending_pickup">Pending Pickup</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="in_transit">In Transit</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delayed">Delayed</button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delivered">Delivered</button>
+          <button class="filter-tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">All <span class="filter-tab__count"></span></button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="assigned">To Pick Up <span class="filter-tab__count"></span></button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="picked_up">Picked Up <span class="filter-tab__count"></span></button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="in_transit">In Transit <span class="filter-tab__count"></span></button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delivered">Delivered <span class="filter-tab__count"></span></button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="failed">Failed <span class="filter-tab__count"></span></button>
+          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="cancelled">Cancelled <span class="filter-tab__count"></span></button>
         </div>
 
         <div class="card-grid" id="delivery-grid"></div>
@@ -160,6 +163,7 @@
   <script src="../../shared/session.js?v=2"></script>
   <script src="../../shared/script.js"></script>
   <script src="../../shared/list.js"></script>
+  <script src="../../shared/rental-timing.js"></script>
   <script src="../../shared/inbox-api.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="script.js"></script>

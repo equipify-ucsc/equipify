@@ -118,9 +118,7 @@
   <main class="main-content">
     <div class="content-inner">
 
-      <!-- Everything here is filled by script.js: the personal details from
-           GET /profile, and the bio, experience and vehicle type from
-           GET /profile-extras. -->
+      <!-- Filled by script.js from GET /profile. -->
       <section class="card profile-card">
         <div class="profile-top">
           <div class="profile-identity">
@@ -212,6 +210,18 @@
               <label class="field-label" for="addressLine">Address</label>
               <input class="input-standard" id="addressLine" name="address_line" maxlength="255">
             </div>
+            <div class="field">
+              <label class="field-label" for="yearsExperience">Years of experience</label>
+              <input class="input-standard" id="yearsExperience" name="years_experience" type="number" min="0" max="70" step="1">
+            </div>
+            <div class="field">
+              <label class="field-label" for="vehicleType">Vehicle type you usually drive</label>
+              <input class="input-standard" id="vehicleType" name="vehicle_type" maxlength="100" placeholder="e.g. 6-wheeler flatbed truck">
+            </div>
+            <div class="field field--full">
+              <label class="field-label" for="bio">Bio</label>
+              <textarea class="input-standard" id="bio" name="bio" rows="4" maxlength="2000"></textarea>
+            </div>
           </div>
           <div class="form-actions">
             <button class="btn-outline" type="button" id="cancelEditBtn">Cancel</button>
@@ -229,6 +239,6 @@
   <script src="../../shared/inbox-api.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/profile.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>

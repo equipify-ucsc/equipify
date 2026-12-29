@@ -111,8 +111,11 @@ $router->add('PUT',    '/area-manager/vehicles/{id}',         [VehicleController
 $router->add('DELETE', '/area-manager/vehicles/{id}',         [VehicleController::class, 'destroy'], ['area_manager']);
 $router->add('POST',   '/area-manager/vehicles/{id}/restore', [VehicleController::class, 'restore'], ['area_manager']);
 
-// Area manager: the delivery requests of their area.
-$router->add('GET', '/area-manager/deliveries', [AreaDeliveryController::class, 'index'], ['area_manager']);
+// Area manager: the delivery requests of their area, and who makes each trip.
+$router->add('GET',  '/area-manager/deliveries',              [AreaDeliveryController::class, 'index'],   ['area_manager']);
+$router->add('GET',  '/area-manager/deliveries/{id}/options', [AreaDeliveryController::class, 'options'], ['area_manager']);
+$router->add('POST', '/area-manager/deliveries/{id}/assign',  [AreaDeliveryController::class, 'assign'],  ['area_manager']);
+$router->add('POST', '/area-manager/deliveries/{id}/cancel',  [AreaDeliveryController::class, 'cancel'],  ['area_manager']);
 
 // Freelance worker (equipment operator): own profile, credential documents and
 // portfolio.
@@ -158,6 +161,13 @@ $router->add('POST', '/customer/rentals/{id}/cancel', [RentalController::class, 
 $router->add('GET',  '/customer/rentals/{id}/agreement',      [RentalAgreementController::class, 'show'],    ['customer']);
 $router->add('POST', '/customer/rentals/{id}/agreement/otp',  [RentalAgreementController::class, 'sendOtp'], ['customer']);
 $router->add('POST', '/customer/rentals/{id}/agreement/sign', [RentalAgreementController::class, 'sign'],    ['customer']);
+
+// Handover: the customer confirms the condition check and gets their code (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/inspection',                  [RentalHandoverController::class, 'showInspection'], ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/inspection/photos/{photoId}', [RentalHandoverController::class, 'photo'],          ['customer']);
+$router->add('POST', '/customer/rentals/{id}/inspection/acknowledge',      [RentalHandoverController::class, 'acknowledge'],    ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'showCode'],       ['customer']);
+$router->add('POST', '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'renewCode'],      ['customer']);
 
 // Payments: the PayHere checkout, and PayHere's own call that confirms it, which
 // is public because its signature is checked instead of a session (Peiris).
@@ -219,11 +229,9 @@ $router->add('GET',  '/messaging/contacts',   [MessageController::class, 'contac
 $router->add('GET',  '/complaints',           [ComplaintController::class, 'index'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
 $router->add('POST', '/complaints',           [ComplaintController::class, 'store'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
 
-// Delivery personnel: assigned deliveries, and the three profile fields the
-// delivery_personnel table has no columns for.
-$router->add('GET',  '/deliveries',              [DeliveryController::class, 'index'],         ['delivery_personnel']);
-$router->add('PUT',  '/deliveries/{id}/status',  [DeliveryController::class, 'updateStatus'],  ['delivery_personnel']);
-$router->add('GET',  '/profile-extras',          [DeliveryController::class, 'profileExtras'], ['delivery_personnel']);
+// Delivery personnel: the trips assigned to them (Vidmantha)
+$router->add('GET',  '/delivery-personnel/deliveries',             [DeliveryController::class, 'index'],        ['delivery_personnel']);
+$router->add('POST', '/delivery-personnel/deliveries/{id}/status', [DeliveryController::class, 'updateStatus'], ['delivery_personnel']);
 
 // Maintenance technician: booked appointments.
 $router->add('GET',  '/appointments',             [AppointmentController::class, 'index'],        ['maintenance_tech']);

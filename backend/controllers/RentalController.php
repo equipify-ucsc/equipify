@@ -225,6 +225,20 @@ final class RentalController
                 'can_reject' => !$forCustomer && $status === 'requested',
                 'can_sign'   => $forCustomer && $status === 'accepted',
                 'can_pay'    => $forCustomer && $status === 'agreement_signed',
+                'can_acknowledge' => $forCustomer && $status === 'paid'
+                    && $row['inspected_at'] !== null && $row['acknowledged_at'] === null,
+                // The code itself has an endpoint of its own, for the customer only.
+                'can_see_code'    => $forCustomer && $status === 'paid' && $row['acknowledged_at'] !== null,
+            ],
+            'condition_check'     => $row['inspected_at'] === null ? null : [
+                'recorded_at'     => $row['inspected_at'],
+                'acknowledged_at' => $row['acknowledged_at'],
+            ],
+            'delivery'            => $row['delivery_ref'] === null ? null : [
+                'delivery_ref'     => $row['delivery_ref'],
+                'status'           => $row['delivery_status'],
+                'scheduled_at'     => $row['scheduled_at'],
+                'scheduled_end_at' => $row['scheduled_end_at'],
             ],
             'invoice_id'          => $forCustomer && $row['payer_invoice_id'] !== null
                 ? (int) $row['payer_invoice_id']

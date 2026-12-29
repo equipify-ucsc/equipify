@@ -9,7 +9,7 @@
  *   customer            + company_name, address_line, district
  *   renting_party       + business_name, business_address, district, description
  *   maintenance_tech    + nic_number, address_line, bio, years_experience, specialization
- *   delivery_personnel  + nic_number, address_line
+ *   delivery_personnel  + nic_number, address_line, bio, years_experience, vehicle_type
  * Email, role, account status, ratings and verification are never taken from
  * the request. Area managers and their staff don't edit their district: it is
  * assigned, and staff inherit their area manager's.
@@ -96,7 +96,7 @@ final class ProfileController
         }
 
         // Subtype columns.
-        $company = $businessName = $businessAddress = $description = $bio = $specialization = '';
+        $company = $businessName = $businessAddress = $description = $bio = $specialization = $vehicleType = '';
         $experience = null;
         if ($role === 'customer') {
             $company = self::str($in, 'company_name');
@@ -114,6 +114,13 @@ final class ProfileController
             $experience     = $in['years_experience'] ?? null;
             $checks['bio']              = Validator::maxLength($bio, 2000, 'Bio');
             $checks['specialization']   = Validator::maxLength($specialization, 150, 'Specialization');
+            $checks['years_experience'] = Validator::intRange($experience, 0, 70, 'Years of experience');
+        } elseif ($role === 'delivery_personnel') {
+            $bio         = self::str($in, 'bio');
+            $vehicleType = self::str($in, 'vehicle_type');
+            $experience  = $in['years_experience'] ?? null;
+            $checks['bio']              = Validator::maxLength($bio, 2000, 'Bio');
+            $checks['vehicle_type']     = Validator::maxLength($vehicleType, 100, 'Vehicle type');
             $checks['years_experience'] = Validator::intRange($experience, 0, 70, 'Years of experience');
         }
 
@@ -154,6 +161,12 @@ final class ProfileController
                     'bio'              => $bio === '' ? null : $bio,
                     'years_experience' => ($experience === null || $experience === '') ? null : (int) $experience,
                     'specialization'   => $specialization === '' ? null : $specialization,
+                ]);
+            } elseif ($role === 'delivery_personnel') {
+                DeliveryPersonnelModel::updateDetails($userId, [
+                    'bio'              => $bio === '' ? null : $bio,
+                    'years_experience' => ($experience === null || $experience === '') ? null : (int) $experience,
+                    'vehicle_type'     => $vehicleType === '' ? null : $vehicleType,
                 ]);
             }
             $db->commit();
@@ -315,6 +328,9 @@ final class ProfileController
                 'driving_license_no'  => $d['driving_license_no'] ?? null,
                 'license_class'       => $d['license_class'] ?? null,
                 'license_expiry'      => $d['license_expiry'] ?? null,
+                'bio'                 => $d['bio'] ?? null,
+                'years_experience'    => isset($d['years_experience']) ? (int) $d['years_experience'] : null,
+                'vehicle_type'        => $d['vehicle_type'] ?? null,
                 'availability_status' => $d['availability_status'] ?? null,
             ];
         }

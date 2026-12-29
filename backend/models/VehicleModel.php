@@ -176,6 +176,29 @@ final class VehicleModel
         return $stmt->rowCount() === 1;
     }
 
+    /**
+     * Holds the row until the transaction ends, so two assignments cannot both
+     * take the vehicle.
+     */
+    public static function lock(int $vehicleId): void
+    {
+        getDbConnection()->prepare('SELECT vehicle_id FROM vehicles WHERE vehicle_id = ? FOR UPDATE')
+            ->execute([$vehicleId]);
+    }
+
+    /** in_use while the vehicle has a trip to make, available again when it has none. */
+    public static function syncInUse(int $vehicleId): void
+    {
+        getDbConnection()->prepare(
+            "UPDATE vehicles v
+                SET v.status = IF(EXISTS (SELECT 1 FROM deliveries d
+                                           WHERE d.vehicle_id = v.vehicle_id
+                                             AND d.status IN ('assigned', 'picked_up', 'in_transit')),
+                                  'in_use', 'available')
+              WHERE v.vehicle_id = ? AND v.status <> 'maintenance'"
+        )->execute([$vehicleId]);
+    }
+
     private static function isActive(int $vehicleId, int $managerId): bool
     {
         $stmt = getDbConnection()->prepare(

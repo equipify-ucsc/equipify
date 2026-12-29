@@ -209,7 +209,10 @@ renting party views share everything except the `counterparty` block.
   "reject_reason": null,
   "cancel_reason": null,
   "outcome": null,
-  "actions": { "can_cancel": false, "can_accept": false, "can_reject": false, "can_sign": true, "can_pay": false },
+  "actions": { "can_cancel": false, "can_accept": false, "can_reject": false, "can_sign": true, "can_pay": false,
+               "can_acknowledge": false, "can_see_code": false },
+  "condition_check": null,
+  "delivery": null,
   "invoice_id": null,
   "created_at": "2026-10-28 10:15:00",
   "accepted_at": "2026-10-29 09:02:11",
@@ -238,6 +241,12 @@ renting party views share everything except the `counterparty` block.
   `outcome` field).
 - **`actions`:** the server's decision about which buttons to show, like
   `can_edit` on jobs. The pages never work out the rules themselves.
+- **`condition_check`:** `null` until the renting party has recorded the
+  pre-handover inspection, then `{ "recorded_at", "acknowledged_at" }`.
+- **`delivery`:** Equipify's outbound trip, `null` for a self pickup and before
+  payment: `{ "delivery_ref", "status", "scheduled_at", "scheduled_end_at" }`.
+- **The handover code is never in the rental object.** `can_see_code` tells the
+  customer's pages when to ask for it.
 - **`invoice_id`:** the customer's invoice once the rental is paid. Always
   `null` for the renting party, who has a statement of their own.
 
@@ -379,10 +388,48 @@ An invoice has `invoice_no`, `audience` (`payer` or `payee`), `issued_at`,
 details, and `lines` (`label`, `amount_lkr`) that add up to `total_lkr`. The
 renting party's shows the rental fee less commission.
 
+#### Condition check and handover code (W5)
+Between `paid` and `active`:
+
+1. The renting party records the condition of the equipment
+   (`HandoverService::recordConditionCheck()`). The customer is told.
+2. The customer reads it and confirms it. That issues their 6-digit code, shows
+   it on the rental and emails it.
+3. Whoever hands the equipment over types the code in
+   (`HandoverService::useCode()`), and the rental becomes `active`.
+
+| Method and path | Request | Response | Notes |
+|---|---|---|---|
+| `GET /customer/rentals/{id}/inspection` | — | the condition check | 404 until it is recorded |
+| `GET …/inspection/photos/{photoId}` | — | the image | Only this rental's photos |
+| `POST …/inspection/acknowledge` | `{ "agree": true }` | the rental object | 422 `fields.agree`. 409 when already confirmed, or not `paid` |
+| `GET …/handover-code` | — | `{ "status": "ready", "code": "482913", "expires_at": "…", "used_at": null }` | 404 until the check is confirmed |
+| `POST …/handover-code` | — | `201`, the same with a new code | Only when `locked` or `expired`, else 409 |
+
+Condition check:
+```json
+{ "checklist": [{ "item": "Body and paint", "ok": false, "note": "Scratch on the left side" }],
+  "damage_noted": true, "notes": null,
+  "photos": [{ "photo_id": 3, "url": "/customer/rentals/42/inspection/photos/3", "caption": "Left side" }],
+  "recorded_at": "2026-11-03 16:20:00", "acknowledged_at": null }
+```
+- **`status` of a code:** `ready`, `locked` (5 wrong entries), `expired` or
+  `used`. `code` is `null` unless it is `ready`.
+- It works until the end of `end_date`, so a late handover needs no new one.
+- It is stored encrypted (`core/Crypto.php`), and is never in a notification.
+- A confirmed check must not be changed any more: the damage claim is compared
+  with it.
+
+**For the renting party's side (Rangajeewa).** The form calls
+`recordConditionCheck($rental, $checklist, $damageNoted, $notes, $photos)`, with
+photos already saved by `Upload::store()`. Self pickup calls
+`useCode($rental, $code, $actorId)` in a transaction, and commits it whatever the
+result, because a wrong entry has to stay counted. Until the form exists,
+`php backend/tools/simulate_inspection.php RQ-000042` records a check.
+
 #### Later weeks (paths fixed now, shapes in that week's contract update)
 | Week | Endpoint |
 |---|---|
-| W5 | `GET /customer/rentals/{id}/inspection` (pre-handover), `POST …/inspection/acknowledge`, `GET …/handover-code` |
 | W6 | `POST /customer/rentals/{id}/return-logistics` `{ "return_logistics": "self_return" \| "platform_return" }`, `GET …/damage-claim`, `POST …/damage-claim/accept`, `POST …/damage-claim/dispute` |
 | W7 | `POST /customer/rentals/{id}/change-requests` `{ "type": "extension" \| "early_return", "requested_end_date", "reason" }` |
 
@@ -428,6 +475,17 @@ $router->add('GET',  '/customer/rentals/{id}/agreement',      [RentalAgreementCo
 $router->add('POST', '/customer/rentals/{id}/agreement/otp',  [RentalAgreementController::class, 'sendOtp'], ['customer']);
 $router->add('POST', '/customer/rentals/{id}/agreement/sign', [RentalAgreementController::class, 'sign'],    ['customer']);
 
+// Handover: the customer confirms the condition check and gets their code (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/inspection',                  [RentalHandoverController::class, 'showInspection'], ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/inspection/photos/{photoId}', [RentalHandoverController::class, 'photo'],          ['customer']);
+$router->add('POST', '/customer/rentals/{id}/inspection/acknowledge',      [RentalHandoverController::class, 'acknowledge'],    ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'showCode'],       ['customer']);
+$router->add('POST', '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'renewCode'],      ['customer']);
+
+// Delivery personnel: the trips assigned to them (Vidmantha)
+$router->add('GET',  '/delivery-personnel/deliveries',             [DeliveryController::class, 'index'],        ['delivery_personnel']);
+$router->add('POST', '/delivery-personnel/deliveries/{id}/status', [DeliveryController::class, 'updateStatus'], ['delivery_personnel']);
+
 // Wishlist (Vidmantha)
 $router->add('GET',    '/wishlist',               [WishlistController::class, 'index'],   ['customer']);
 $router->add('GET',    '/wishlist/ids',           [WishlistController::class, 'ids'],     ['customer']);
@@ -452,11 +510,41 @@ Shared backend pieces:
 - **`RentalModel`:** the only SQL on `rentals` and `rental_status_log`.
   Vidmantha and Rangajeewa pair on it in W2.
 - **`RentalService`:** `place()`, `cancel()`, `accept()`, `reject()`, `sign()`,
-  `expireOverdueDeadlines()`, plus the private `transition($rental, $to,
+  `markPaid()`, `markActive()`, `expireOverdueDeadlines()`, plus the private `transition($rental, $to,
   $actorId, $note)`. That helper writes the status, the `*_at` column, and
   the log row together.
 - **`RentalController::present()`:** builds the B.2 object for both
   controllers.
+
+### B.7 Deliveries (W4–W5)
+
+Area manager (role `area_manager`): only trips of their own area, and only their
+own vehicles and delivery people.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /area-manager/deliveries?status=` | — | `{ items, counts, area, page, … }` | — |
+| `GET /area-manager/deliveries/{id}/options?scheduled_at=&scheduled_end_at=` | — | `{ vehicles, people }`, each with a `problem` (`null` = free in that window) | 404, 422 |
+| `POST /area-manager/deliveries/{id}/assign` | `{ "vehicle_id": 3, "delivery_personnel_id": 12, "scheduled_at": "2026-11-04 08:00", "scheduled_end_at": "2026-11-04 12:00" }` | the trip | 404, 422, 409 taken in that window or already on its way |
+| `POST /area-manager/deliveries/{id}/cancel` | `{ "reason" }` | the trip | 404, 422, 409 already loaded or finished |
+
+- `assign` also reassigns, and plans a `failed` or `cancelled` trip again.
+- The window lies between the handover day and `end_date`. A vehicle or person
+  is free when none of their `assigned`, `picked_up` or `in_transit` trips
+  overlaps it. A vehicle is `in_use` while it has such a trip.
+
+Delivery person (role `delivery_personnel`): only the trips assigned to them.
+
+| Method and path | Request | Errors |
+|---|---|---|
+| `GET /delivery-personnel/deliveries?status=&q=&sort=` | — | — |
+| `POST /delivery-personnel/deliveries/{id}/status` | `{ "status": "picked_up" }`, `{ "status": "in_transit" }`, `{ "status": "delivered", "code": "482913" }` or `{ "status": "failed", "reason": "…" }` | 404, 422 `fields.status`, `code`, `reason`, 409 |
+
+- The order is fixed: `assigned` → `picked_up` → `in_transit` → `delivered`.
+  `failed` is possible from the first three. `actions.next` says which one is next.
+- `picked_up` answers 409 until the renting party has recorded the condition check.
+- `delivered` uses up the customer's code and makes the rental `active`, in one
+  transaction. Return trips follow in W6.
 
 ---
 

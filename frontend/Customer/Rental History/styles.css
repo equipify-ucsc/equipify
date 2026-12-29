@@ -258,6 +258,37 @@
   color: var(--color-rejected-fg);
 }
 
+/* ---------- Handover code ---------- */
+.code-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: var(--space-md);
+  padding: 12px var(--space-md);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-active-bg);
+  color: var(--color-active-fg);
+  text-align: center;
+}
+.code-box__label,
+.code-box__hint {
+  font-size: 12px;
+}
+.code-box__hint a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.code-box__value {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+.code-box__value:empty {
+  display: none;
+}
+
 .entity-footer a {
   text-decoration: none;
 }

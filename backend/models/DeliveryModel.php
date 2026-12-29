@@ -3,8 +3,10 @@
  * SQL for the `deliveries` and `delivery_status_log` tables. Only place that
  * reads/writes them.
  *
- * Area manager queries (…ForArea) always filter on area_id, so a manager only
- * ever sees the trips of their own area.
+ * Area manager queries (…ForArea) always filter on area_id and the delivery
+ * person's (…ForPerson) on who the trip is assigned to, so a guessed
+ * delivery_id never reaches somebody else's trip. Status changes go through
+ * DeliveryService, which writes the log row and the notifications with them.
  */
 
 declare(strict_types=1);
@@ -13,15 +15,43 @@ require_once __DIR__ . '/../config/db_config.php';
 
 final class DeliveryModel
 {
+    /** Statuses in which a trip occupies its vehicle and its delivery person. */
+    public const ACTIVE = ['assigned', 'picked_up', 'in_transit'];
+
+    /** Status => the column that records when it was entered ('pending' is created_at). */
+    private const STATUS_TIMES = [
+        'picked_up'  => 'picked_up_at',
+        'in_transit' => 'in_transit_at',
+        'delivered'  => 'delivered_at',
+        'failed'     => 'failed_at',
+        'cancelled'  => 'cancelled_at',
+    ];
+
+    /** Puts finished trips after the ones that still need somebody. */
+    private const FINISHED = "d.status IN ('delivered', 'failed', 'cancelled')";
+
+    /** Sort key of the delivery person's list => ORDER BY. */
+    public const PERSON_SORTS = [
+        'scheduled_asc'  => self::FINISHED . ', d.scheduled_at, d.delivery_id',
+        'scheduled_desc' => 'd.scheduled_at DESC, d.delivery_id DESC',
+        'customer'       => 'customer_name, d.delivery_id',
+        'reference'      => 'd.delivery_id',
+    ];
+
     /** A trip with the rental, both parties, and who is assigned to it. */
     private const SELECT =
-        'SELECT d.*, r.rental_ref, r.units, r.start_date, r.end_date, e.title AS equipment_title,
-                rp.business_name AS owner_name, COALESCE(cu.company_name, u.full_name) AS customer_name,
-                v.plate_number AS vehicle_plate_number, dp.full_name AS delivery_person_name
+        'SELECT d.*, r.rental_ref, r.customer_id, r.units, r.start_date, r.end_date, r.notes AS site_notes,
+                e.owner_id, e.title AS equipment_title, c.icon AS category_icon,
+                rp.business_name AS owner_name, ou.phone AS owner_phone,
+                COALESCE(cu.company_name, u.full_name) AS customer_name,
+                v.plate_number AS vehicle_plate_number, v.vehicle_type, dp.full_name AS delivery_person_name
            FROM deliveries d
            JOIN rentals r          ON r.rental_id = d.rental_id
            JOIN equipment e        ON e.equipment_id = r.equipment_id
+           JOIN equipment_types t  ON t.type_id = e.type_id
+           JOIN equipment_categories c ON c.category_id = t.category_id
            JOIN renting_parties rp ON rp.user_id = e.owner_id
+           JOIN users ou           ON ou.user_id = e.owner_id
            JOIN customers cu       ON cu.user_id = r.customer_id
            JOIN users u            ON u.user_id = r.customer_id
       LEFT JOIN vehicles v         ON v.vehicle_id = d.vehicle_id
@@ -85,6 +115,142 @@ final class DeliveryModel
         return $row === false ? null : $row;
     }
 
+    /** find(), but only a trip of this area. @return array<string,mixed>|null */
+    public static function findForArea(int $deliveryId, int $areaId): ?array
+    {
+        $trip = self::find($deliveryId);
+        return $trip !== null && (int) $trip['area_id'] === $areaId ? $trip : null;
+    }
+
+    /** find(), but only a trip assigned to this delivery person. @return array<string,mixed>|null */
+    public static function findForPerson(int $deliveryId, int $userId): ?array
+    {
+        $trip = self::find($deliveryId);
+        return $trip !== null && (int) $trip['delivery_personnel_id'] === $userId ? $trip : null;
+    }
+
+    /**
+     * Holds the trip until the transaction ends. Read it again after this: only
+     * then is its status certain to stay what it says.
+     */
+    public static function lock(int $deliveryId): void
+    {
+        getDbConnection()->prepare('SELECT delivery_id FROM deliveries WHERE delivery_id = ? FOR UPDATE')
+            ->execute([$deliveryId]);
+    }
+
+    /**
+     * Gives a locked trip a vehicle, a person and a time window. A trip that had
+     * failed or been cancelled starts again; what happened before is in its log.
+     *
+     * @param array{vehicle_id:int,delivery_personnel_id:int,scheduled_at:string,scheduled_end_at:string} $plan
+     */
+    public static function assign(int $deliveryId, int $assignedBy, array $plan): void
+    {
+        getDbConnection()->prepare(
+            "UPDATE deliveries
+                SET status = 'assigned', vehicle_id = :vehicle_id, delivery_personnel_id = :person_id,
+                    scheduled_at = :scheduled_at, scheduled_end_at = :scheduled_end_at,
+                    assigned_by = :assigned_by, assigned_at = CURRENT_TIMESTAMP,
+                    picked_up_at = NULL, in_transit_at = NULL, failed_at = NULL, cancelled_at = NULL,
+                    failure_reason = NULL, cancel_reason = NULL
+              WHERE delivery_id = :id"
+        )->execute([
+            ':vehicle_id'       => $plan['vehicle_id'],
+            ':person_id'        => $plan['delivery_personnel_id'],
+            ':scheduled_at'     => $plan['scheduled_at'],
+            ':scheduled_end_at' => $plan['scheduled_end_at'],
+            ':assigned_by'      => $assignedBy,
+            ':id'               => $deliveryId,
+        ]);
+    }
+
+    /**
+     * Moves a locked trip on. $reason is stored for failed and cancelled.
+     */
+    public static function setStatus(int $deliveryId, string $to, ?string $reason = null): void
+    {
+        $set  = ['status = :to', self::STATUS_TIMES[$to] . ' = CURRENT_TIMESTAMP'];
+        $bind = [':to' => $to, ':id' => $deliveryId];
+        if ($to === 'failed' || $to === 'cancelled') {
+            $set[] = ($to === 'failed' ? 'failure_reason' : 'cancel_reason') . ' = :reason';
+            $bind[':reason'] = $reason;
+        }
+        getDbConnection()->prepare('UPDATE deliveries SET ' . implode(', ', $set) . ' WHERE delivery_id = :id')
+            ->execute($bind);
+    }
+
+    /**
+     * Who and what is already on a trip that overlaps this window. A trip still
+     * on the road after its window has passed counts until now.
+     *
+     * @param int $exceptId the trip being planned
+     * @return array{vehicles:int[],people:int[]}
+     */
+    public static function busyBetween(string $from, string $to, int $exceptId): array
+    {
+        $stmt = getDbConnection()->prepare(
+            "SELECT vehicle_id, delivery_personnel_id
+               FROM deliveries
+              WHERE delivery_id <> ?
+                AND scheduled_at < ?
+                AND ((status = 'assigned' AND scheduled_end_at > ?)
+                     OR (status IN ('picked_up', 'in_transit') AND GREATEST(scheduled_end_at, NOW()) > ?))"
+        );
+        $stmt->execute([$exceptId, $to, $from, $from]);
+        $rows = $stmt->fetchAll();
+        return [
+            'vehicles' => array_map('intval', array_column($rows, 'vehicle_id')),
+            'people'   => array_map('intval', array_column($rows, 'delivery_personnel_id')),
+        ];
+    }
+
+    /**
+     * @param string $status '' = every status
+     * @param string $q      '' = no search; otherwise part of the reference, equipment, customer or address
+     * @param string $sort   a PERSON_SORTS key
+     * @return array<int,array<string,mixed>>
+     */
+    public static function pageForPerson(int $userId, string $status, string $q, string $sort, int $limit, int $offset): array
+    {
+        [$where, $bind] = self::personFilter($userId, $status, $q);
+        $stmt = getDbConnection()->prepare(
+            self::SELECT . ' WHERE ' . $where . '
+              ORDER BY ' . self::PERSON_SORTS[$sort] . '
+              LIMIT ' . $limit . ' OFFSET ' . $offset
+        );
+        $stmt->execute($bind);
+        return $stmt->fetchAll();
+    }
+
+    /** @return array<string,int> status => count of the trips that match $q, only for statuses that have any */
+    public static function statusCountsForPerson(int $userId, string $q): array
+    {
+        [$where, $bind] = self::personFilter($userId, '', $q);
+        $stmt = getDbConnection()->prepare(
+            'SELECT status, COUNT(*) AS n FROM (' . self::SELECT . ' WHERE ' . $where . ') AS mine GROUP BY status'
+        );
+        $stmt->execute($bind);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
+    }
+
+    /** @return array{0:string,1:array<int,int|string>} WHERE and its values */
+    private static function personFilter(int $userId, string $status, string $q): array
+    {
+        $where = 'd.delivery_personnel_id = ?';
+        $bind  = [$userId];
+        if ($status !== '') {
+            $where .= ' AND d.status = ?';
+            $bind[] = $status;
+        }
+        if ($q !== '') {
+            $where .= " AND CONCAT_WS(' ', d.delivery_ref, r.rental_ref, e.title, cu.company_name, u.full_name,
+                                      d.dropoff_address, d.dropoff_district) LIKE ?";
+            $bind[] = '%' . addcslashes($q, '%_\\') . '%';
+        }
+        return [$where, $bind];
+    }
+
     /**
      * Gives an area the pending trips that were waiting for one, now that it
      * covers their pickup district.
@@ -105,14 +271,14 @@ final class DeliveryModel
 
     /**
      * @param string $status '' = every status
-     * @return array<int,array<string,mixed>> the soonest rental first
+     * @return array<int,array<string,mixed>> open trips first, the soonest rental first
      */
     public static function pageForArea(int $areaId, string $status, int $limit, int $offset): array
     {
         $stmt = getDbConnection()->prepare(
-            self::SELECT . ' WHERE d.area_id = ?' . ($status === '' ? '' : ' AND d.status = ?') . '
-              ORDER BY r.start_date, d.delivery_id
-              LIMIT ' . $limit . ' OFFSET ' . $offset
+            self::SELECT . ' WHERE d.area_id = ?' . ($status === '' ? '' : ' AND d.status = ?') . "
+              ORDER BY d.status IN ('delivered', 'cancelled'), r.start_date, d.delivery_id
+              LIMIT " . $limit . ' OFFSET ' . $offset
         );
         $stmt->execute($status === '' ? [$areaId] : [$areaId, $status]);
         return $stmt->fetchAll();

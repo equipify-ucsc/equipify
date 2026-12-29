@@ -40,6 +40,7 @@ require_once __DIR__ . '/../controllers/EquipmentTypeRequestController.php';
 require_once __DIR__ . '/../controllers/WishlistController.php';
 require_once __DIR__ . '/../controllers/RentalController.php';
 require_once __DIR__ . '/../controllers/RentalAgreementController.php';
+require_once __DIR__ . '/../controllers/RentalHandoverController.php';
 require_once __DIR__ . '/../controllers/RentingPartyRentalController.php';
 require_once __DIR__ . '/../controllers/PaymentController.php';
 require_once __DIR__ . '/../controllers/AreaController.php';

@@ -7,8 +7,10 @@
    The server sorts rentals into tabs, says why one ended and which actions are
    allowed; this page only draws that. Payment Due covers signing the agreement
    (../Agreement) and then paying (../Payment): one deadline for both. Upcoming
-   & Active starts once it is paid, and says what happens next and when. The
-   actions on active and completed rentals arrive with their modules.
+   & Active starts once it is paid, and says what happens next and when: confirm
+   the condition check (../Inspection), then read out the handover code shown on
+   the card. The actions on active and completed rentals arrive with their
+   modules.
    ========================================================================== */
 
 (function () {
@@ -87,6 +89,15 @@
     var end = Timing.formatDate(rental.end_date);
     if (rental.status === 'paid') {
       var on = Timing.formatDate(rental.handover_date);
+      var trip = delivery ? rental.delivery : null;
+      if (trip && trip.status === 'cancelled') return ['event_busy', 'The delivery was cancelled. Our team will contact you.'];
+      if (trip && trip.status === 'failed') return ['event_busy', 'The last delivery attempt failed. Our team will plan it again.'];
+      if (trip && trip.status === 'in_transit') return ['local_shipping', 'It is on its way to ' + rental.delivery_address + ', ' + rental.delivery_district + '.'];
+      if (trip && trip.scheduled_at) {
+        return ['local_shipping', 'Delivery planned for ' + Timing.formatDateTime(Timing.parseServerTime(trip.scheduled_at)) +
+          ' to ' + Timing.formatDateTime(Timing.parseServerTime(trip.scheduled_end_at)) + ', to ' +
+          rental.delivery_address + ', ' + rental.delivery_district + '.'];
+      }
       return delivery
         ? ['local_shipping', 'Equipify delivers it on ' + on + ' to ' + rental.delivery_address + ', ' + rental.delivery_district + '.']
         : ['storefront', 'Collect it on ' + on + ' from ' + rental.pickup_address + ', ' + rental.equipment.district + '.'];
@@ -109,6 +120,34 @@
     line.appendChild(icon(iconName));
     line.appendChild(el('span', null, text));
     return line;
+  }
+
+  /**
+   * The handover code, on the card so it is at hand when the equipment arrives.
+   * It is fetched by itself: the rental never carries it.
+   */
+  function codeBox(rental) {
+    var box = el('div', 'code-box');
+    box.setAttribute('aria-live', 'polite');
+    box.appendChild(el('span', 'code-box__label', 'Handover code'));
+    var value = el('span', 'code-box__value', '…');
+    box.appendChild(value);
+    var hint = el('span', 'code-box__hint');
+    box.appendChild(hint);
+
+    EquipifyApi.get('/customer/rentals/' + rental.rental_id + '/handover-code').then(function (res) {
+      value.textContent = res.ok && res.data.code ? res.data.code : '';
+      if (!res.ok) {
+        hint.textContent = res.error;
+      } else if (res.data.code) {
+        hint.textContent = 'Read it out to ' + (rental.logistics === 'platform_delivery' ? 'the delivery person' : rental.counterparty.name) +
+          ' only when the equipment is in front of you.';
+      } else {
+        hint.textContent = (res.data.status === 'locked' ? 'Locked after too many wrong entries. ' : 'This code has run out. ');
+        hint.appendChild(link('', 'Get a new code', '../Inspection/index.html?rental=' + rental.rental_id));
+      }
+    });
+    return box;
   }
 
   function renderCard(rental) {
@@ -151,6 +190,11 @@
     } else if (rental.tab === 'active') {
       var next = nextStep(rental);
       card.appendChild(iconLine('entity-reason' + (rental.status === 'overdue' ? ' entity-reason--overdue' : ''), next[0], next[1]));
+      if (rental.actions.can_acknowledge) {
+        card.appendChild(iconLine('deadline-note', 'fact_check',
+          rental.counterparty.name + ' recorded the condition of the equipment. Confirm it to get your handover code.'));
+      }
+      if (rental.actions.can_see_code) card.appendChild(codeBox(rental));
     } else if (rental.outcome) {
       card.appendChild(iconLine('entity-reason', OUTCOME_ICONS[rental.status], rental.outcome));
     }
@@ -187,6 +231,11 @@
     } else {
       if (rental.actions.can_pay) {
         footer.appendChild(link('btn-primary', 'Pay Now', '../Payment/index.html?rental=' + rental.rental_id));
+      }
+      if (rental.condition_check) {
+        footer.appendChild(link(rental.actions.can_acknowledge ? 'btn-primary' : 'btn-outline',
+          rental.actions.can_acknowledge ? 'Confirm Condition' : 'Condition Check',
+          '../Inspection/index.html?rental=' + rental.rental_id));
       }
       // Every rental that was accepted and is still going has an agreement.
       footer.appendChild(link(rental.actions.can_sign ? 'btn-primary' : 'btn-outline',

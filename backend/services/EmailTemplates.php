@@ -36,6 +36,19 @@ final class EmailTemplates
             . self::signOff();
     }
 
+    /** The one-time code that proves the customer has the equipment. */
+    public static function handoverCode(string $rentalRef, string $title, string $code, string $giveTo): string
+    {
+        return "Your handover code for {$rentalRef}, {$title}:\n"
+            . "\n"
+            . "    {$code}\n"
+            . "\n"
+            . "Read it out to {$giveTo} when the equipment is in front of you, and not\n"
+            . "before: entering it confirms that you have received it and starts the rental.\n"
+            . "You can also see the code on the rental in your Rental History.\n"
+            . self::signOff();
+    }
+
     private static function signOff(): string
     {
         return "\n-- Equipify\n";

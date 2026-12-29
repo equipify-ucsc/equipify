@@ -41,6 +41,6 @@ Each step above that passed also stored its notification and email.
 
 | # | What | Owner |
 |---|---|---|
-| 1 | The Delivery Assignments page is static, and there is no `POST /area-manager/deliveries/{id}/assign`. M1 is not complete without it. | Dishanthan |
+| 1 | The Delivery Assignments page is static, and there is no `POST /area-manager/deliveries/{id}/assign`. M1 is not complete without it. **Fixed in Week 5** (K.W.P.N. Vidmantha). | Dishanthan |
 | 2 | Not yet tried against PayHere's real sandbox: needs a merchant account and `payhere_config.php`. | Peiris |
 | 3 | Fixed: `demo_full.sql` could not be run again once a demo rental had been paid. | Vidmantha |

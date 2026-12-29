@@ -185,8 +185,8 @@ The database is built step by step from numbered migration files in `schema/`, n
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
-- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `059_create_area_districts.sql` the admin's Area Managers page does not load.
-- **Current:** `001`–`059`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `060_add_profile_to_delivery_personnel.sql` the Delivery Personnel profile does not load.
+- **Current:** `001`–`060`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -254,6 +254,27 @@ Area Managers page. When a platform-delivery rental is paid,
 that covers the pickup district. If no area does, the admins are told and the
 request waits until one is given that district.
 
+The area manager then picks a vehicle, a delivery person and a time window on the
+Delivery Assignments page. The delivery person moves the trip on from their
+Dashboard: picked up, in transit, then delivered or failed.
+
+### Handover
+
+A paid rental becomes active in three steps:
+
+1. The renting party records the condition of the equipment. Their form is not
+   built yet, so for now do it by hand:
+   `php -d extension=sodium backend/tools/simulate_inspection.php RQ-000042`
+   (add `damage` for a check with existing damage).
+2. The customer confirms it (Rental History → Confirm Condition) and gets a
+   6-digit handover code, on the rental card and by email.
+3. The delivery person types that code in to complete the delivery.
+
+**This needs PHP's `sodium` extension**, as freelancer payout methods do: both are
+stored encrypted. XAMPP ships it switched off. Remove the `;` in front of
+`extension=sodium` in `C:/xampp/php/php.ini` and restart Apache. Without it,
+confirming a condition check answers "Something went wrong".
+
 ### Demo data
 
 `schema/dump/` holds optional demo data — sample rows for trying the pages out, not part of the numbered build. Run these by hand after the migrations, and skip them entirely on a clean deployment:
@@ -275,7 +296,7 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due).
+The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to.
 
 Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 

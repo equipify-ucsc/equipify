@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 059_create_area_districts.sql applied.
+-- It needs every migration up to 060_add_profile_to_delivery_personnel.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --
@@ -28,10 +28,10 @@
 -- listings the demo renting party owns and every rental that involves either,
 -- before creating them again. No other account is read or written. The deletes
 -- run in foreign-key order, because several FKs are ON DELETE RESTRICT:
--- ledger entries and invoices before their payment, payments, agreements and
--- deliveries before their rental, rentals before their listing and customer,
--- listings before their owner,
--- staff before the area manager who registered them, the area manager before
+-- ledger entries and invoices before their payment, payments, agreements,
+-- deliveries, condition checks and handover codes before their rental, rentals
+-- before their listing and customer, listings before their owner, staff and
+-- vehicles before the area manager who registered them, the area manager before
 -- the admin.
 --
 -- The area manager and the staff belong to one demo area, 'Demo Western Area'.
@@ -59,6 +59,16 @@ DELETE d FROM deliveries d
   JOIN equipment e ON e.equipment_id = r.equipment_id
  WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
 
+-- The photos of a condition check go with it (ON DELETE CASCADE).
+DELETE i FROM inspections i
+  JOIN rentals r   ON r.rental_id = i.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+DELETE h FROM handover_codes h
+  JOIN rentals r   ON r.rental_id = h.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+
 DELETE a FROM rental_agreements a
   JOIN rentals r   ON r.rental_id = a.rental_id
   JOIN equipment e ON e.equipment_id = r.equipment_id
@@ -72,6 +82,7 @@ DELETE FROM wishlists WHERE equipment_id IN (SELECT equipment_id FROM equipment 
 DELETE FROM equipment WHERE owner_id = @old_rp;
 
 DELETE FROM users WHERE email IN ('demo.delivery@equipify.test', 'demo.technician@equipify.test');
+DELETE FROM vehicles WHERE managed_by = (SELECT user_id FROM users WHERE email = 'demo.areamanager@equipify.test');
 DELETE FROM users WHERE email = 'demo.areamanager@equipify.test';
 DELETE FROM users
  WHERE email IN (
@@ -94,7 +105,7 @@ SET @admin = LAST_INSERT_ID();
 INSERT INTO admins (user_id) VALUES (@admin);
 
 -- ----------------------------------------------------------------------
--- 2. One area, its manager, and the field staff they registered
+-- 2. One area, its manager, and the field staff and vehicles they registered
 
 INSERT INTO areas (name, description) VALUES
     ('Demo Western Area', 'Colombo, Gampaha and Kalutara districts.');
@@ -111,8 +122,14 @@ INSERT INTO area_managers (user_id, area_id, registered_by) VALUES (@am, @area, 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.delivery@equipify.test', @pw, 'delivery_personnel', 'Sunil Ranasinghe', '+94709000003', '199011200003', '7 High Level Road', 'Colombo');
 SET @dp = LAST_INSERT_ID();
-INSERT INTO delivery_personnel (user_id, area_id, registered_by, driving_license_no, license_class, license_expiry) VALUES
-    (@dp, @area, @am, 'DEMO000003', 'B', DATE_ADD(CURDATE(), INTERVAL 3 YEAR));
+INSERT INTO delivery_personnel (user_id, area_id, registered_by, driving_license_no, license_class, license_expiry,
+                                bio, years_experience, vehicle_type) VALUES
+    (@dp, @area, @am, 'DEMO000003', 'CE', DATE_ADD(CURDATE(), INTERVAL 3 YEAR),
+     'Moves heavy equipment to construction and industrial sites across the Western Province.', 5, '6-wheeler flatbed truck');
+
+INSERT INTO vehicles (managed_by, plate_number, vehicle_type, max_load_kg, cargo_length_m, cargo_width_m) VALUES
+    (@am, 'WP-DEM-0001', 'low_bed_trailer', 25000, 9.00, 2.80),
+    (@am, 'WP-DEM-0002', 'flatbed', 8000, 6.00, 2.40);
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.technician@equipify.test', @pw, 'maintenance_tech', 'Pradeep Kumara', '+94709000004', '198705600004', '22 Kandy Road', 'Gampaha');
