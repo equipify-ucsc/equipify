@@ -138,6 +138,19 @@ $router->add('GET',    '/customer/jobs/{id}/bids',     [JobController::class, 'b
 $router->add('POST',   '/customer/jobs/{id}/hire',     [JobController::class, 'hire'],     ['customer']);
 $router->add('POST',   '/customer/jobs/{id}/complete', [JobController::class, 'complete'], ['customer']);
 
+// Rentals: customer side (Vidmantha). See docs/rental-api-contract.md, part B.
+$router->add('POST', '/customer/rentals/quote',       [RentalController::class, 'quote'],  ['customer']);
+$router->add('GET',  '/customer/rentals',             [RentalController::class, 'index'],  ['customer']);
+$router->add('POST', '/customer/rentals',             [RentalController::class, 'store'],  ['customer']);
+$router->add('GET',  '/customer/rentals/{id}',        [RentalController::class, 'show'],   ['customer']);
+$router->add('POST', '/customer/rentals/{id}/cancel', [RentalController::class, 'cancel'], ['customer']);
+
+// Wishlist (Vidmantha)
+$router->add('GET',    '/wishlist',               [WishlistController::class, 'index'],   ['customer']);
+$router->add('GET',    '/wishlist/ids',           [WishlistController::class, 'ids'],     ['customer']);
+$router->add('POST',   '/wishlist',               [WishlistController::class, 'store'],   ['customer']);
+$router->add('DELETE', '/wishlist/{equipmentId}', [WishlistController::class, 'destroy'], ['customer']);
+
 // Freelance worker: the published jobs, their own bids, and declines.
 // No "accept" route: an operator competes for a job by bidding, and it is the
 // customer who awards it. Declining only marks the offer Declined for them.

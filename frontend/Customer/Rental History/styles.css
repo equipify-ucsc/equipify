@@ -61,14 +61,8 @@
   color: var(--color-teal);
 }
 
-.filter-empty {
-  text-align: center;
-  padding: 48px var(--space-lg);
-  color: var(--color-on-surface-variant);
-  font-size: 15px;
-  background-color: var(--color-surface-container-lowest);
-  border: 1px dashed var(--color-outline-variant);
-  border-radius: var(--radius-lg);
+.filter-tab__count {
+  font-weight: 400;
 }
 
 /* ---------- Entity card (rental record) ---------- */
@@ -318,6 +312,35 @@
   margin-top: var(--space-md);
   font-size: 14px;
   color: var(--color-on-surface);
+}
+
+.modal-label {
+  display: block;
+  margin: var(--space-md) 0 var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.modal-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-on-surface);
+  resize: vertical;
+}
+.modal-input:focus {
+  outline: none;
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+
+.modal-error {
+  margin-top: var(--space-xs);
+  font-size: 13px;
+  color: var(--color-rejected-fg);
 }
 
 .modal-actions {

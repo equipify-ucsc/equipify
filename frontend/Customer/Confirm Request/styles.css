@@ -354,6 +354,11 @@ select.input-standard {
   margin: var(--space-xs) 0 0 28px;
 }
 
+.form-error {
+  margin-top: var(--space-md);
+  font-size: 14px;
+}
+
 .form-actions {
   display: flex;
   flex-wrap: wrap;

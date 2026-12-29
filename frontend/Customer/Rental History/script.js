@@ -1,11 +1,12 @@
 /* ==========================================================================
    Equipify — Customer Rental History
-   Status filter tabs, live request deadlines and the cancel-request dialog
-   (vanilla JS, no dependencies). Mobile navigation drawer behavior lives in
-   ../../shared/script.js; deadline rules in ../../shared/rental-timing.js.
+   Status filter tabs over GET /customer/rentals, live request deadlines and
+   the cancel-request dialog. Mobile navigation drawer behavior lives in
+   ../../shared/script.js; deadline helpers in ../../shared/rental-timing.js.
 
-   UI only for now: the cards are mock data, and cancelling or expiring a
-   request only changes the page. The rentals module will load the real list.
+   The server sorts rentals into tabs, says why one ended and which actions are
+   allowed; this page only draws that. Signing and paying (Payment Due), and
+   the actions on active and completed rentals, arrive with their modules.
    ========================================================================== */
 
 (function () {
@@ -14,48 +15,23 @@
   var Timing = window.EquipifyRentalTiming;
   var tabs = document.querySelectorAll('.filter-tab');
   var grid = document.getElementById('rental-history-grid');
-  var noResults = document.getElementById('rental-history-no-results');
   var countLabel = document.getElementById('rental-history-count');
 
-  if (!tabs.length || !grid) return;
-
-  var activeFilter = 'all';
-
-  /* ---- Status filter tabs ---- */
-
-  function applyFilter() {
-    var visibleCount = 0;
-
-    grid.querySelectorAll('.entity-card').forEach(function (card) {
-      var isMatch = activeFilter === 'all' || card.getAttribute('data-status') === activeFilter;
-      card.hidden = !isMatch;
-      if (isMatch) visibleCount += 1;
-    });
-
-    if (noResults) {
-      noResults.hidden = visibleCount !== 0;
-    }
-  }
-
-  function updateCount() {
-    var total = grid.querySelectorAll('.entity-card').length;
-    if (countLabel) countLabel.textContent = total + (total === 1 ? ' rental' : ' rentals');
-  }
-
-  tabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      tabs.forEach(function (t) {
-        t.classList.remove('is-active');
-        t.setAttribute('aria-selected', 'false');
-      });
-      tab.classList.add('is-active');
-      tab.setAttribute('aria-selected', 'true');
-      activeFilter = tab.getAttribute('data-filter');
-      applyFilter();
-    });
-  });
-
-  /* ---- Moving a request to Cancelled ---- */
+  // status -> [badge text, badge style, line under the title]
+  var STATUSES = {
+    requested: ['Awaiting Response', 'pending', 'Requested from '],
+    accepted: ['Payment Due', 'pending', 'Accepted by '],
+    agreement_signed: ['Payment Due', 'pending', 'Accepted by '],
+    paid: ['Confirmed', 'completed', 'Rented from '],
+    active: ['Active', 'active', 'Rented from '],
+    overdue: ['Overdue', 'rejected', 'Rented from '],
+    returned: ['Returned', 'completed', 'Rented from '],
+    closed: ['Completed', 'draft', 'Rented from '],
+    rejected: ['Rejected', 'rejected', 'Requested from '],
+    cancelled: ['Cancelled', 'rejected', 'Requested from '],
+    expired: ['Expired', 'rejected', 'Requested from ']
+  };
+  var OUTCOME_ICONS = { rejected: 'block', cancelled: 'cancel', expired: 'timer_off' };
 
   function el(tag, className, text) {
     var node = document.createElement(tag);
@@ -64,99 +40,229 @@
     return node;
   }
 
-  function icon(name) {
-    var span = el('span', 'icon icon-sm', name);
+  function icon(name, className) {
+    var span = el('span', className || 'icon icon-sm', name);
     span.setAttribute('aria-hidden', 'true');
     return span;
   }
 
-  function markCancelled(card, reason, iconName) {
-    card.setAttribute('data-status', 'cancelled');
+  function formatLKR(amount) {
+    return 'LKR ' + amount.toLocaleString('en-LK', { maximumFractionDigits: 2 });
+  }
 
-    var badge = card.querySelector('.badge-status');
-    badge.className = 'badge-status badge-status--rejected';
-    badge.textContent = '';
+  /* ---- Cards ---- */
+
+  function detailCell(label, value) {
+    var cell = el('div', 'detail-cell');
+    cell.appendChild(el('div', 'detail-cell-label', label));
+    cell.appendChild(el('div', 'detail-cell-value', value));
+    return cell;
+  }
+
+  /** "The owner must respond by <time> (<countdown> left)." */
+  function deadlineNote(rental, iconName, before, after) {
+    var deadline = rental.status === 'requested' ? rental.respond_by : rental.pay_by;
+    var note = el('div', 'deadline-note');
+    note.setAttribute('data-deadline', Timing.parseServerTime(deadline).toISOString());
+    note.setAttribute('data-rental-id', rental.rental_id);
+    note.appendChild(icon(iconName));
+    var text = el('span', null, before);
+    var at = el('strong');
+    at.setAttribute('data-countdown-at', '');
+    var left = el('span');
+    left.setAttribute('data-countdown-remaining', '');
+    text.appendChild(at);
+    text.appendChild(document.createTextNode(' ('));
+    text.appendChild(left);
+    text.appendChild(document.createTextNode(' left)' + after));
+    note.appendChild(text);
+    return note;
+  }
+
+  function renderCard(rental) {
+    var status = STATUSES[rental.status];
+    var ended = rental.tab === 'cancelled';
+    var card = el('article', 'card card--hover entity-card');
+
+    var head = el('div', 'entity-card-head');
+    var main = el('div', 'entity-card-main');
+    var thumb = el('div', 'entity-thumb');
+    if (rental.equipment.photo_url) {
+      var img = el('img', 'entity-thumb__image');
+      img.src = EquipifyApi.url(rental.equipment.photo_url);
+      img.alt = '';
+      thumb.appendChild(img);
+    } else {
+      thumb.appendChild(icon(rental.equipment.category_icon, 'icon icon-xl'));
+    }
+    main.appendChild(thumb);
+    var names = el('div');
+    names.appendChild(el('h3', 'type-headline-sm entity-title', rental.equipment.title));
+    names.appendChild(el('p', 'type-body-sm entity-subtitle', status[2] + rental.counterparty.name));
+    names.appendChild(el('p', 'type-body-sm entity-subtitle', rental.rental_ref));
+    main.appendChild(names);
+    head.appendChild(main);
+    var badge = el('span', 'badge-status badge-status--' + status[1]);
     var dot = el('span', 'badge-status__dot');
     dot.setAttribute('aria-hidden', 'true');
     badge.appendChild(dot);
-    badge.appendChild(document.createTextNode(' Cancelled'));
+    badge.appendChild(document.createTextNode(' ' + status[0]));
+    head.appendChild(badge);
+    card.appendChild(head);
 
-    var note = card.querySelector('.deadline-note');
-    var reasonLine = el('p', 'entity-reason');
-    reasonLine.appendChild(icon(iconName));
-    reasonLine.appendChild(document.createTextNode(' ' + reason));
-    if (note) {
-      note.replaceWith(reasonLine);
-    } else {
-      card.querySelector('.entity-card-head').after(reasonLine);
+    if (rental.tab === 'response') {
+      card.appendChild(deadlineNote(rental, 'hourglass_top', 'The owner must respond by ', '.'));
+    } else if (rental.tab === 'payment') {
+      card.appendChild(deadlineNote(rental, 'schedule', 'Pay by ', ' or the request is cancelled.'));
+    } else if (rental.outcome) {
+      var reason = el('p', 'entity-reason');
+      reason.appendChild(icon(OUTCOME_ICONS[rental.status]));
+      reason.appendChild(el('span', null, rental.outcome));
+      card.appendChild(reason);
     }
 
-    var footer = card.querySelector('.entity-footer');
-    footer.textContent = '';
-    var browse = el('a', 'btn-outline', 'Find Similar');
-    browse.href = '../Browsing page/index.html';
-    footer.appendChild(browse);
+    var details = el('div', 'entity-detail-grid');
+    var requested = rental.tab === 'response' || ended;
+    details.appendChild(detailCell(requested ? 'Requested Start' : 'Start Date', Timing.formatDate(rental.start_date)));
+    details.appendChild(detailCell(requested ? 'Requested End' : 'End Date', Timing.formatDate(rental.end_date)));
+    if (ended) {
+      var endedAt = rental[rental.status + '_at']; // rejected_at, cancelled_at or expired_at
+      details.appendChild(detailCell(status[0] + ' On', Timing.formatDate(endedAt.slice(0, 10))));
+    }
+    card.appendChild(details);
 
-    applyFilter();
+    var price = el('p', 'entity-price', formatLKR(rental.price.total_lkr) + ' ');
+    price.appendChild(el('span', 'entity-price__unit', 'total · ' +
+      (rental.units > 1 ? rental.units + ' units · ' : '') +
+      (rental.logistics === 'platform_delivery' ? 'platform delivery' : 'self pickup')));
+    card.appendChild(price);
+
+    if (rental.actions.can_cancel || ended) {
+      var footer = el('div', 'entity-footer');
+      if (ended) {
+        var browse = el('a', 'btn-outline', 'Find Similar');
+        browse.href = '../Browsing page/index.html';
+        footer.appendChild(browse);
+      } else {
+        var cancel = el('button', 'btn-outline', 'Cancel Request');
+        cancel.type = 'button';
+        cancel.addEventListener('click', function () { openCancel(rental, cancel); });
+        footer.appendChild(cancel);
+      }
+      card.appendChild(footer);
+    }
+    return card;
   }
 
-  /* ---- Live deadlines ---- */
+  /* ---- List and tabs ---- */
 
-  Timing.resolveMockDeadlines(grid);
-  Timing.startCountdowns(grid, function (note) {
-    var card = note.closest('.entity-card');
-    if (!card || card.getAttribute('data-status') === 'cancelled') return;
-    markCancelled(card, card.getAttribute('data-expire-reason') || 'Expired', 'timer_off');
+  var refreshCountdowns = null;
+
+  var list = EquipifyList.create({
+    endpoint: '/customer/rentals',
+    container: grid,
+    pager: document.getElementById('rental-history-pager'),
+    extraParams: { tab: '' },
+    emptyMessage: 'No rentals match this filter.',
+    renderItem: renderCard,
+    onLoad: function (data) {
+      var all = data.counts.all;
+      countLabel.textContent = all + (all === 1 ? ' rental' : ' rentals');
+      tabs.forEach(function (tab) {
+        var n = data.counts[tab.getAttribute('data-filter')];
+        tab.querySelector('.filter-tab__count').textContent = n ? '(' + n + ')' : '';
+      });
+      grid.hidden = all === 0;
+      document.getElementById('rental-history-empty').hidden = all !== 0;
+      if (refreshCountdowns) refreshCountdowns();
+    }
+  });
+
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      tabs.forEach(function (t) {
+        t.classList.toggle('is-active', t === tab);
+        t.setAttribute('aria-selected', String(t === tab));
+      });
+      var filter = tab.getAttribute('data-filter');
+      list.setParam('tab', filter === 'all' ? '' : filter);
+    });
+  });
+
+  // At zero, load the list again: only the server decides that a request has
+  // expired. Once per rental, so a fast browser clock can't reload forever.
+  var reloadedFor = {};
+  refreshCountdowns = Timing.startCountdowns(grid, function (note) {
+    var id = note.getAttribute('data-rental-id');
+    if (reloadedFor[id]) return;
+    reloadedFor[id] = true;
+    window.setTimeout(list.reload, 1000);
   });
 
   /* ---- Cancel request dialog ---- */
 
-  var cancelModal = document.getElementById('cancelModal');
-  var cancelItem = document.getElementById('cancelModalItem');
-  var cancelConfirmBtn = document.getElementById('cancelConfirmBtn');
-  var pendingCancel = null;
+  var modal = document.getElementById('cancelModal');
+  var form = document.getElementById('cancelForm');
+  var reasonInput = document.getElementById('cancelReason');
+  var errorLine = document.getElementById('cancelError');
+  var confirmBtn = document.getElementById('cancelConfirmBtn');
+  var pending = null;
   var lastTrigger = null;
 
-  function openModal(modal) {
-    modal.classList.add('is-open');
-    var focusTarget = modal.querySelector('.btn-outline, button');
-    if (focusTarget) focusTarget.focus();
+  function showError(text) {
+    errorLine.textContent = text;
+    errorLine.hidden = text === '';
   }
 
-  function closeModal(modal) {
+  function openCancel(rental, trigger) {
+    pending = rental;
+    lastTrigger = trigger;
+    document.getElementById('cancelModalItem').textContent = rental.equipment.title + ' · ' + rental.rental_ref;
+    form.reset();
+    showError('');
+    confirmBtn.disabled = false;
+    modal.classList.add('is-open');
+    reasonInput.focus();
+  }
+
+  function closeModal() {
     modal.classList.remove('is-open');
+    pending = null;
     if (lastTrigger && document.body.contains(lastTrigger)) lastTrigger.focus();
   }
 
-  grid.addEventListener('click', function (event) {
-    var trigger = event.target.closest('[data-action="cancel"]');
-    if (!trigger) return;
-    pendingCancel = trigger.closest('.entity-card');
-    lastTrigger = trigger;
-    cancelItem.textContent = pendingCancel.querySelector('.entity-title').textContent;
-    openModal(cancelModal);
-  });
-
-  cancelConfirmBtn.addEventListener('click', function () {
-    if (pendingCancel) {
-      // Placeholder: the rentals module will PATCH /rentals/{id}/cancel here.
-      markCancelled(pendingCancel, 'Cancelled by you', 'cancel');
-      lastTrigger = pendingCancel.querySelector('.entity-footer a');
-      pendingCancel = null;
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (!pending || confirmBtn.disabled) return;
+    if (reasonInput.value.trim() === '') {
+      showError('Please say why you are cancelling.');
+      reasonInput.focus();
+      return;
     }
-    closeModal(cancelModal);
+    var rental = pending;
+    confirmBtn.disabled = true;
+    EquipifyApi.post('/customer/rentals/' + rental.rental_id + '/cancel', { reason: reasonInput.value }).then(function (res) {
+      if (!res.ok && res.status !== 409) {
+        confirmBtn.disabled = false;
+        showError(res.fields.reason || res.error);
+        return;
+      }
+      if (res.ok) {
+        closeModal();
+      } else {
+        showError(res.error); // decided or expired meanwhile: nothing left to confirm
+      }
+      list.reload();
+    });
   });
 
   document.querySelectorAll('[data-modal-close]').forEach(function (btn) {
-    btn.addEventListener('click', function () { closeModal(btn.closest('.modal-backdrop')); });
+    btn.addEventListener('click', closeModal);
   });
-  cancelModal.addEventListener('click', function (event) {
-    if (event.target === cancelModal) closeModal(cancelModal);
+  modal.addEventListener('click', function (event) {
+    if (event.target === modal) closeModal();
   });
   document.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && cancelModal.classList.contains('is-open')) closeModal(cancelModal);
+    if (event.key === 'Escape' && modal.classList.contains('is-open')) closeModal();
   });
-
-  updateCount();
-  applyFilter();
 })();

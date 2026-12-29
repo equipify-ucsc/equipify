@@ -25,11 +25,12 @@
      EquipifyRentalTiming.formatShortDate(isoOrDate) '27 Sep'
      EquipifyRentalTiming.formatDate(isoOrDate)      'Sun, 27 Sep 2026'
      EquipifyRentalTiming.formatDateTime(date)       'Sun, 27 Sep, 11:59 PM'
+     EquipifyRentalTiming.parseServerTime(text)      Date of an API timestamp
      EquipifyRentalTiming.resolveMockDeadlines(root) data-*-ago -> data-deadline
      EquipifyRentalTiming.startCountdowns(root, onExpire)
 
    Front-end timing is only a display aid: the backend decides the real
-   deadlines when the rentals module exists.
+   deadlines (docs/rental-api-contract.md, A.3).
    ========================================================================== */
 
 (function () {
@@ -55,6 +56,11 @@
     if (!m) return null;
     var date = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
     return toISODate(date) === iso ? date : null;
+  }
+
+  // The API sends 'YYYY-MM-DD HH:MM:SS' in Sri Lanka time, whatever the browser's zone.
+  function parseServerTime(text) {
+    return new Date(text.replace(' ', 'T') + '+05:30');
   }
 
   function deadlineFrom(date, days) {
@@ -195,6 +201,7 @@
     MIN_LEAD_DAYS: MIN_LEAD_DAYS,
     toISODate: toISODate,
     parseISODate: parseISODate,
+    parseServerTime: parseServerTime,
     deadlineFrom: deadlineFrom,
     addDaysISO: addDaysISO,
     earliestStartISO: earliestStartISO,

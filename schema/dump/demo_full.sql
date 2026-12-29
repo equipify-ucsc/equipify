@@ -24,10 +24,11 @@
 --     Renting party       demo.rentingparty@equipify.test  (verified, owns the listings below)
 --     Freelance worker    demo.freelancer@equipify.test    (verified, so it can bid)
 --
--- Re-running the file is safe: section 0 deletes exactly these accounts
--- (and the listings the demo renting party owns) before creating them again.
--- No other account is read or written. The deletes run in foreign-key order,
--- because several FKs are ON DELETE RESTRICT: listings before their owner,
+-- Re-running the file is safe: section 0 deletes exactly these accounts, the
+-- listings the demo renting party owns and every rental that involves either,
+-- before creating them again. No other account is read or written. The deletes
+-- run in foreign-key order, because several FKs are ON DELETE RESTRICT:
+-- rentals before their listing and customer, listings before their owner,
 -- staff before the area manager who registered them, the area manager before
 -- the admin.
 --
@@ -39,7 +40,12 @@ SET NAMES utf8mb4;
 -- 0. Clean up a previous run of this file.
 
 SET @old_rp = (SELECT user_id FROM users WHERE email = 'demo.rentingparty@equipify.test');
+SET @old_cust = (SELECT user_id FROM users WHERE email = 'demo.customer@equipify.test');
 
+-- Their status log goes with them (ON DELETE CASCADE).
+DELETE FROM rentals
+ WHERE customer_id = @old_cust
+    OR equipment_id IN (SELECT equipment_id FROM equipment WHERE owner_id = @old_rp);
 DELETE FROM wishlists WHERE equipment_id IN (SELECT equipment_id FROM equipment WHERE owner_id = @old_rp);
 DELETE FROM equipment WHERE owner_id = @old_rp;
 
@@ -146,3 +152,48 @@ INSERT INTO freelance_workers (user_id, bio, years_experience, verification_stat
 INSERT INTO wishlists (customer_id, equipment_id)
 SELECT @cust, equipment_id FROM equipment
  WHERE owner_id = @rp AND title IN ('CAT 320 Hydraulic Excavator', 'Perkins 100 kVA Diesel Generator');
+
+-- ----------------------------------------------------------------------
+-- 7. The demo customer's rental requests, one for each way a request can stand
+--    before it is accepted. Dates are relative to the day this file is run; the
+--    waiting request expires by itself at the end of the next day.
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, delivery_address, delivery_district,
+                     onsite_contact_name, onsite_contact_phone, notes, daily_rate_lkr, rental_fee_lkr, delivery_fee_lkr,
+                     deposit_lkr, total_lkr, status, respond_by, created_at)
+SELECT @cust, equipment_id, 1, CURDATE() + INTERVAL 6 DAY, CURDATE() + INTERVAL 13 DAY, 'platform_delivery',
+       'No. 42, Temple Road, Maharagama', 'Colombo', 'Nimal Perera', '+94709000005', 'Site access is through the north gate.',
+       12000.00, 84000.00, 15000.00, 25000.00, 124000.00, 'requested', TIMESTAMP(CURDATE() + INTERVAL 1 DAY, '23:59:59'), NOW()
+  FROM equipment WHERE owner_id = @rp AND title = 'Bobcat S650 Skid-Steer Loader';
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, onsite_contact_name, onsite_contact_phone,
+                     daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status, respond_by, reject_reason, rejected_at, created_at)
+SELECT @cust, equipment_id, 1, CURDATE() + INTERVAL 1 DAY, CURDATE() + INTERVAL 4 DAY, 'self_pickup', 'Nimal Perera', '+94709000005',
+       28000.00, 84000.00, 50000.00, 134000.00, 'rejected', TIMESTAMP(CURDATE() - INTERVAL 4 DAY, '23:59:59'),
+       'Under maintenance', NOW() - INTERVAL 4 DAY, NOW() - INTERVAL 5 DAY
+  FROM equipment WHERE owner_id = @rp AND title = 'CAT 320 Hydraulic Excavator';
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, onsite_contact_name, onsite_contact_phone,
+                     daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status, respond_by, cancel_reason, cancelled_at, created_at)
+SELECT @cust, equipment_id, 1, CURDATE() - INTERVAL 3 DAY, CURDATE() - INTERVAL 1 DAY, 'self_pickup', 'Nimal Perera', '+94709000005',
+       18000.00, 36000.00, 30000.00, 66000.00, 'cancelled', TIMESTAMP(CURDATE() - INTERVAL 9 DAY, '23:59:59'),
+       'Our power connection was restored', NOW() - INTERVAL 9 DAY, NOW() - INTERVAL 10 DAY
+  FROM equipment WHERE owner_id = @rp AND title = 'Perkins 100 kVA Diesel Generator';
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, onsite_contact_name, onsite_contact_phone,
+                     daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status, respond_by, expired_at, created_at)
+SELECT @cust, equipment_id, 2, CURDATE() - INTERVAL 14 DAY, CURDATE() - INTERVAL 10 DAY, 'self_pickup', 'Nimal Perera', '+94709000005',
+       7500.00, 60000.00, 40000.00, 100000.00, 'expired', TIMESTAMP(CURDATE() - INTERVAL 19 DAY, '23:59:59'),
+       TIMESTAMP(CURDATE() - INTERVAL 18 DAY, '08:00:00'), TIMESTAMP(CURDATE() - INTERVAL 20 DAY, '09:00:00')
+  FROM equipment WHERE owner_id = @rp AND title = 'Genie GS-1930 Scissor Lift (19 ft)';
+
+UPDATE rentals SET rental_ref = CONCAT('RQ-', LPAD(rental_id, 6, '0')) WHERE customer_id = @cust;
+
+INSERT INTO rental_status_log (rental_id, from_status, to_status, changed_by, note, created_at)
+SELECT rental_id, NULL, 'requested', @cust, NULL, created_at FROM rentals WHERE customer_id = @cust;
+INSERT INTO rental_status_log (rental_id, from_status, to_status, changed_by, note, created_at)
+SELECT rental_id, 'requested', status,
+       CASE status WHEN 'rejected' THEN @rp WHEN 'cancelled' THEN @cust END,
+       COALESCE(reject_reason, cancel_reason, 'No response by the deadline'),
+       COALESCE(rejected_at, cancelled_at, expired_at)
+  FROM rentals WHERE customer_id = @cust AND status <> 'requested';
