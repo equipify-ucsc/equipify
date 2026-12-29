@@ -33,6 +33,12 @@ $router->add('DELETE', '/profile/photo', [ProfileController::class, 'deletePhoto
 $router->add('GET',  '/admin/area-managers', [AreaManagerController::class, 'index'], ['admin']);
 $router->add('POST', '/admin/area-managers', [AreaManagerController::class, 'store'], ['admin']);
 
+// Admin: areas, the districts they cover, and which area a manager runs.
+$router->add('GET',  '/admin/areas',                   [AreaController::class, 'index'],         ['admin']);
+$router->add('POST', '/admin/areas',                   [AreaController::class, 'store'],         ['admin']);
+$router->add('PUT',  '/admin/areas/{id}',              [AreaController::class, 'update'],        ['admin']);
+$router->add('PUT',  '/admin/area-managers/{id}/area', [AreaController::class, 'assignManager'], ['admin']);
+
 // Admin: every non-admin account, and the account-status decision (suspend,
 // ban, deactivate, reactivate). Used by Complaints & Users and Area Managers.
 $router->add('GET',  '/admin/users',             [AdminUserController::class, 'index'],        ['admin']);
@@ -105,6 +111,9 @@ $router->add('PUT',    '/area-manager/vehicles/{id}',         [VehicleController
 $router->add('DELETE', '/area-manager/vehicles/{id}',         [VehicleController::class, 'destroy'], ['area_manager']);
 $router->add('POST',   '/area-manager/vehicles/{id}/restore', [VehicleController::class, 'restore'], ['area_manager']);
 
+// Area manager: the delivery requests of their area.
+$router->add('GET', '/area-manager/deliveries', [AreaDeliveryController::class, 'index'], ['area_manager']);
+
 // Freelance worker (equipment operator): own profile, credential documents and
 // portfolio.
 $router->add('GET',  '/freelancer/profile',      [FreelanceWorkerController::class, 'showProfile'],        ['freelance_worker']);
@@ -145,6 +154,17 @@ $router->add('POST', '/customer/rentals',             [RentalController::class, 
 $router->add('GET',  '/customer/rentals/{id}',        [RentalController::class, 'show'],   ['customer']);
 $router->add('POST', '/customer/rentals/{id}/cancel', [RentalController::class, 'cancel'], ['customer']);
 
+// Rental agreement: the customer reads it and signs with an emailed code (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/agreement',      [RentalAgreementController::class, 'show'],    ['customer']);
+$router->add('POST', '/customer/rentals/{id}/agreement/otp',  [RentalAgreementController::class, 'sendOtp'], ['customer']);
+$router->add('POST', '/customer/rentals/{id}/agreement/sign', [RentalAgreementController::class, 'sign'],    ['customer']);
+
+// Rentals: renting party side (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals',             [RentingPartyRentalController::class, 'index'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}',        [RentingPartyRentalController::class, 'show'],   ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/accept', [RentingPartyRentalController::class, 'accept'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/reject', [RentingPartyRentalController::class, 'reject'], ['renting_party']);
+
 // Wishlist (Vidmantha)
 $router->add('GET',    '/wishlist',               [WishlistController::class, 'index'],   ['customer']);
 $router->add('GET',    '/wishlist/ids',           [WishlistController::class, 'ids'],     ['customer']);
@@ -168,18 +188,17 @@ $router->add('GET',  '/freelancer/invoices/{id}',            [FreelanceWorkerMoc
 $router->add('GET',  '/freelancer/conversations',            [FreelanceWorkerMockController::class, 'conversations'],         ['freelance_worker']);
 $router->add('GET',  '/freelancer/messages',                 [FreelanceWorkerMockController::class, 'messages'],              ['freelance_worker']);
 $router->add('POST', '/freelancer/messages',                 [FreelanceWorkerMockController::class, 'sendMessage'],           ['freelance_worker']);
-$router->add('GET',  '/freelancer/notifications',            [FreelanceWorkerMockController::class, 'notifications'],         ['freelance_worker']);
-$router->add('POST', '/freelancer/notifications/read',       [FreelanceWorkerMockController::class, 'markNotificationsRead'], ['freelance_worker']);
 
-// Messaging, notifications and complaints for the roles whose tables do not
+// Notifications: every role's own feed, written by NotificationService::notify().
+$router->add('GET', '/notifications',        [NotificationController::class, 'index'],    ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
+$router->add('PUT', '/notifications/read',   [NotificationController::class, 'markRead'], ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
+$router->add('GET', '/notifications/counts', [NotificationController::class, 'counts'],   ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
+
+// Messaging and complaints for the roles whose tables do not
 // exist yet. The rows come from backend/fixtures/*.json through the normal
 // API, so these pages are written against real endpoints — see the controllers.
 // Paths are role-neutral (like /profile above) because the resources are
 // per-user: widening them to another role is adding a string to the array.
-$router->add('GET',  '/notifications',        [NotificationController::class, 'index'],     ['delivery_personnel', 'maintenance_tech']);
-$router->add('PUT',  '/notifications/read',   [NotificationController::class, 'markRead'],  ['delivery_personnel', 'maintenance_tech']);
-$router->add('GET',  '/notifications/counts', [NotificationController::class, 'counts'],    ['delivery_personnel', 'maintenance_tech']);
-
 $router->add('GET',  '/conversations',        [MessageController::class, 'indexConversations'], ['delivery_personnel', 'maintenance_tech']);
 $router->add('POST', '/conversations',        [MessageController::class, 'storeConversation'],  ['delivery_personnel', 'maintenance_tech']);
 $router->add('GET',  '/conversations/{id}',   [MessageController::class, 'showConversation'],   ['delivery_personnel', 'maintenance_tech']);

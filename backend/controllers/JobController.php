@@ -94,7 +94,7 @@ final class JobController
         if ($current['status'] === 'draft' && JobModel::deleteDraft($jobId, $customerId)) {
             Response::ok(['job_id' => $jobId, 'outcome' => 'deleted']);
         }
-        if ($current['status'] === 'open' && JobHiringService::cancel($jobId, $customerId)) {
+        if ($current['status'] === 'open' && JobHiringService::cancel($current, $customerId)) {
             Response::ok(['job_id' => $jobId, 'outcome' => 'cancelled']);
         }
 
@@ -147,7 +147,7 @@ final class JobController
             Response::error('That bid was not found on this job.', 404);
         }
         if (!in_array($bid['status'], ['submitted', 'shortlisted'], true)
-            || !JobHiringService::hire($jobId, $customerId, $bid)) {
+            || !JobHiringService::hire($current, $customerId, $bid)) {
             Response::error('This job or bid has already been decided. Refresh to see the latest.', 409);
         }
 
@@ -161,7 +161,7 @@ final class JobController
         $current    = self::findOr404($params);
         $jobId      = (int) $current['job_id'];
 
-        if ($current['status'] !== 'hired' || !JobModel::complete($jobId, $customerId)) {
+        if ($current['status'] !== 'hired' || !JobHiringService::complete($current, $customerId)) {
             Response::error('Only a job with a hired worker can be marked completed.', 409);
         }
 

@@ -10,6 +10,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../models/DeliveryFeeRateModel.php';
+require_once __DIR__ . '/../models/PlatformSettingModel.php';
 
 final class PricingService
 {
@@ -44,6 +45,12 @@ final class PricingService
             'deposit_lkr'      => $deposit,
             'total_lkr'        => round($rentalFee + $delivery + $deposit, 2),
         ];
+    }
+
+    /** What each day (or part of a day) overdue costs, for all the units together. */
+    public static function lateFeePerDay(float $dailyRate, int $units): float
+    {
+        return round($dailyRate * PlatformSettingModel::value('late_fee_pct_of_daily_rate') / 100 * $units, 2);
     }
 
     /** Charged once per rental, not per unit. */

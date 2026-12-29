@@ -332,9 +332,18 @@ notifies the renting party. Errors: 409 when the status isn't `requested`
 #### Agreement (W3, body built by Rangajeewa's `AgreementService`)
 | Method and path | Request | Response | Notes |
 |---|---|---|---|
-| `GET /customer/rentals/{id}/agreement` | — | `{ "body": "…", "body_sha256": "…", "signed_at": null, "signed_by_name": null }` | From `accepted` onward |
-| `POST /customer/rentals/{id}/agreement/otp` | — | `{ "sent_to": "n***@example.lk", "expires_at": "…" }` | Emails a 6-digit code; stores only its hash; throttled |
-| `POST /customer/rentals/{id}/agreement/sign` | `{ "otp": "123456", "agree": true }` | the rental object (`agreement_signed`) | Records time, user and IP. 409 when the OTP is wrong, expired, or used too many times |
+| `GET /customer/rentals/{id}/agreement` | — | `{ "body": "…", "body_sha256": "…", "intact": true, "status": "pending", "signed_at": null, "signed_by_name": null, "signed_ip": null }` | From `accepted` onward; 404 before that |
+| `POST /customer/rentals/{id}/agreement/otp` | — | `{ "sent_to": "n***@example.lk", "expires_at": "…" }` | Emails a 6-digit code; stores only its hash; 429 when throttled |
+| `POST /customer/rentals/{id}/agreement/sign` | `{ "otp": "123456", "agree": true }` | the rental object (`agreement_signed`) | Records time, user and IP. 422 `fields.otp`, `fields.agree`. 409 when the OTP is wrong, expired, or used too many times |
+
+- **`status`:** `pending`, `signed`, or `void` (the rental expired before
+  anyone signed). A signed agreement whose rental then expires stays `signed`.
+- **`intact`:** `false` when the stored text no longer matches its fingerprint.
+  Such an agreement cannot be signed.
+- **The code:** works for 10 minutes and for 5 guesses, and a new one can be
+  asked for after a minute. Guesses carry over to a new code while the old one
+  is still valid. After the fifth, both signing and asking wait until the code
+  runs out.
 
 #### Payment (W3–4, Peiris)
 The Payment page gets the amount from the rental object (`price.total_lkr`)
@@ -359,7 +368,7 @@ Every query is scoped to `equipment.owner_id = session user`.
 | `GET /renting-party/rentals?status=response\|payment\|confirmed\|rejected\|expired` | — | `{ items, counts, page, per_page, total, total_pages }` like the customer list; the filter values are the A.5 column | — |
 | `GET /renting-party/rentals/{id}` | — | rental object + `history` | 404 |
 | `POST /renting-party/rentals/{id}/accept` | — | rental object (`accepted`, `pay_by` set) | 409 not `requested`, past `respond_by`, or the units are no longer free |
-| `POST /renting-party/rentals/{id}/reject` | `{ "reason": "Not available on these dates" \| "Under maintenance" \| "Other", "message": "optional, ≤255" }` | rental object (`rejected`; `reject_reason` = reason, plus `: message` when given) | 409, 422 `fields.reason` |
+| `POST /renting-party/rentals/{id}/reject` | `{ "reason": "Not available on these dates" \| "Under maintenance" \| "Other", "message": "optional, ≤220" }` | rental object (`rejected`; `reject_reason` = reason, plus `: message` when given; 255 characters together) | 409, 422 `fields.reason`, `fields.message` |
 
 Accepting is one transaction (`RentalService::accept()`), with these steps:
 1. re-check availability;
@@ -387,6 +396,11 @@ $router->add('POST', '/customer/rentals',             [RentalController::class, 
 $router->add('GET',  '/customer/rentals/{id}',        [RentalController::class, 'show'],   ['customer']);
 $router->add('POST', '/customer/rentals/{id}/cancel', [RentalController::class, 'cancel'], ['customer']);
 
+// Rental agreement: the customer reads it and signs with an emailed code (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/agreement',      [RentalAgreementController::class, 'show'],    ['customer']);
+$router->add('POST', '/customer/rentals/{id}/agreement/otp',  [RentalAgreementController::class, 'sendOtp'], ['customer']);
+$router->add('POST', '/customer/rentals/{id}/agreement/sign', [RentalAgreementController::class, 'sign'],    ['customer']);
+
 // Wishlist (Vidmantha)
 $router->add('GET',    '/wishlist',               [WishlistController::class, 'index'],   ['customer']);
 $router->add('GET',    '/wishlist/ids',           [WishlistController::class, 'ids'],     ['customer']);
@@ -403,7 +417,7 @@ $router->add('POST', '/renting-party/rentals/{id}/reject', [RentingPartyRentalCo
 Shared backend pieces:
 - **`RentalModel`:** the only SQL on `rentals` and `rental_status_log`.
   Vidmantha and Rangajeewa pair on it in W2.
-- **`RentalService`:** `place()`, `cancel()`, `accept()`, `reject()`,
+- **`RentalService`:** `place()`, `cancel()`, `accept()`, `reject()`, `sign()`,
   `expireOverdueDeadlines()`, plus the private `transition($rental, $to,
   $actorId, $note)`. That helper writes the status, the `*_at` column, and
   the log row together.

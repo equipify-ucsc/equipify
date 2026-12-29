@@ -20,6 +20,7 @@ require_once __DIR__ . '/../models/JobModel.php';
 require_once __DIR__ . '/../models/JobBidModel.php';
 require_once __DIR__ . '/../models/JobDeclineModel.php';
 require_once __DIR__ . '/../models/FreelanceWorkerModel.php';
+require_once __DIR__ . '/../services/JobHiringService.php';
 require_once __DIR__ . '/JobController.php';
 
 final class JobOfferController
@@ -154,8 +155,8 @@ final class JobOfferController
         }
 
         try {
-            $bidId = JobBidModel::insert(
-                $jobId,
+            $bidId = JobHiringService::bid(
+                $job,
                 $workerId,
                 number_format((float) $amount, 2, '.', ''),
                 $message === '' ? null : $message

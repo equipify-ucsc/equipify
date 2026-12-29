@@ -3,7 +3,8 @@
 Owner: K.T.D. Rangajeewa · Reviewer: K.W.P.N. Vidmantha · Week 1 draft · `template_version`: `v1`
 
 `AgreementService` (Week 3) fills this in when a renting party accepts a request
-and stores the result in `rental_agreements` (035).
+and stores the result in `rental_agreements` (035). Its `TEMPLATE` constant is a
+copy of the text below, so change both together.
 
 This text was written from the rental contract and the pricing rules.
 **Compare it with section 5.3 of the Interim Action Plan before Week 3**: that
@@ -21,6 +22,8 @@ document is not in the repository. It is student project text, not legal advice.
 - Dates read `5 November 2026`, money `LKR 124,000.00`.
 - Changing the wording means a new version (`v2`). Agreements already made keep
   their text.
+- Line breaks in a value become spaces, so nobody can type an address that looks
+  like another clause. A missing value reads `not stated`.
 - Lines marked `[platform_delivery]` or `[self_pickup]` are kept only for that
   `logistics` value, without the marker.
 

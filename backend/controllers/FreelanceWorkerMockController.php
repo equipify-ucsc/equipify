@@ -1,13 +1,13 @@
 <?php
 /**
  * Placeholder data for the parts of the freelance-worker portal whose tables
- * the schema does not have yet (job history, payments, messages,
- * notifications). Complaints moved to the shared UI-only form
+ * the schema does not have yet (job history, payments, messages). Complaints moved to the shared UI-only form
  * (frontend/shared/complaints-mock.js). Job offers, bids and declines are real
  * now (JobOfferController), and the dashboard's "Open offers", "Pending bids"
- * and "Latest offers" come from it, so they agree with the Job Offers page.
- * Everything else on the dashboard -- active jobs, earnings, the chart, the
- * activity feed -- is still generated here. The offers()/bids() generators
+ * and "Latest offers" come from it, so they agree with the Job Offers page. The
+ * unread count and the activity feed are the worker's real notifications.
+ * Everything else on the dashboard -- active jobs, earnings, the chart -- is
+ * still generated here. The offers()/bids() generators
  * below are what is left of the old placeholder tiles.
  *
  * These endpoints are deliberately shaped exactly like the real ones: same
@@ -26,6 +26,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../core/ListQuery.php';
 require_once __DIR__ . '/../models/FreelanceWorkerModel.php';
+require_once __DIR__ . '/../models/NotificationModel.php';
 require_once __DIR__ . '/JobOfferController.php';
 
 final class FreelanceWorkerMockController
@@ -37,7 +38,6 @@ final class FreelanceWorkerMockController
     private const BID_STATUSES      = ['submitted', 'shortlisted', 'won', 'lost'];
     private const JOB_STATUSES      = ['in_progress', 'completed', 'cancelled'];
     private const PAYMENT_STATUSES  = ['paid', 'pending', 'failed'];
-    private const NOTIFICATION_TYPES = ['job', 'bid', 'payment'];
 
     private const DISTRICTS = [
         'Colombo', 'Gampaha', 'Kandy', 'Galle', 'Kurunegala', 'Matara', 'Jaffna', 'Ratnapura',
@@ -82,13 +82,13 @@ final class FreelanceWorkerMockController
                 'active_jobs'    => count($activeJobs),
                 'pending_bids'   => $jobs['pending_bids'],
                 'month_earnings' => round($monthEarnings, 2),
-                'unread_notifications' => count(array_filter(self::notificationRows(), static fn ($n) => !$n['is_read'])),
+                'unread_notifications' => NotificationModel::countForUser((int) Auth::userId(), '', true),
             ],
             // Twelve weeks of earnings for the CSS bar chart; `height_pct` keeps
             // the bar sizing out of the page script.
             'earnings_chart' => self::earningsChart(),
             'recent_offers'  => $jobs['recent_offers'],
-            'recent_activity' => array_slice(self::activity(), 0, 6),
+            'recent_activity' => self::activity(),
         ]);
     }
 
@@ -268,40 +268,6 @@ final class FreelanceWorkerMockController
         ], 201);
     }
 
-    // ---------------------------------------------------------- notifications
-
-    /** GET /freelancer/notifications?type=&unread=1&page=&per_page= */
-    public static function notifications(array $params = []): void
-    {
-        $type   = ListQuery::enum('type', self::NOTIFICATION_TYPES);
-        $unread = ListQuery::flag('unread');
-
-        Response::ok(ListQuery::paginate(
-            self::notificationRows(),
-            ListQuery::page(),
-            ListQuery::perPage(),
-            static function (array $row) use ($type, $unread): bool {
-                return ($type === '' || $row['type'] === $type)
-                    && (!$unread || !$row['is_read']);
-            }
-        ));
-    }
-
-    /** POST /freelancer/notifications/read: one id, or every notification. */
-    public static function markNotificationsRead(array $params = []): void
-    {
-        $in = Router::jsonBody();
-        if (($in['all'] ?? false) === true) {
-            Response::ok(['marked' => count(self::notificationRows())]);
-        }
-
-        $id = filter_var($in['notification_id'] ?? null, FILTER_VALIDATE_INT);
-        if ($id === false || self::findById(self::notificationRows(), 'notification_id', $id) === null) {
-            Response::error('Notification not found.', 404);
-        }
-        Response::ok(['marked' => 1, 'notification_id' => $id]);
-    }
-
     // ==================================================== generated mock rows
 
     /** @return array<int,array<string,mixed>> 32 job offers */
@@ -454,32 +420,6 @@ final class FreelanceWorkerMockController
         return $rows;
     }
 
-    /** @return array<int,array<string,mixed>> 28 notifications */
-    private static function notificationRows(): array
-    {
-        $titles = [
-            'job'     => ['New job offer near you', 'Job starts tomorrow', 'Job marked complete'],
-            'bid'     => ['Your bid was shortlisted', 'Your bid was accepted', 'Bidding closed on a job'],
-            'payment' => ['Payment released', 'Payout on the way', 'Invoice available'],
-        ];
-
-        $rows = [];
-        for ($i = 1; $i <= 28; $i++) {
-            $type = self::NOTIFICATION_TYPES[$i % 3];
-            $rows[] = [
-                'notification_id' => $i,
-                'type'            => $type,
-                'title'           => $titles[$type][$i % 3],
-                'body'            => self::ref('JOB', 3100 + $i) . ' · ' . self::CUSTOMERS[$i % count(self::CUSTOMERS)]
-                    . ' · ' . self::DISTRICTS[$i % count(self::DISTRICTS)],
-                'created_at'      => self::day(-($i - 1)) . ' 0' . ($i % 9) . ':30',
-                // The newest handful are unread.
-                'is_read'         => $i > 6,
-            ];
-        }
-        return $rows;
-    }
-
     /** @return array<int,array<string,mixed>> 12 weeks of earnings for the chart */
     private static function earningsChart(): array
     {
@@ -497,18 +437,14 @@ final class FreelanceWorkerMockController
         return $weeks;
     }
 
-    /** @return array<int,array<string,mixed>> recent activity feed for the dashboard */
+    /** The worker's six newest notifications. @return array<int,array<string,mixed>> */
     private static function activity(): array
     {
-        $rows = [];
-        foreach (array_slice(self::notificationRows(), 0, 8) as $n) {
-            $rows[] = [
-                'when'   => $n['created_at'],
-                'type'   => $n['type'],
-                'detail' => $n['title'] . ': ' . $n['body'],
-            ];
-        }
-        return $rows;
+        return array_map(static fn (array $n): array => [
+            'when'   => $n['created_at'],
+            'type'   => $n['type'],
+            'detail' => $n['title'] . ': ' . $n['body'],
+        ], NotificationModel::pageForUser((int) Auth::userId(), '', false, 6, 0));
     }
 
     // ============================================================== internals

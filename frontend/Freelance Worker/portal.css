@@ -985,9 +985,17 @@ input[type="file"].input-standard {
   background-color: var(--color-surface-container-low);
   color: var(--color-navy);
 }
-.feed-icon--job     { background-color: var(--color-active-bg);    color: var(--color-active-fg); }
-.feed-icon--bid     { background-color: var(--color-pending-bg);   color: var(--color-pending-fg); }
-.feed-icon--payment { background-color: var(--color-completed-bg); color: var(--color-completed-fg); }
+.feed-icon--active    { background-color: var(--color-active-bg);    color: var(--color-active-fg); }
+.feed-icon--pending   { background-color: var(--color-pending-bg);   color: var(--color-pending-fg); }
+.feed-icon--completed { background-color: var(--color-completed-bg); color: var(--color-completed-fg); }
+.feed-icon--rejected  { background-color: var(--color-rejected-bg);  color: var(--color-rejected-fg); }
+
+.feed-actions {
+  display: flex;
+  gap: var(--space-xs);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 
 .feed-body {
   flex: 1;

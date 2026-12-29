@@ -39,6 +39,10 @@ require_once __DIR__ . '/../controllers/EquipmentBrowseController.php';
 require_once __DIR__ . '/../controllers/EquipmentTypeRequestController.php';
 require_once __DIR__ . '/../controllers/WishlistController.php';
 require_once __DIR__ . '/../controllers/RentalController.php';
+require_once __DIR__ . '/../controllers/RentalAgreementController.php';
+require_once __DIR__ . '/../controllers/RentingPartyRentalController.php';
+require_once __DIR__ . '/../controllers/AreaController.php';
+require_once __DIR__ . '/../controllers/AreaDeliveryController.php';
 
 // The same clock as the database session (+05:30, see db_config.php). XAMPP ships
 // with Europe/Berlin, where "today" is still yesterday until 04:30 here.

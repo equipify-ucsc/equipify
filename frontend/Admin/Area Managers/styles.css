@@ -180,6 +180,62 @@
   background-color: var(--color-surface-container-low);
 }
 
+/* ---------- Areas ---------- */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.section-note {
+  margin-top: 4px;
+  max-width: 620px;
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+.table .area-select {
+  min-width: 140px;
+  padding: 6px 34px 6px 10px;
+  border: 1.5px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-lowest);
+  font-size: 13px;
+}
+
+.district-picker {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.district-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px var(--space-sm);
+}
+.district-list label,
+.area-active {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  font-size: 13px;
+}
+.district-list input,
+.area-active input {
+  margin: 3px 0 0;
+  accent-color: var(--color-teal);
+}
+.district-list .is-taken {
+  color: var(--color-on-surface-variant);
+}
+.district-list small {
+  display: block;
+  font-size: 11px;
+}
+
 /* ---------- Modal ---------- */
 .modal-backdrop {
   display: none;
@@ -201,6 +257,8 @@
   border-radius: var(--radius-lg);
   box-shadow: 0 25px 70px rgba(0, 0, 0, 0.2);
   padding: var(--space-lg);
+  max-height: calc(100vh - 2 * var(--space-lg));
+  overflow-y: auto;
 }
 
 .modal-head {

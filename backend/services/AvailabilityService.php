@@ -3,9 +3,8 @@
  * How many units of a listing are free. The one rule, with worked examples, is
  * in docs/availability-rules.md.
  *
- * Owner: K.T.D. Rangajeewa. This is only the check that placing a rental
- * request needs; the availability endpoint, blackouts and the locked check on
- * accepting build on it.
+ * Owner: K.T.D. Rangajeewa. So far this is the check that placing and accepting
+ * a request need; the availability endpoint and blackouts build on it.
  */
 
 declare(strict_types=1);

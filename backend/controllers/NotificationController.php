@@ -1,129 +1,78 @@
 <?php
 /**
- * The signed-in user's notification feed.
- *
- * Rows come from backend/fixtures/notifications.json, keyed by role, until the
- * notifications table exists. The response shapes are the ones the real
- * endpoint will use, so the pages do not change when it does — only the two
- * lines here that read the fixture.
- *
- * "Read" is the one piece of state that has to survive a reload, so it is kept
- * per session (see core/FixtureState.php) rather than thrown away.
+ * The signed-in user's notification feed, for every role. Rows are written by
+ * NotificationService::notify().
  */
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../core/Fixtures.php';
-require_once __DIR__ . '/../core/FixtureState.php';
+require_once __DIR__ . '/../models/NotificationModel.php';
+require_once __DIR__ . '/MessageController.php';
 
 final class NotificationController
 {
-    /** Marks laid over the fixture's own is_read flag. */
-    private const READ_BUCKET = 'notifications.read';
-
     /** GET /notifications?type=&unread=1&page=&per_page= */
     public static function index(array $params = []): void
     {
-        $rows = self::rows();
+        $userId  = (int) Auth::userId();
+        $type    = ListQuery::search('type');
+        $unread  = ListQuery::flag('unread');
+        $page    = ListQuery::page();
+        $perPage = ListQuery::perPage();
 
-        // The filter offers whatever types this role's rows actually use, so a
-        // stale option can never silently return nothing.
-        $type   = ListQuery::enum('type', array_values(array_unique(array_column($rows, 'type'))));
-        $unread = ListQuery::flag('unread');
-
-        $page     = ListQuery::page();
-        $perPage  = ListQuery::perPage(10);
-        $envelope = ListQuery::paginate(
-            $rows,
+        $rows = NotificationModel::pageForUser($userId, $type, $unread, $perPage, ($page - 1) * $perPage);
+        Response::ok(ListQuery::envelope(
+            array_map([self::class, 'present'], $rows),
             $page,
             $perPage,
-            static function (array $row) use ($type, $unread): bool {
-                if ($type !== '' && $row['type'] !== $type) {
-                    return false;
-                }
-                return !($unread && $row['is_read']);
-            }
-        );
-
-        // The feed's pager expects at least one page even when empty; the
-        // shared envelope reports 0, which reads as "no pages at all".
-        $envelope['total_pages'] = max(1, (int) $envelope['total_pages']);
-
-        Response::ok($envelope);
+            NotificationModel::countForUser($userId, $type, $unread)
+        ));
     }
 
-    /**
-     * PUT /notifications/read
-     * Body is {"notification_id": "dn-3"} for one, or {"all": true} for the lot.
-     */
+    /** PUT /notifications/read  {"notification_id": 3} for one, or {"all": true} */
     public static function markRead(array $params = []): void
     {
+        $userId = (int) Auth::userId();
         $in     = Router::jsonBody();
-        $rows   = self::rows();
-        $all    = !empty($in['all']);
-        $target = is_string($in['notification_id'] ?? null) ? $in['notification_id'] : '';
-
-        if (!$all && $target === '') {
-            Response::error('Tell us which notification to mark read.', 422, [
-                'notification_id' => 'A notification id is required.',
-            ]);
+        if (($in['all'] ?? null) === true) {
+            Response::ok(['marked' => NotificationModel::markRead($userId, null)]);
         }
-        if (!$all && !in_array($target, array_column($rows, 'notification_id'), true)) {
+
+        $id = filter_var($in['notification_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 1 || !NotificationModel::belongsTo($id, $userId)) {
             Response::error('Notification not found.', 404);
         }
-
-        $marked = 0;
-        foreach ($rows as $row) {
-            if ($row['is_read'] || (!$all && $row['notification_id'] !== $target)) {
-                continue;
-            }
-            FixtureState::put(self::READ_BUCKET, (string) $row['notification_id'], true);
-            $marked++;
-        }
-
-        Response::ok(['marked' => $marked]);
-    }
-
-    /** GET /notifications/counts — the sidenav badges. */
-    public static function counts(array $params = []): void
-    {
-        $unread = 0;
-        foreach (self::rows() as $row) {
-            if (!$row['is_read']) {
-                $unread++;
-            }
-        }
-
-        require_once __DIR__ . '/MessageController.php';
-        Response::ok([
-            'notifications' => $unread,
-            'messages'      => MessageController::unreadTotal(),
-        ]);
+        Response::ok(['marked' => NotificationModel::markRead($userId, $id)]);
     }
 
     /**
-     * This role's notifications, newest first, with the session's read marks
-     * applied and the stored minute offsets turned into timestamps.
-     *
-     * @return array<int,array<string,mixed>>
+     * GET /notifications/counts: the badges. "messages" is only there for the
+     * roles whose messages come from this API; the other pages count their own
+     * until messaging has its tables in use.
      */
-    private static function rows(): array
+    public static function counts(array $params = []): void
     {
-        $read = FixtureState::bucket(self::READ_BUCKET);
+        $counts = ['notifications' => NotificationModel::countForUser((int) Auth::userId(), '', true)];
+        if (in_array(Auth::role(), ['delivery_personnel', 'maintenance_tech'], true)) {
+            $counts['messages'] = MessageController::unreadTotal();
+        }
+        Response::ok($counts);
+    }
 
-        $rows = array_map(static function (array $row) use ($read): array {
-            return [
-                'notification_id' => $row['notification_id'],
-                'type'            => $row['type'],
-                'title'           => $row['title'],
-                'body'            => $row['body'],
-                'link'            => $row['link'],
-                'is_read'         => !empty($row['is_read']) || isset($read[$row['notification_id']]),
-                'created_at'      => Fixtures::at((int) $row['minutes_ago']),
-            ];
-        }, Fixtures::forRole('notifications', Auth::role()));
-
-        usort($rows, static fn (array $a, array $b): int => strcmp($b['created_at'], $a['created_at']));
-        return $rows;
+    /**
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>
+     */
+    private static function present(array $row): array
+    {
+        return [
+            'notification_id' => (int) $row['notification_id'],
+            'type'            => $row['type'],
+            'title'           => $row['title'],
+            'body'            => $row['body'],
+            'link'            => $row['link'],
+            'is_read'         => (bool) $row['is_read'],
+            'created_at'      => $row['created_at'],
+        ];
     }
 }

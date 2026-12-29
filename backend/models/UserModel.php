@@ -291,6 +291,14 @@ final class UserModel
         ]);
     }
 
+    /** @return int[] */
+    public static function activeAdminIds(): array
+    {
+        return array_map('intval', getDbConnection()->query(
+            "SELECT user_id FROM users WHERE role = 'admin' AND account_status = 'active' ORDER BY user_id"
+        )->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     /** @return array<string,mixed>|null the row the admin user list shows */
     public static function findForAdmin(int $userId): ?array
     {

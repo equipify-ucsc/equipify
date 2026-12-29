@@ -3,18 +3,18 @@
 
    The API-backed twin of shared/inbox-mock.js: same window.EquipifyInbox
    surface, same {ok, status, data, error, fields} results, so
-   shared/messages.js, shared/notifications.js and shared/inbox-badges.js work
-   against either without knowing which is loaded. A page chooses by swapping
+   shared/messages.js and shared/inbox-badges.js work against either without
+   knowing which is loaded. Notifications have their own file, notifications.js. A page chooses by swapping
    one <script> tag.
 
    Loaded by the Delivery Personnel and Technician pages. The other roles still
-   load inbox-mock.js, which is why the label and icon tables below are copied
+   load inbox-mock.js, which is why the tables below are copied
    rather than shared — when those roles move across, the mock goes and this
    becomes the only copy.
 
    The rows themselves are placeholder data served from backend/fixtures/, but
-   the page cannot tell: everything here is a real HTTP call, and read marks and
-   sent messages persist for the session.
+   the page cannot tell: everything here is a real HTTP call, and sent messages
+   persist for the session.
    ========================================================================== */
 
 (function () {
@@ -43,20 +43,6 @@
     admin: ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager']
   };
 
-  /** The filter options, feed icon and badge tone for each role's notifications. */
-  var NOTIFICATION_TYPES = {
-    maintenance_tech: [
-      { value: 'appointment', label: 'Appointments', icon: 'event', tone: 'active' },
-      { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' },
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' }
-    ],
-    delivery_personnel: [
-      { value: 'assignment', label: 'Assignments', icon: 'local_shipping', tone: 'active' },
-      { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' },
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' }
-    ]
-  };
-
   /** The signed-in role, from the page's own auth attribute. */
   function role() {
     var body = document.body;
@@ -69,10 +55,6 @@
 
   function canStart(targetRole) {
     return allowedRoles().indexOf(targetRole) !== -1;
-  }
-
-  function notificationTypes() {
-    return (NOTIFICATION_TYPES[role()] || []).slice();
   }
 
   /** A local {ok:false} for the cases that never reach the server. */
@@ -140,16 +122,7 @@
     });
   }
 
-  // ---------- Notifications ----------
-  function notifications(params) {
-    return EquipifyApi.query('/notifications', params || {});
-  }
-
-  /** {notification_id} for one, {all:true} for every one. */
-  function markRead(body) {
-    return EquipifyApi.put('/notifications/read', body || {});
-  }
-
+  // ---------- Badges ----------
   function counts() {
     return EquipifyApi.get('/notifications/counts');
   }
@@ -161,7 +134,6 @@
     role: role,
     canStart: canStart,
     allowedRoles: allowedRoles,
-    notificationTypes: notificationTypes,
     conversations: conversations,
     conversation: conversation,
     messages: messages,
@@ -169,8 +141,6 @@
     people: people,
     start: start,
     findPerson: findPerson,
-    notifications: notifications,
-    markRead: markRead,
     counts: counts,
     // Kept so a caller that reaches for it gets a clean rejection rather than
     // "undefined is not a function".

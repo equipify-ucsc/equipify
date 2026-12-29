@@ -15,6 +15,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../models/EquipmentCategoryModel.php';
 require_once __DIR__ . '/../models/EquipmentTypeRequestModel.php';
 require_once __DIR__ . '/../services/CatalogueService.php';
+require_once __DIR__ . '/../services/NotificationService.php';
 require_once __DIR__ . '/AdminCatalogueController.php';
 
 final class EquipmentTypeRequestController
@@ -66,7 +67,14 @@ final class EquipmentTypeRequestController
         }
 
         $requestId = EquipmentTypeRequestModel::insert($userId, (int) $categoryId, $name, $reason === '' ? null : $reason);
-        Response::ok(self::present((array) EquipmentTypeRequestModel::find($requestId)), 201);
+        $request   = (array) EquipmentTypeRequestModel::find($requestId);
+        NotificationService::notifyAdmins(
+            'system',
+            'New equipment type requested',
+            $request['business_name'] . ' asked for the type "' . $name . '" in ' . $request['category_name'] . '.',
+            '../Equipment Catalogue/index.html'
+        );
+        Response::ok(self::present($request), 201);
     }
 
     /** GET /admin/type-requests?status=pending|approved|rejected|&page= */
@@ -97,7 +105,7 @@ final class EquipmentTypeRequestController
         [$name, $fields] = AdminCatalogueController::readTypeInput(Router::jsonBody(), (int) $request['category_id'], 0);
 
         try {
-            $typeId = CatalogueService::approveRequest((int) $request['request_id'], $adminId, (int) $request['category_id'], $name, $fields);
+            $typeId = CatalogueService::approveRequest($request, $adminId, $name, $fields);
         } catch (DomainException $e) {
             Response::error($e->getMessage(), 409);
         }
@@ -116,6 +124,13 @@ final class EquipmentTypeRequestController
         if (!EquipmentTypeRequestModel::decide((int) $request['request_id'], 'rejected', (int) Auth::userId(), $note, null)) {
             Response::error('This request has already been reviewed.', 409);
         }
+        NotificationService::notify(
+            (int) $request['requested_by'],
+            'account',
+            'Equipment type not added',
+            'Your request for the type "' . $request['proposed_name'] . '" was rejected. Note: ' . $note,
+            '../My Equipment/index.html'
+        );
         Response::ok(self::present((array) EquipmentTypeRequestModel::find((int) $request['request_id'])));
     }
 

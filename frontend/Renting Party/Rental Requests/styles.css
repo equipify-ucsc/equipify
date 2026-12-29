@@ -230,34 +230,9 @@ tbody tr:last-child td {
   color: var(--color-on-surface-variant);
 }
 
-.pagination-controls {
-  display: flex;
-  gap: 4px;
-}
-
-.pagination-btn {
-  min-width: 32px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-outline-variant);
-  background: var(--color-surface-container-lowest);
-  color: var(--color-on-surface);
-  font-size: 13px;
-  font-weight: 600;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-.pagination-btn:hover:not(.disabled) {
-  background-color: var(--color-surface-container-low);
-}
-.pagination-btn.active {
-  background-color: var(--color-teal);
-  border-color: var(--color-teal);
-  color: #ffffff;
-}
-.pagination-btn.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+/* The shared pager normally stands alone under a list. */
+.table-footer .pager {
+  margin-top: 0;
 }
 
 /* ---------- Attention chip (requests awaiting a response) ---------- */
@@ -295,13 +270,15 @@ tbody tr:last-child td {
   font-size: 12px;
   line-height: 1.35;
   color: var(--color-on-surface-variant);
-  white-space: nowrap;
+  max-width: 230px; /* a reason can be 255 characters long */
+  overflow-wrap: anywhere;
 }
 .status-sub .icon {
   font-size: 14px;
 }
 
 .deadline-inline {
+  white-space: nowrap;
   color: var(--color-pending-fg);
 }
 .deadline-inline.is-urgent {
@@ -310,13 +287,6 @@ tbody tr:last-child td {
 
 tbody tr.needs-response td:first-child {
   box-shadow: inset 3px 0 0 var(--color-pending-fg);
-}
-
-.table-empty {
-  text-align: center;
-  padding: var(--space-lg) 0 var(--space-sm);
-  color: var(--color-on-surface-variant);
-  font-size: 14px;
 }
 
 /* ---------- Modals (same pattern as the other dashboard pages) ---------- */
@@ -387,6 +357,12 @@ tbody tr.needs-response td:first-child {
   font-size: 14px;
   line-height: 1.5;
   color: var(--color-on-surface);
+}
+
+.modal-error {
+  margin-top: var(--space-md);
+  font-size: 13px;
+  color: var(--color-rejected-fg);
 }
 
 .modal-actions {

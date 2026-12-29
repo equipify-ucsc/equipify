@@ -85,11 +85,7 @@ final class RentalController
         $page       = ListQuery::page();
         $perPage    = ListQuery::perPage();
 
-        $byStatus = RentalModel::statusCountsForCustomer($customerId);
-        $counts   = ['all' => array_sum($byStatus)];
-        foreach (self::CUSTOMER_TABS as $name => $statuses) {
-            $counts[$name] = array_sum(array_intersect_key($byStatus, array_flip($statuses)));
-        }
+        $counts     = self::tabCounts(RentalModel::statusCountsForCustomer($customerId), self::CUSTOMER_TABS);
 
         $rows = RentalModel::pageForCustomer(
             $customerId,
@@ -108,7 +104,7 @@ final class RentalController
     public static function show(array $params = []): void
     {
         RentalService::expireOverdueDeadlines();
-        $row = self::findOr404($params);
+        $row = self::customerRentalOr404($params);
         Response::ok(self::present($row, 'customer') + ['history' => self::presentHistory((int) $row['rental_id'])]);
     }
 
@@ -132,7 +128,7 @@ final class RentalController
     public static function cancel(array $params = []): void
     {
         RentalService::expireOverdueDeadlines();
-        $row = self::findOr404($params);
+        $row = self::customerRentalOr404($params);
 
         if ($row['status'] !== 'requested') {
             Response::error(self::cannotCancel((string) $row['status']), 409);
@@ -254,6 +250,22 @@ final class RentalController
             'note'        => $row['note'],
             'at'          => $row['created_at'],
         ], RentalModel::history($rentalId));
+    }
+
+    /**
+     * How many rentals each tab shows, plus 'all'.
+     *
+     * @param array<string,int>      $byStatus
+     * @param array<string,string[]> $tabs
+     * @return array<string,int>
+     */
+    public static function tabCounts(array $byStatus, array $tabs): array
+    {
+        $counts = ['all' => array_sum($byStatus)];
+        foreach ($tabs as $tab => $statuses) {
+            $counts[$tab] = array_sum(array_intersect_key($byStatus, array_flip($statuses)));
+        }
+        return $counts;
     }
 
     /** @param array<string,string[]> $tabs */
@@ -435,7 +447,7 @@ final class RentalController
      *
      * @return array<string,mixed>
      */
-    private static function findOr404(array $params): array
+    public static function customerRentalOr404(array $params): array
     {
         $id  = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
         $row = ($id === false || $id < 1)

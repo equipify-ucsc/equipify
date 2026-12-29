@@ -139,7 +139,7 @@ NotificationService::notify($customerId, 'rental', 'Request accepted',
     '../Rental History/index.html?rental=42');   // a page of the reader's own role, or null
 ```
 
-It stores a row in `notifications`. The Notifications pages still show placeholder data until Week 3, when email is added behind the same call.
+It stores a row in `notifications`, which the reader sees on their Notifications page and in the badges, and emails them the same message. If the transaction rolls back, neither happens. `NotificationService::notifyAdmins()` does the same for every active admin. A new `type` also needs a label and an icon in `TYPES` in `frontend/shared/notifications.js`.
 
 ### Accounts and access
 
@@ -184,8 +184,8 @@ The database is built step by step from numbered migration files in `schema/`, n
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
-- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in.
-- **Current:** `001`–`058`. `041`–`058` add areas, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `059_create_area_districts.sql` the admin's Area Managers page does not load.
+- **Current:** `001`–`059`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -197,21 +197,44 @@ mysql -u root -p equipify < 001_create_users.sql
 
 …and so on for each file in order. In phpMyAdmin, select the `equipify` database and **Import** each file in order.
 
-### Password reset emails
+### Emails
 
-Nothing in the project sends email yet. `backend/core/Mailer.php` is a mock
-transport that writes each message to `backend/storage/mail/` as a plain
-`.eml` text file instead, so on localhost you read the reset link off disk:
+Every notification is also emailed, and so are password reset links and the
+6-digit codes that sign a rental agreement. `backend/core/Mailer.php` sends them
+after the response has gone out, so no page waits for the mail server.
+
+**By default nothing is really sent.** Each message is written to
+`backend/storage/mail/` as an `.eml` text file, so on localhost you read a reset
+link or a signing code off disk. To see the latest signing code:
 
 ```bash
-cat "$(ls -t backend/storage/mail/*.eml | head -1)"
+grep -hA3 "Use this code" $(ls -t backend/storage/mail/*.eml) | head -3
 ```
 
-The same line is also logged, so it appears in the terminal running the dev
-server. That folder is blocked over HTTP and gitignored — the files hold live
-reset links. The address in the link comes from `backend/config/app_config.php`,
-never from the request. Swapping in a real transport means rewriting `Mailer::send()` and
-nothing else.
+That folder is blocked over HTTP and git-ignored, because the files hold live
+links and codes.
+
+**To send real email with XAMPP:**
+
+1. Copy `backend/config/mail_config.example.php` to `mail_config.php` in the same
+   folder (git-ignored) and put in the address you send from.
+2. Put the mail account in `C:/xampp/sendmail/sendmail.ini`. The example file
+   lists the lines for Gmail, which needs an app password.
+
+A message that cannot be sent is written to the folder instead, and the reason
+is in the PHP error log and `C:/xampp/sendmail/error.log`. Messages to the demo
+accounts (`@equipify.test`) always go to the folder: that address has no mailbox.
+
+Links in emails use the address in `backend/config/app_config.php`, never the
+request.
+
+### Areas and deliveries
+
+An admin groups districts into areas and gives each manager an area, on the
+Area Managers page. When a platform-delivery rental is paid,
+`DeliveryService::createFromRental()` creates the delivery request in the area
+that covers the pickup district. If no area does, the admins are told and the
+request waits until one is given that district.
 
 ### Demo data
 
@@ -234,7 +257,7 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired.
+The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it as the customer (Rental History → Payment Due).
 
 Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 

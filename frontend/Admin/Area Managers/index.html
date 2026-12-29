@@ -195,10 +195,33 @@
         <div class="table-wrap">
           <table class="table" id="managerTable">
             <thead>
-              <tr><th>Manager</th><th>District</th><th>Email</th><th>Phone</th><th>Status</th><th>Action</th></tr>
+              <tr><th>Manager</th><th>District</th><th>Area</th><th>Email</th><th>Phone</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody>
-              <tr><td colspan="6">Loading…</td></tr>
+              <tr><td colspan="7">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Areas: which districts belong together, and so who gets their deliveries -->
+      <div class="card" style="margin-top: 18px;">
+        <div class="section-head">
+          <div>
+            <h2 class="type-headline-sm">Areas</h2>
+            <p class="section-note">A delivery goes to the managers of the area that covers its pickup district. Give a manager an area in the table above.</p>
+          </div>
+          <button class="btn-primary" type="button" id="addAreaBtn">
+            <span class="icon icon-sm" aria-hidden="true">add_circle</span> Add Area
+          </button>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="areaTable">
+            <thead>
+              <tr><th>Area</th><th>Districts</th><th>Managers</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="5">Loading…</td></tr>
             </tbody>
           </table>
         </div>
@@ -206,6 +229,42 @@
 
     </div>
   </main>
+
+  <!-- Add or edit an area -->
+  <div class="modal-backdrop" id="areaModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="areaModalTitle">
+      <div class="modal-head">
+        <h3 class="type-headline-sm" id="areaModalTitle">Add area</h3>
+        <button class="modal-close" type="button" data-modal-close aria-label="Close">
+          <span class="icon icon-sm" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <form id="areaForm" novalidate>
+        <p class="field-error" id="areaFormError" role="alert" hidden style="color:#b3261e;margin:12px 0 0;"></p>
+        <div class="form-grid" style="margin-top: 18px;">
+          <div class="field field--full">
+            <label class="field-label" for="areaName">Area name</label>
+            <input class="input-standard" id="areaName" maxlength="100" placeholder="e.g. Western Area">
+          </div>
+          <div class="field field--full">
+            <label class="field-label" for="areaDescription">Description (optional)</label>
+            <input class="input-standard" id="areaDescription" maxlength="500">
+          </div>
+          <fieldset class="field field--full district-picker">
+            <legend class="field-label">Districts</legend>
+            <div class="district-list" id="areaDistricts"></div>
+          </fieldset>
+          <label class="field--full area-active" id="areaActiveField">
+            <input type="checkbox" id="areaActive"> Active (an inactive area gives up its districts)
+          </label>
+        </div>
+        <div class="modal-actions" style="margin-top: 20px;">
+          <button class="btn-outline" type="button" data-modal-close>Cancel</button>
+          <button class="btn-primary" type="submit" id="areaSaveBtn">Save area</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Register area manager modal -->
   <div class="modal-backdrop" id="managerModal">
@@ -317,6 +376,6 @@
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/account-status.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>

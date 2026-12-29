@@ -4,6 +4,7 @@
  * party's business registration is what makes the business a verified
  * partner, so deciding that document also sets
  * renting_parties.verification_status; the Business Profile badge reads it.
+ * The owner of the document is told either way.
  */
 
 declare(strict_types=1);
@@ -11,6 +12,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/db_config.php';
 require_once __DIR__ . '/../models/CredentialDocModel.php';
 require_once __DIR__ . '/../models/RentingPartyModel.php';
+require_once __DIR__ . '/NotificationService.php';
 
 final class DocumentVerificationService
 {
@@ -31,6 +33,16 @@ final class DocumentVerificationService
             if ($doc['role'] === 'renting_party' && $doc['doc_type'] === 'business_registration') {
                 RentingPartyModel::setVerificationStatus((int) $doc['user_id'], $status);
             }
+            $label = str_replace('_', ' ', $doc['doc_type']);
+            NotificationService::notify(
+                (int) $doc['user_id'],
+                'account',
+                $status === 'verified' ? 'Document verified' : 'Document rejected',
+                $status === 'verified'
+                    ? 'Your ' . $label . ' document was checked and verified.'
+                    : 'Your ' . $label . ' document was rejected. Reason: ' . $reason,
+                $doc['role'] === 'freelance_worker' ? '../Credentials/index.html' : '../Profile/index.html'
+            );
             $db->commit();
             return true;
         } catch (Throwable $e) {

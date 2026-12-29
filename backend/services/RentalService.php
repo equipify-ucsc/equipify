@@ -7,21 +7,30 @@
  *
  *   place()                    -> requested
  *   cancel()                   requested -> cancelled
+ *   accept()                   requested -> accepted, and writes the agreement
+ *   reject()                   requested -> rejected
+ *   sign()                     accepted -> agreement_signed
  *   expireOverdueDeadlines()   requested / accepted / agreement_signed -> expired
- *
- * accept() and reject() (Rangajeewa) belong here too, on top of transition().
  */
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/db_config.php';
+require_once __DIR__ . '/../models/AvailabilityModel.php';
 require_once __DIR__ . '/../models/PlatformSettingModel.php';
+require_once __DIR__ . '/../models/RentalAgreementModel.php';
 require_once __DIR__ . '/../models/RentalModel.php';
+require_once __DIR__ . '/AgreementService.php';
 require_once __DIR__ . '/AvailabilityService.php';
 require_once __DIR__ . '/NotificationService.php';
 
 final class RentalService
 {
+    /** Results of accept(). */
+    public const ACCEPTED        = 'accepted';
+    public const ALREADY_DECIDED = 'already_decided';
+    public const NO_UNITS        = 'no_units';
+
     /** The first day a rental requested today may start (YYYY-MM-DD). */
     public static function earliestStart(): string
     {
@@ -91,6 +100,118 @@ final class RentalService
     }
 
     /**
+     * Holds the units for the customer, starts their payment deadline (the end
+     * of tomorrow) and writes the agreement they have to sign.
+     *
+     * @param array<string,mixed> $rental a RentalModel::findForOwner row
+     * @return string ACCEPTED, or why nothing was changed
+     */
+    public static function accept(array $rental): string
+    {
+        $rentalId = (int) $rental['rental_id'];
+        $result   = self::ALREADY_DECIDED;
+
+        self::inTransaction(static function () use ($rental, $rentalId, &$result): bool {
+            // Lock first, then look: two requests for the last unit can then
+            // never both be accepted.
+            AvailabilityModel::lockListing((int) $rental['equipment_id']);
+            $free = AvailabilityService::unitsFreeForRental(
+                (int) $rental['equipment_id'],
+                (string) $rental['start_date'],
+                (string) $rental['end_date']
+            );
+            if ($free < (int) $rental['units']) {
+                $result = self::NO_UNITS;
+                return false;
+            }
+
+            $payBy = (new DateTimeImmutable('tomorrow'))->setTime(23, 59, 59)->format('Y-m-d H:i:s');
+            if (!self::transition($rental, 'accepted', (int) $rental['owner_id'], null, ['pay_by' => $payBy])) {
+                return false;
+            }
+            AgreementService::createFor($rentalId);
+
+            NotificationService::notify(
+                (int) $rental['customer_id'],
+                'rental',
+                'Request accepted',
+                $rental['rental_ref'] . ': ' . $rental['business_name'] . ' accepted your request for '
+                    . $rental['title'] . '. Sign the agreement and pay by the end of ' . self::day($payBy) . '.',
+                self::agreementLink($rentalId)
+            );
+            $result = self::ACCEPTED;
+            return true;
+        });
+        return $result;
+    }
+
+    /**
+     * @param array<string,mixed> $rental a RentalModel::findForOwner row
+     * @return bool false when it is no longer waiting for a response (nothing is changed)
+     */
+    public static function reject(array $rental, string $reason): bool
+    {
+        return self::inTransaction(static function () use ($rental, $reason): bool {
+            $ownerId = (int) $rental['owner_id'];
+            if (!self::transition($rental, 'rejected', $ownerId, $reason, ['reject_reason' => $reason])) {
+                return false;
+            }
+            NotificationService::notify(
+                (int) $rental['customer_id'],
+                'rental',
+                'Request rejected',
+                $rental['rental_ref'] . ': ' . $rental['business_name'] . ' could not accept your request for '
+                    . $rental['title'] . '. Reason: ' . $reason,
+                self::customerLink((int) $rental['rental_id'])
+            );
+            return true;
+        });
+    }
+
+    /**
+     * Signs the agreement. Only call it once the emailed code has been checked.
+     *
+     * @param array<string,mixed> $rental    a RentalModel::findForCustomer row
+     * @param array<string,mixed> $agreement its RentalAgreementModel row
+     * @param string              $ip        where the customer signed from
+     * @return bool false when it is no longer waiting for a signature (nothing is changed)
+     */
+    public static function sign(array $rental, array $agreement, string $ip): bool
+    {
+        $rentalId   = (int) $rental['rental_id'];
+        $customerId = (int) $rental['customer_id'];
+        if (!AgreementService::isIntact($agreement)) {
+            throw new RuntimeException('The agreement text of rental ' . $rentalId . ' does not match its fingerprint.');
+        }
+
+        return self::inTransaction(static function () use ($rental, $rentalId, $customerId, $ip): bool {
+            if (!self::transition($rental, 'agreement_signed', $customerId, null)
+                || !RentalAgreementModel::markSigned($rentalId, $customerId, $ip)) {
+                return false;
+            }
+            NotificationService::notify(
+                (int) $rental['owner_id'],
+                'rental',
+                'Agreement signed',
+                $rental['rental_ref'] . ': ' . self::customerName($rental) . ' signed the agreement for '
+                    . $rental['title'] . '. They have until the end of ' . self::day((string) $rental['pay_by'])
+                    . ' to pay.',
+                self::ownerLink($rentalId)
+            );
+            NotificationService::notify(
+                $customerId,
+                'payment',
+                'Payment due',
+                $rental['rental_ref'] . ': you signed the agreement for ' . $rental['title'] . '. Pay LKR '
+                    . number_format((float) $rental['total_lkr'], 2) . ' by the end of '
+                    . self::day((string) $rental['pay_by']) . ', or the request is cancelled.',
+                self::customerLink($rentalId)
+            );
+            return true;
+        });
+    }
+
+    /**
      * Expires every rental whose response or payment deadline has passed. Runs
      * at the start of every rental read and action, for both parties, so nobody
      * ever sees or acts on a request that is already over.
@@ -106,6 +227,7 @@ final class RentalService
                 if (!self::transition($rental, 'expired', null, $note)) {
                     return false;
                 }
+                RentalAgreementModel::voidUnsigned((int) $rental['rental_id']);
 
                 $request = $rental['rental_ref'] . ' for ' . $rental['title'];
                 NotificationService::notify(
@@ -115,7 +237,7 @@ final class RentalService
                     $noResponse
                         ? $request . ' expired because the renting party did not respond in time. Nothing was charged.'
                         : $request . ' expired because it was not paid in time.',
-                    '../Rental History/index.html?rental=' . (int) $rental['rental_id']
+                    self::customerLink((int) $rental['rental_id'])
                 );
                 NotificationService::notify(
                     (int) $rental['owner_id'],
@@ -157,6 +279,16 @@ final class RentalService
     private static function customerName(array $rental): string
     {
         return (string) ($rental['company_name'] ?? $rental['customer_name']);
+    }
+
+    private static function customerLink(int $rentalId): string
+    {
+        return '../Rental History/index.html?rental=' . $rentalId;
+    }
+
+    private static function agreementLink(int $rentalId): string
+    {
+        return '../Agreement/index.html?rental=' . $rentalId;
     }
 
     private static function ownerLink(int $rentalId): string

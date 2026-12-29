@@ -20,6 +20,7 @@ require_once __DIR__ . '/../config/db_config.php';
 require_once __DIR__ . '/../models/EquipmentCategoryModel.php';
 require_once __DIR__ . '/../models/SpecFieldModel.php';
 require_once __DIR__ . '/../models/EquipmentTypeRequestModel.php';
+require_once __DIR__ . '/NotificationService.php';
 
 final class CatalogueService
 {
@@ -76,15 +77,25 @@ final class CatalogueService
      * Approving a renting party's new-type request: creates the type (as
      * saveType() does) and marks the request approved, together.
      *
+     * @param array<string,mixed> $request an EquipmentTypeRequestModel row
      * @return int the new type_id
      */
-    public static function approveRequest(int $requestId, int $adminId, int $categoryId, string $name, array $fields): int
+    public static function approveRequest(array $request, int $adminId, string $name, array $fields): int
     {
-        return self::inTransaction(static function () use ($requestId, $adminId, $categoryId, $name, $fields): int {
+        return self::inTransaction(static function () use ($request, $adminId, $name, $fields): int {
+            $requestId  = (int) $request['request_id'];
+            $categoryId = (int) $request['category_id'];
             $typeId = self::writeType(null, $categoryId, $name, $fields);
             if (!EquipmentTypeRequestModel::decide($requestId, 'approved', $adminId, null, $typeId)) {
                 throw new DomainException('This request has already been reviewed.');
             }
+            NotificationService::notify(
+                (int) $request['requested_by'],
+                'account',
+                'New equipment type added',
+                'The type you asked for, "' . $request['proposed_name'] . '", is now in the catalogue as "' . $name . '".',
+                '../My Equipment/index.html'
+            );
             return $typeId;
         });
     }

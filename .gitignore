@@ -14,6 +14,9 @@ config.php
 # with the repo, which is the whole point of encrypting them.
 backend/config/app_key.php
 
+# Which mail account this copy sends from (mail_config.example.php).
+backend/config/mail_config.php
+
 # PayHere merchant secret (docs/payhere-integration.md). Anyone who has it can
 # forge a successful payment.
 backend/config/payhere_config.php

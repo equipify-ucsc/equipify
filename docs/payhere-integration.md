@@ -95,7 +95,7 @@ In this order:
    call more than once.
 5. Update the payment. If the new status is `paid`, then in the **same**
    transaction: rental → `paid`, deposit `hold`, both invoices,
-   `DeliveryModel::createFromRental()`, and notify both parties.
+   `DeliveryService::createFromRental()`, and notify both parties.
 6. Answer 200.
 
 | `status_code` | Means | `payments.status` |

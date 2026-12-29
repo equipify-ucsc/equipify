@@ -5,8 +5,9 @@
    ../../shared/script.js; deadline helpers in ../../shared/rental-timing.js.
 
    The server sorts rentals into tabs, says why one ended and which actions are
-   allowed; this page only draws that. Signing and paying (Payment Due), and
-   the actions on active and completed rentals, arrive with their modules.
+   allowed; this page only draws that. Payment Due covers signing the agreement
+   (../Agreement) and then paying: one deadline for both. Paying, and the
+   actions on active and completed rentals, arrive with their modules.
    ========================================================================== */
 
 (function () {
@@ -20,7 +21,7 @@
   // status -> [badge text, badge style, line under the title]
   var STATUSES = {
     requested: ['Awaiting Response', 'pending', 'Requested from '],
-    accepted: ['Payment Due', 'pending', 'Accepted by '],
+    accepted: ['Sign Agreement', 'pending', 'Accepted by '],
     agreement_signed: ['Payment Due', 'pending', 'Accepted by '],
     paid: ['Confirmed', 'completed', 'Rented from '],
     active: ['Active', 'active', 'Rented from '],
@@ -113,7 +114,9 @@
     if (rental.tab === 'response') {
       card.appendChild(deadlineNote(rental, 'hourglass_top', 'The owner must respond by ', '.'));
     } else if (rental.tab === 'payment') {
-      card.appendChild(deadlineNote(rental, 'schedule', 'Pay by ', ' or the request is cancelled.'));
+      card.appendChild(rental.actions.can_sign
+        ? deadlineNote(rental, 'draw', 'Sign the agreement and pay by ', ' or the request is cancelled.')
+        : deadlineNote(rental, 'schedule', 'Agreement signed. Pay by ', ' or the request is cancelled.'));
     } else if (rental.outcome) {
       var reason = el('p', 'entity-reason');
       reason.appendChild(icon(OUTCOME_ICONS[rental.status]));
@@ -137,20 +140,24 @@
       (rental.logistics === 'platform_delivery' ? 'platform delivery' : 'self pickup')));
     card.appendChild(price);
 
-    if (rental.actions.can_cancel || ended) {
-      var footer = el('div', 'entity-footer');
-      if (ended) {
-        var browse = el('a', 'btn-outline', 'Find Similar');
-        browse.href = '../Browsing page/index.html';
-        footer.appendChild(browse);
-      } else {
-        var cancel = el('button', 'btn-outline', 'Cancel Request');
-        cancel.type = 'button';
-        cancel.addEventListener('click', function () { openCancel(rental, cancel); });
-        footer.appendChild(cancel);
-      }
-      card.appendChild(footer);
+    var footer = el('div', 'entity-footer');
+    if (ended) {
+      var browse = el('a', 'btn-outline', 'Find Similar');
+      browse.href = '../Browsing page/index.html';
+      footer.appendChild(browse);
+    } else if (rental.actions.can_cancel) {
+      var cancel = el('button', 'btn-outline', 'Cancel Request');
+      cancel.type = 'button';
+      cancel.addEventListener('click', function () { openCancel(rental, cancel); });
+      footer.appendChild(cancel);
+    } else {
+      // Every rental that was accepted and is still going has an agreement.
+      var agreement = el('a', rental.actions.can_sign ? 'btn-primary' : 'btn-outline',
+        rental.actions.can_sign ? 'Review & Sign' : 'View Agreement');
+      agreement.href = '../Agreement/index.html?rental=' + rental.rental_id;
+      footer.appendChild(agreement);
     }
+    card.appendChild(footer);
     return card;
   }
 

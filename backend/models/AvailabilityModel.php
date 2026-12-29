@@ -46,6 +46,20 @@ final class AvailabilityModel
         return $stmt->fetchAll();
     }
 
+    /**
+     * Makes everyone else who wants to commit units of this listing wait until
+     * the current transaction ends. It has to be the transaction's first query:
+     * InnoDB fixes what the later reads can see at the first plain SELECT.
+     */
+    public static function lockListing(int $equipmentId): void
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT equipment_id FROM equipment WHERE equipment_id = :id FOR UPDATE'
+        );
+        $stmt->execute([':id' => $equipmentId]);
+        $stmt->fetchAll();
+    }
+
     /** Units a listing has when nothing is booked; 0 unless its status is 'available'. */
     public static function quantity(int $equipmentId): int
     {

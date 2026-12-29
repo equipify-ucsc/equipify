@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 058_create_login_attempts.sql applied.
+-- It needs every migration up to 059_create_area_districts.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --
@@ -28,7 +28,7 @@
 -- listings the demo renting party owns and every rental that involves either,
 -- before creating them again. No other account is read or written. The deletes
 -- run in foreign-key order, because several FKs are ON DELETE RESTRICT:
--- rentals before their listing and customer, listings before their owner,
+-- agreements and deliveries before their rental, rentals before their listing and customer, listings before their owner,
 -- staff before the area manager who registered them, the area manager before
 -- the admin.
 --
@@ -41,6 +41,16 @@ SET NAMES utf8mb4;
 
 SET @old_rp = (SELECT user_id FROM users WHERE email = 'demo.rentingparty@equipify.test');
 SET @old_cust = (SELECT user_id FROM users WHERE email = 'demo.customer@equipify.test');
+
+DELETE d FROM deliveries d
+  JOIN rentals r   ON r.rental_id = d.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+
+DELETE a FROM rental_agreements a
+  JOIN rentals r   ON r.rental_id = a.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
 
 -- Their status log goes with them (ON DELETE CASCADE).
 DELETE FROM rentals
@@ -77,6 +87,9 @@ INSERT INTO admins (user_id) VALUES (@admin);
 INSERT INTO areas (name, description) VALUES
     ('Demo Western Area', 'Colombo, Gampaha and Kalutara districts.');
 SET @area = LAST_INSERT_ID();
+-- IGNORE leaves a district alone when one of your own areas already covers it.
+INSERT IGNORE INTO area_districts (district, area_id) VALUES
+    ('Colombo', @area), ('Gampaha', @area), ('Kalutara', @area);
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.areamanager@equipify.test', @pw, 'area_manager', 'Chamara Wickramasinghe', '+94709000002', '198812300002', '18 Galle Road', 'Colombo');
@@ -156,7 +169,9 @@ SELECT @cust, equipment_id FROM equipment
 -- ----------------------------------------------------------------------
 -- 7. The demo customer's rental requests, one for each way a request can stand
 --    before it is accepted. Dates are relative to the day this file is run; the
---    waiting request expires by itself at the end of the next day.
+--    waiting request expires by itself at the end of the next day. Accept it as
+--    the demo renting party to get an agreement to sign: PHP writes that text,
+--    so there is none in here.
 
 INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, delivery_address, delivery_district,
                      onsite_contact_name, onsite_contact_phone, notes, daily_rate_lkr, rental_fee_lkr, delivery_fee_lkr,
@@ -197,3 +212,22 @@ SELECT rental_id, 'requested', status,
        COALESCE(reject_reason, cancel_reason, 'No response by the deadline'),
        COALESCE(rejected_at, cancelled_at, expired_at)
   FROM rentals WHERE customer_id = @cust AND status <> 'requested';
+
+-- ----------------------------------------------------------------------
+-- 8. The notifications the app sent along the way, so the feeds are not empty.
+
+INSERT INTO notifications (user_id, type, title, body, link, is_read, read_at, created_at)
+SELECT @rp, 'rental', 'New rental request',
+       CONCAT(r.rental_ref, ': Perera Builders (Pvt) Ltd wants to rent ', e.title, '.'),
+       CONCAT('../Rental Requests/index.html?rental=', r.rental_id),
+       r.status <> 'requested', IF(r.status <> 'requested', r.created_at, NULL), r.created_at
+  FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @cust;
+
+INSERT INTO notifications (user_id, type, title, body, link, created_at)
+SELECT IF(r.status = 'cancelled', @rp, @cust), 'rental', CONCAT('Request ', r.status),
+       CONCAT(r.rental_ref, ' for ', e.title, ': ', COALESCE(r.reject_reason, r.cancel_reason, 'no response by the deadline'), '.'),
+       CONCAT(IF(r.status = 'cancelled', '../Rental Requests', '../Rental History'), '/index.html?rental=', r.rental_id),
+       COALESCE(r.rejected_at, r.cancelled_at, r.expired_at)
+  FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @cust AND r.status <> 'requested';

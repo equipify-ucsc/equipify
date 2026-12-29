@@ -109,9 +109,11 @@
       dismissed:    { label: 'Dismissed',    badge: 'draft' }
     },
     notificationType: {
-      job:     { label: 'Job',     badge: 'active' },
-      bid:     { label: 'Bid',     badge: 'pending' },
-      payment: { label: 'Payment', badge: 'completed' }
+      job:       { label: 'Job',       badge: 'active' },
+      bid:       { label: 'Bid',       badge: 'pending' },
+      payment:   { label: 'Payment',   badge: 'completed' },
+      account:   { label: 'Account',   badge: 'pending' },
+      complaint: { label: 'Complaint', badge: 'rejected' }
     },
     docType: {
       nic:                      'NIC',

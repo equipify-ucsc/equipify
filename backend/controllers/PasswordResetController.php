@@ -4,8 +4,8 @@
  * password. Open to everyone except admins, whose accounts are created by
  * backend/tools/create_admin.php and have no self-service reset.
  *
- * The email is written to disk by the mock core/Mailer.php; nothing is sent
- * over the network yet.
+ * The email goes out through core/Mailer.php after the response, so an address
+ * with an account answers as quickly as one without.
  *
  * Two rules shape most of the code below:
  *

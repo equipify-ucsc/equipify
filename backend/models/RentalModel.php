@@ -3,8 +3,9 @@
  * SQL for the `rentals` and `rental_status_log` tables. Only place that
  * reads/writes them.
  *
- * Customer queries (…ForCustomer) always filter on customer_id, so a guessed
- * rental_id never reaches somebody else's rental. Status changes go through
+ * Customer queries (…ForCustomer) always filter on customer_id and renting
+ * party queries (…ForOwner) on the listing's owner_id, so a guessed rental_id
+ * never reaches somebody else's rental. Status changes go through
  * RentalService, which writes the log row and the notification with them.
  */
 
@@ -53,17 +54,22 @@ final class RentalModel
            JOIN customers cu           ON cu.user_id = r.customer_id
            JOIN users u                ON u.user_id = r.customer_id";
 
-    // ------------------------------------------------------------- customer
+    /** Whose rentals a query may see. */
+    private const OF_CUSTOMER = 'r.customer_id = ?';
+    private const OF_OWNER    = 'e.owner_id = ?';
+
+    // --------------------------------------------------------------- reads
 
     /** @return array<string,mixed>|null */
     public static function findForCustomer(int $rentalId, int $customerId): ?array
     {
-        $stmt = getDbConnection()->prepare(
-            self::SELECT . ' WHERE r.rental_id = :id AND r.customer_id = :customer_id'
-        );
-        $stmt->execute([':id' => $rentalId, ':customer_id' => $customerId]);
-        $row = $stmt->fetch();
-        return $row === false ? null : $row;
+        return self::find($rentalId, self::OF_CUSTOMER, $customerId);
+    }
+
+    /** @return array<string,mixed>|null */
+    public static function findForOwner(int $rentalId, int $ownerId): ?array
+    {
+        return self::find($rentalId, self::OF_OWNER, $ownerId);
     }
 
     /**
@@ -72,28 +78,56 @@ final class RentalModel
      */
     public static function pageForCustomer(int $customerId, array $statuses, int $limit, int $offset): array
     {
-        $where = 'r.customer_id = ?';
-        if ($statuses !== []) {
-            $where .= ' AND r.status IN (' . implode(', ', array_fill(0, count($statuses), '?')) . ')';
-        }
-        $stmt = getDbConnection()->prepare(
-            self::SELECT . ' WHERE ' . $where . '
-              ORDER BY r.created_at DESC, r.rental_id DESC
-              LIMIT ' . $limit . ' OFFSET ' . $offset
-        );
-        $stmt->execute(array_merge([$customerId], array_values($statuses)));
-        return $stmt->fetchAll();
+        return self::page(self::OF_CUSTOMER, $customerId, $statuses, $limit, $offset);
+    }
+
+    /**
+     * @param string[] $statuses empty = every status
+     * @return array<int,array<string,mixed>> newest first
+     */
+    public static function pageForOwner(int $ownerId, array $statuses, int $limit, int $offset): array
+    {
+        return self::page(self::OF_OWNER, $ownerId, $statuses, $limit, $offset);
     }
 
     /** @return array<string,int> status => count, only for statuses that have rentals */
     public static function statusCountsForCustomer(int $customerId): array
     {
-        $stmt = getDbConnection()->prepare(
-            'SELECT status, COUNT(*) AS n FROM rentals WHERE customer_id = :customer_id GROUP BY status'
-        );
-        $stmt->execute([':customer_id' => $customerId]);
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
+        return self::statusCounts(self::OF_CUSTOMER, $customerId);
     }
+
+    /** @return array<string,int> status => count, only for statuses that have rentals */
+    public static function statusCountsForOwner(int $ownerId): array
+    {
+        return self::statusCounts(self::OF_OWNER, $ownerId);
+    }
+
+    /**
+     * What the rental agreement states about the parties and the equipment, on
+     * top of the rental's own columns.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function findForAgreement(int $rentalId): ?array
+    {
+        $stmt = getDbConnection()->prepare(
+            "SELECT r.*, e.title, e.serial_no, e.condition_grade, e.address AS pickup_address,
+                    rp.business_name, rp.business_reg_no, rp.business_address,
+                    COALESCE(cu.company_name, u.full_name) AS customer_name,
+                    COALESCE(NULLIF(cu.billing_address, ''), u.address_line) AS customer_address
+               FROM rentals r
+               JOIN equipment e        ON e.equipment_id = r.equipment_id
+               JOIN renting_parties rp ON rp.user_id = e.owner_id
+               JOIN customers cu       ON cu.user_id = r.customer_id
+               JOIN users u            ON u.user_id = r.customer_id
+              WHERE r.rental_id = :id"
+        );
+        $stmt->execute([':id' => $rentalId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    // -------------------------------------------------------------- insert
 
     /**
      * Stores a new request with its reference and response deadline (the end of
@@ -217,6 +251,47 @@ final class RentalModel
                  OR (r.status IN ('accepted', 'agreement_signed') AND r.pay_by < NOW())
               ORDER BY r.rental_id"
         )->fetchAll();
+    }
+
+    // ------------------------------------------------------------- helpers
+
+    /** @param string $scope OF_CUSTOMER or OF_OWNER */
+    private static function find(int $rentalId, string $scope, int $userId): ?array
+    {
+        $stmt = getDbConnection()->prepare(self::SELECT . ' WHERE r.rental_id = ? AND ' . $scope);
+        $stmt->execute([$rentalId, $userId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** @param string[] $statuses */
+    private static function page(string $scope, int $userId, array $statuses, int $limit, int $offset): array
+    {
+        $where = $scope;
+        if ($statuses !== []) {
+            $where .= ' AND r.status IN (' . implode(', ', array_fill(0, count($statuses), '?')) . ')';
+        }
+        $stmt = getDbConnection()->prepare(
+            self::SELECT . ' WHERE ' . $where . '
+              ORDER BY r.created_at DESC, r.rental_id DESC
+              LIMIT ' . $limit . ' OFFSET ' . $offset
+        );
+        $stmt->execute(array_merge([$userId], array_values($statuses)));
+        return $stmt->fetchAll();
+    }
+
+    /** @return array<string,int> */
+    private static function statusCounts(string $scope, int $userId): array
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT r.status, COUNT(*) AS n
+               FROM rentals r
+               JOIN equipment e ON e.equipment_id = r.equipment_id
+              WHERE ' . $scope . '
+              GROUP BY r.status'
+        );
+        $stmt->execute([$userId]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
     private static function money(float $amount): string

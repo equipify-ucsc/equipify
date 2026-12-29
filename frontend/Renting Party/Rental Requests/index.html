@@ -178,24 +178,18 @@
                   <th>CUSTOMER</th>
                   <th>EQUIPMENT</th>
                   <th>RENTAL PERIOD</th>
-                  <th>TOTAL</th>
+                  <th>RENTAL FEE</th>
                   <th>STATUS</th>
                   <th>ACTIONS</th>
                 </tr>
               </thead>
               <tbody id="requestsBody"></tbody>
             </table>
-            <p class="table-empty" id="tableEmpty" hidden>No requests match this filter.</p>
           </div>
 
-          <!-- Table Pagination Footer -->
           <div class="table-footer">
-            <span class="pagination-info" id="paginationInfo"></span>
-            <div class="pagination-controls">
-              <button class="pagination-btn disabled" type="button" disabled>Prev</button>
-              <button class="pagination-btn active" type="button">1</button>
-              <button class="pagination-btn disabled" type="button" disabled>Next</button>
-            </div>
+            <span class="pagination-info" id="requestsCount"></span>
+            <div class="pager" id="requestsPager"></div>
           </div>
         </div>
 
@@ -223,8 +217,8 @@
         <section>
           <h4 class="details-heading">Customer</h4>
           <dl class="details-list">
-            <div><dt>Company</dt><dd id="dCompany"></dd></div>
-            <div><dt>Requested by</dt><dd id="dContact"></dd></div>
+            <div><dt>Name</dt><dd id="dCustomer"></dd></div>
+            <div><dt>District</dt><dd id="dDistrict"></dd></div>
             <div><dt>On-site contact</dt><dd id="dSiteContact"></dd></div>
           </dl>
         </section>
@@ -247,7 +241,7 @@
         <section>
           <h4 class="details-heading">Payment</h4>
           <dl class="details-list">
-            <div><dt>Rental total</dt><dd id="dTotal"></dd></div>
+            <div><dt>Rental fee</dt><dd id="dFee"></dd></div>
             <div><dt>Refundable deposit</dt><dd id="dDeposit"></dd></div>
           </dl>
         </section>
@@ -278,7 +272,8 @@
           <span class="icon" aria-hidden="true">close</span>
         </button>
       </div>
-      <p class="modal-text">The customer must pay by <strong id="acceptPayBy"></strong>. These dates are held for them until then. If they don't pay in time, the request is cancelled and the dates are released.</p>
+      <p class="modal-text">The customer must sign the rental agreement and pay by <strong id="acceptPayBy"></strong>. These dates are held for them until then. If they don't pay in time, the request is cancelled and the dates are released.</p>
+      <p class="modal-error" id="acceptError" role="alert" hidden></p>
       <div class="modal-actions">
         <button class="btn-outline" type="button" data-modal-close>Not Yet</button>
         <button class="btn-primary" type="button" id="acceptConfirmBtn">
@@ -316,11 +311,12 @@
         </div>
         <div class="field">
           <label class="field-label" for="rejectMessage">Message to the customer <span class="optional">(optional)</span></label>
-          <textarea class="input-textarea" id="rejectMessage" rows="3" maxlength="300" placeholder="e.g. It's free from 15 October if that works for you."></textarea>
+          <textarea class="input-textarea" id="rejectMessage" rows="3" maxlength="220" placeholder="e.g. It's free from 15 October if that works for you."></textarea>
         </div>
+        <p class="modal-error" id="rejectError" role="alert" hidden></p>
         <div class="modal-actions">
           <button class="btn-outline" type="button" data-modal-close>Cancel</button>
-          <button class="btn-danger" type="submit">Reject Request</button>
+          <button class="btn-danger" type="submit" id="rejectConfirmBtn">Reject Request</button>
         </div>
       </form>
     </div>
@@ -331,6 +327,7 @@
   <script src="../../shared/script.js"></script>
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
+  <script src="../../shared/list.js"></script>
   <script src="../../shared/rental-timing.js"></script>
   <script src="script.js"></script>
 </body>

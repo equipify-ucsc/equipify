@@ -33,10 +33,14 @@ final class Response
 
     private static function send(int $status, array $body): void
     {
+        $json = (string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
-        echo json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Tells the browser it has everything, so it need not wait for the
+        // emails that are sent after this (core/Mailer.php).
+        header('Content-Length: ' . strlen($json));
+        echo $json;
         exit;
     }
 }
