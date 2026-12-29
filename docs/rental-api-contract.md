@@ -194,7 +194,7 @@ renting party views share everything except the `counterparty` block.
   "delivery_district": "Colombo",
   "pickup_address": null,
   "onsite_contact_name": "Nimal Perera",
-  "onsite_contact_phone": "0768452210",
+  "onsite_contact_phone": "+94768452210",
   "notes": "Site access is through the north gate.",
   "price": {
     "daily_rate_lkr": 12000,
@@ -257,7 +257,8 @@ Response `200`
 ```
 `district` is optional. Without it, `delivery_fee_lkr` is the fee for the
 listing's own district. Errors: 404 (listing missing or not `available`), 422
-(same date and unit rules as below).
+(same date and unit rules as below, and `units` when too few are free on those
+dates).
 
 #### `POST /customer/rentals`: place a request (W2)
 Request (keys match the Confirm Request `name` attributes)
@@ -286,7 +287,8 @@ Request (keys match the Confirm Request `name` attributes)
   `self_pickup` they are ignored.
 - **Contact:** `contact_name` 2–150 characters. `contact_phone` is a Sri Lankan
   mobile (`07XXXXXXXX` or `+947XXXXXXXX`) and is stored normalised.
-- **Notes:** up to 500 characters.
+- **Notes:** up to 500 characters. Site access instructions go here too; there
+  is no separate landmark field.
 - **Terms:** `agree_terms` must be `true`.
 - **Server checks:**
   - the listing is `available` and not the customer's own;
@@ -300,8 +302,8 @@ It notifies the renting party.
 Errors:
 - 422 `fields`: `start_date`, `end_date`, `units`, `logistics`, `address_line1`,
   `city`, `district`, `contact_name`, `contact_phone`, `notes`, `agree_terms`.
-- 409 "Those dates are no longer available": the units were taken between the
-  quote and the submit.
+- 409 "Those dates are no longer available": the listing has that many units,
+  but they were taken between the quote and the submit.
 - 404: the listing is gone.
 
 #### `GET /customer/rentals`: my rentals (W2)
@@ -370,7 +372,7 @@ Accepting is one transaction (`RentalService::accept()`), with these steps:
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
-| `GET /wishlist` | — | `[{ "equipment_id", "title", "photo_url", "daily_rate_lkr", "district", "owner_name", "status", "saved_at" }]`, newest first. `status` is the listing's, so a retired or `maintenance` one shows as Unavailable | — |
+| `GET /wishlist` | — | `[{ "equipment_id", "title", "type_name", "category_icon", "photo_url", "daily_rate_lkr", "district", "owner_name", "status", "saved_at" }]`, newest first. `status` is the listing's, so a retired or `maintenance` one shows as Unavailable | — |
 | `GET /wishlist/ids` | — | `[7, 12, 31]`, for the hearts on Browsing and Detailed | — |
 | `POST /wishlist` | `{ "equipment_id": 7 }` | `201 { "equipment_id": 7, "saved": true }`; saving again returns `200`, the same body | 404 listing missing or retired |
 | `DELETE /wishlist/{equipmentId}` | — | `{ "equipment_id": 7, "saved": false }`; removing an item that isn't saved is not an error | — |

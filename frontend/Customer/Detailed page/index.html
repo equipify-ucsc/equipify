@@ -196,7 +196,7 @@
             <input checked type="radio" name="logistics" value="delivery" id="logisticsDeliveryRadio">
             <div>
               <span class="logistics__option-title">Equipify platform delivery</span>
-              <span class="logistics__option-desc">Our delivery team brings it to your site and collects it afterwards. (+LKR 15,000)</span>
+              <span class="logistics__option-desc">Our delivery team brings it to your site and collects it afterwards.</span>
             </div>
           </label>
 
@@ -217,14 +217,14 @@
           </div>
           <div class="price-breakdown__row" id="deliveryRow">
             <span>Platform delivery (Est.)</span>
-            <span>LKR 15,000</span>
+            <span id="deliveryValue"></span>
           </div>
           <div class="price-breakdown__row" id="depositRow" hidden>
             <span>Refundable deposit</span>
             <span id="depositValue"></span>
           </div>
           <div class="price-breakdown__total">
-            <span class="price-breakdown__total-label">Total Estimated</span>
+            <span class="price-breakdown__total-label" id="totalLabel">Total Estimated</span>
             <span class="price-breakdown__total-value" id="grandTotal"></span>
           </div>
         </div>
@@ -236,9 +236,9 @@
             <span class="material-symbols-outlined" style="font-size:18px;">arrow_forward</span>
           </button>
           <div class="widget-ctas__row">
-            <button class="btn-outline" type="button">
-              <span class="material-symbols-outlined">favorite_border</span>
-              Wishlist
+            <button class="btn-outline" type="button" id="wishlistBtn" aria-pressed="false">
+              <span class="material-symbols-outlined" id="wishlistIcon" aria-hidden="true">favorite_border</span>
+              <span id="wishlistLabel">Wishlist</span>
             </button>
             <button class="btn-outline" type="button" id="messageOwnerBtn">
               <span class="material-symbols-outlined">chat_bubble_outline</span>
@@ -276,6 +276,7 @@
 <script src="../../shared/inbox-mock.js"></script>
 <script src="../../shared/inbox-badges.js"></script>
 <script src="../../shared/rental-timing.js"></script>
+<script src="../../shared/wishlist.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

@@ -4,7 +4,9 @@
   /* ==========================================================================
      Equipify — equipment detail page. Loads one listing from
      GET /equipment/{id} (?id= in the URL) and renders its gallery, the type's
-     spec values, the renting party, and a booking estimate priced by the day.
+     spec values, the renting party, and a booking estimate. Signed-in
+     customers get the server's own price for their dates (POST
+     /customer/rentals/quote); other visitors see the part that needs no quote.
      ========================================================================== */
 
   /* ==========================================================================
@@ -150,6 +152,14 @@
       }).toString();
     });
 
+    var wishlistBtn = document.getElementById('wishlistBtn');
+    EquipifyWishlist.bind(wishlistBtn, item.equipment_id, function (saved) {
+      wishlistBtn.classList.toggle('is-saved', saved);
+      wishlistBtn.setAttribute('aria-pressed', String(saved));
+      document.getElementById('wishlistIcon').textContent = saved ? 'favorite' : 'favorite_border';
+      document.getElementById('wishlistLabel').textContent = saved ? 'Saved' : 'Wishlist';
+    });
+
     // Self pickup happens at the renting party's district.
     document.getElementById('pickupDesc').textContent =
       'Collect it from the renting party in ' + item.district + ' and return it with your own transport.';
@@ -238,14 +248,14 @@
   document.getElementById('galleryNext').addEventListener('click', function () { goToIndex(currentIndex + 1); });
 
   /* ==========================================================================
-     Booking estimate — days × units × daily rate, plus platform delivery
-     The delivery estimate stays fixed until the rentals module prices it.
-     The earliest start date leaves room for the request windows (see
-     shared/rental-timing.js): owner response, payment, then delivery the
-     day before the start.
+     Booking estimate
+     The price of a set of dates always comes from the server, which also says
+     whether enough units are free. The earliest start date leaves room for the
+     request windows (see shared/rental-timing.js): owner response, payment,
+     then delivery the day before the start.
      ========================================================================== */
 
-  var DELIVERY_FEE = 15000;
+  var QUOTE_DELAY_MS = 250;
   var Timing = window.EquipifyRentalTiming;
 
   var startDateInput = document.getElementById('startDate');
@@ -255,38 +265,86 @@
   var rateLine = document.getElementById('rateLine');
   var rateTotal = document.getElementById('rateTotal');
   var grandTotal = document.getElementById('grandTotal');
+  var totalLabel = document.getElementById('totalLabel');
   var deliveryRow = document.getElementById('deliveryRow');
+  var deliveryValue = document.getElementById('deliveryValue');
+  var depositRow = document.getElementById('depositRow');
+  var depositValue = document.getElementById('depositValue');
+  var requestRentalBtn = document.getElementById('requestRentalBtn');
   var logisticsDeliveryRadio = document.getElementById('logisticsDeliveryRadio');
   var logisticsSelfRadio = document.getElementById('logisticsSelfRadio');
   var logisticsDeliveryOption = document.getElementById('logisticsDelivery');
   var logisticsSelfOption = document.getElementById('logisticsSelf');
+
+  var isCustomer = false;
+  var quoteId = 0;      // only the newest quote may draw its price
+  var quoteTimer = null;
 
   function getSelectedDays() {
     return Timing.daysBetween(startDateInput.value, endDateInput.value);
   }
 
   function units() {
-    var max = listing.quantity;
     var n = parseInt(unitInput.value, 10);
     if (!(n >= 1)) n = 1;
-    return Math.min(n, max);
+    return Math.min(n, listing.quantity);
+  }
+
+  function showBookingError(text) {
+    dateError.textContent = text;
+    dateError.classList.toggle('is-visible', text !== '');
+  }
+
+  function drawPrice(days, rentalFee, delivery, deposit, total) {
+    var count = units();
+    rateLine.textContent = formatLKR(listing.daily_rate_lkr) + ' x ' + days + (days === 1 ? ' day' : ' days') +
+      (count > 1 ? ' x ' + count + ' units' : '');
+    rateTotal.textContent = formatLKR(rentalFee);
+    deliveryRow.hidden = !logisticsDeliveryRadio.checked;
+    deliveryValue.textContent = delivery;
+    depositRow.hidden = !(deposit > 0);
+    depositValue.textContent = formatLKR(deposit);
+    grandTotal.textContent = total === null ? '—' : formatLKR(total);
   }
 
   function recalculate() {
     var days = getSelectedDays();
     var valid = days > 0;
-    dateError.classList.toggle('is-visible', !valid && startDateInput.value !== '' && endDateInput.value !== '');
+    var thisQuote = ++quoteId;
+    clearTimeout(quoteTimer);
 
-    var effectiveDays = valid ? days : 0;
-    var count = units();
-    var rentalCost = listing.daily_rate_lkr * effectiveDays * count;
-    var delivery = logisticsDeliveryRadio.checked ? DELIVERY_FEE : 0;
+    showBookingError(!valid && startDateInput.value !== '' && endDateInput.value !== ''
+      ? 'End date must be after the start date.' : '');
 
-    rateLine.textContent = formatLKR(listing.daily_rate_lkr) + ' x ' + effectiveDays + (effectiveDays === 1 ? ' day' : ' days') +
-      (count > 1 ? ' x ' + count + ' units' : '');
-    rateTotal.textContent = formatLKR(rentalCost);
-    deliveryRow.style.display = logisticsDeliveryRadio.checked ? 'flex' : 'none';
-    grandTotal.textContent = formatLKR(rentalCost + delivery);
+    // Everything but the delivery fee can be shown at once.
+    var isDelivery = logisticsDeliveryRadio.checked;
+    var rentalFee = valid ? listing.daily_rate_lkr * days * units() : 0;
+    var deposit = listing.deposit_lkr * units();
+    var needsQuote = valid && isCustomer && listing.status === 'available';
+    totalLabel.textContent = isDelivery && !isCustomer ? 'Total before delivery' : 'Total Estimated';
+    drawPrice(valid ? days : 0, rentalFee, isCustomer ? '…' : 'Log in to see', deposit,
+      valid && !(needsQuote && isDelivery) ? rentalFee + deposit : null);
+    if (!needsQuote) return;
+
+    quoteTimer = setTimeout(function () {
+      EquipifyApi.post('/customer/rentals/quote', {
+        equipment_id: listing.equipment_id,
+        start_date: startDateInput.value,
+        end_date: endDateInput.value,
+        units: units(),
+        logistics: isDelivery ? 'platform_delivery' : 'self_pickup'
+      }).then(function (res) {
+        if (thisQuote !== quoteId) return;
+        if (!res.ok) {
+          var first = Object.keys(res.fields)[0];
+          deliveryValue.textContent = '—';
+          showBookingError(first ? res.fields[first] : res.error);
+          return;
+        }
+        var price = res.data.price;
+        drawPrice(res.data.days, price.rental_fee_lkr, formatLKR(price.delivery_fee_lkr), price.deposit_lkr, price.total_lkr);
+      });
+    }, QUOTE_DELAY_MS);
   }
 
   function setLogisticsSelection() {
@@ -311,11 +369,6 @@
       document.getElementById('unitMax').textContent = '(up to ' + listing.quantity + ')';
     }
 
-    if (listing.deposit_lkr > 0) {
-      document.getElementById('depositValue').textContent = formatLKR(listing.deposit_lkr);
-      document.getElementById('depositRow').hidden = false;
-    }
-
     startDateInput.addEventListener('change', function () {
       // Typed dates can bypass the picker's min, so clamp to the earliest start.
       if (startDateInput.value && startDateInput.value < earliest) {
@@ -334,18 +387,17 @@
     logisticsDeliveryRadio.addEventListener('change', setLogisticsSelection);
     logisticsSelfRadio.addEventListener('change', setLogisticsSelection);
 
-    var requestRentalBtn = document.getElementById('requestRentalBtn');
     if (listing.status !== 'available') {
       requestRentalBtn.disabled = true;
     }
     requestRentalBtn.addEventListener('click', function () {
-      var days = getSelectedDays();
-      if (days <= 0 || startDateInput.value < earliest) {
-        dateError.classList.add('is-visible');
+      if (getSelectedDays() <= 0 || startDateInput.value < earliest) {
+        showBookingError('Pick a start date and a later end date.');
         startDateInput.focus();
         return;
       }
-      // The request itself (address, contact, agreement) is confirmed on the next page.
+      // The request itself (address, contact, agreement) is confirmed on the
+      // next page, which checks the dates with the server again.
       var params = new URLSearchParams({
         id: id,
         start: startDateInput.value,
@@ -356,6 +408,9 @@
       window.location.href = '../Confirm Request/index.html?' + params.toString();
     });
 
-    recalculate();
+    EquipifyWishlist.load().then(function (state) {
+      isCustomer = state.isCustomer;
+      recalculate();
+    });
   }
 })();

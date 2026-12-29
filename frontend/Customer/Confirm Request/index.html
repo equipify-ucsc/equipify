@@ -253,10 +253,6 @@
                   </select>
                   <p class="field-error" id="districtError">Select the district.</p>
                 </div>
-                <div class="field field--full">
-                  <label class="field-label" for="landmark">Landmark or access instructions <span class="optional">(optional)</span></label>
-                  <textarea class="input-standard" id="landmark" name="landmark" rows="2" maxlength="250" placeholder="e.g. Enter through the north gate; the site is opposite the fuel station."></textarea>
-                </div>
               </div>
               <p class="info-note">
                 <span class="icon icon-sm" aria-hidden="true">event</span>
@@ -299,7 +295,7 @@
             </div>
             <div class="field">
               <label class="sr-only" for="notes">Notes for the renting party</label>
-              <textarea class="input-standard" id="notes" name="notes" rows="4" maxlength="500" placeholder="What will you use it for? Anything about the site the owner should know?"></textarea>
+              <textarea class="input-standard" id="notes" name="notes" rows="4" maxlength="500" placeholder="What will you use it for? How do you get into the site, e.g. through the north gate?"></textarea>
               <span class="field-hint notes-counter" id="notesCounter" aria-live="polite">0 / 500</span>
             </div>
           </section>
@@ -311,6 +307,8 @@
               <span>I agree to the <a href="#">Rental Agreement</a> and the cancellation policy. I understand this request is cancelled if the renting party doesn't respond by the end of the next day, or if I don't pay by the end of the day after it is accepted.</span>
             </label>
             <p class="field-error" id="agreeTermsError">Please accept the Rental Agreement to continue.</p>
+
+            <p class="field-error form-error" id="formError" role="alert"></p>
 
             <div class="form-actions">
               <a class="btn-outline" id="cancelLink" href="../Browsing page/index.html">Back</a>
@@ -350,7 +348,7 @@
               <span id="priceRateTotal"></span>
             </div>
             <div class="price-list__row" id="priceDeliveryRow">
-              <span>Platform delivery (Est.)</span>
+              <span id="priceDeliveryLabel">Platform delivery</span>
               <span id="priceDelivery"></span>
             </div>
             <div class="price-list__row price-list__row--muted" id="priceDepositRow" hidden>
@@ -358,7 +356,7 @@
               <span id="priceDeposit"></span>
             </div>
             <div class="price-list__total">
-              <span>Total estimated</span>
+              <span>Total to pay</span>
               <span id="priceTotal"></span>
             </div>
           </div>

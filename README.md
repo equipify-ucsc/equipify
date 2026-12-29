@@ -234,7 +234,9 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-Running it again deletes these accounts and creates them afresh. It touches no other account.
+The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired.
+
+Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 
 `jobs_and_bids.sql` fills the freelance worker pages. It needs a freelance worker registered as `nuwan@example.lk` first, and stops with a foreign key error without one.
 

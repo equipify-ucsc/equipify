@@ -262,11 +262,9 @@
   // ---------- cards ----------
   const HEART = 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z';
 
-  function heartButton() {
+  function heartButton(item) {
     const button = el('button', 'card__wishlist');
     button.type = 'button';
-    button.setAttribute('aria-label', 'Add to wishlist');
-    button.setAttribute('data-wishlist-toggle', '');
     const icon = el('span', 'icon');
     icon.setAttribute('aria-hidden', 'true');
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -276,11 +274,13 @@
     svg.appendChild(path);
     icon.appendChild(svg);
     button.appendChild(icon);
-    button.addEventListener('click', () => {
-      const active = button.classList.toggle('is-active');
-      icon.classList.toggle('icon--fill', active);
-      button.setAttribute('aria-label', active ? 'Remove from wishlist' : 'Add to wishlist');
-    });
+    function paint(saved) {
+      button.classList.toggle('is-active', saved);
+      icon.classList.toggle('icon--fill', saved);
+      button.setAttribute('aria-label', (saved ? 'Remove ' : 'Add ') + item.title + (saved ? ' from wishlist' : ' to wishlist'));
+    }
+    paint(false);
+    EquipifyWishlist.bind(button, item.equipment_id, paint);
     return button;
   }
 
@@ -293,7 +293,7 @@
     } else {
       card.appendChild(el('div', 'card__badge card__badge--muted', item.status === 'on_rent' ? 'On Rent' : 'In Maintenance'));
     }
-    card.appendChild(heartButton());
+    card.appendChild(heartButton(item));
 
     const imageWrap = el('div', 'card__image-wrap');
     if (item.cover_photo_url) {

@@ -2,20 +2,19 @@
    Equipify — Customer Confirm Rental Request
    Reached from the Detailed page's "Place Rental Request" with
    ?id=&start=&end=&units=&logistics=delivery|self. Loads the listing from
-   GET /equipment/{id} for the summary, collects the delivery address (or
-   shows the pickup note), the on-site contact, notes and the agreement,
-   then confirms the request.
+   GET /equipment/{id} and its price from POST /customer/rentals/quote, collects
+   the delivery address (or shows the pickup note), the on-site contact, notes
+   and the agreement, then places the request with POST /customer/rentals.
 
-   UI only for now: submitting doesn't call an API yet. It shows the request
-   timeline built from shared/rental-timing.js. The rentals module will POST
-   the request, and the server will decide the real deadlines and price.
+   The checks here only save a round trip: the server repeats all of them and
+   decides the price and the deadlines.
    ========================================================================== */
 
 (function () {
   'use strict';
 
   var Timing = window.EquipifyRentalTiming;
-  var DELIVERY_FEE = 15000;
+  var LOGIN_URL = '../Login & Register Page/login.html';
 
   function $(id) { return document.getElementById(id); }
 
@@ -93,10 +92,66 @@
       return;
     }
     request.units = Math.min(request.units, listing.quantity || 1);
-    renderHandover();
-    renderSummary();
-    loadState.hidden = true;
-    $('confirmGrid').hidden = false;
+
+    fetchQuote().then(function (quote) {
+      if (!quote.ok) {
+        var first = Object.keys(quote.fields)[0];
+        showError(first ? quote.fields[first] : quote.error);
+        return;
+      }
+      renderHandover();
+      renderSummary();
+      renderPrice(quote.data.price);
+      loadState.hidden = true;
+      $('confirmGrid').hidden = false;
+    });
+  });
+
+  /* ---------------- Price ---------------- */
+
+  /** The dates, units and handover, as both the quote and the request send them. */
+  function periodBody() {
+    return {
+      equipment_id: Number(request.id),
+      start_date: request.start,
+      end_date: request.end,
+      units: request.units,
+      logistics: isDelivery ? 'platform_delivery' : 'self_pickup'
+    };
+  }
+
+  /** Without a district yet, the delivery fee is the one for the listing's own district. */
+  function fetchQuote() {
+    var body = periodBody();
+    if (isDelivery && $('district').value) body.district = $('district').value;
+    return EquipifyApi.post('/customer/rentals/quote', body);
+  }
+
+  function renderPrice(price) {
+    $('priceRateLine').textContent = formatLKR(price.daily_rate_lkr) + ' x ' + days + (days === 1 ? ' day' : ' days') +
+      (request.units > 1 ? ' x ' + request.units + ' units' : '');
+    $('priceRateTotal').textContent = formatLKR(price.rental_fee_lkr);
+    $('priceDeliveryRow').hidden = !isDelivery;
+    $('priceDeliveryLabel').textContent = $('district').value
+      ? 'Platform delivery to ' + $('district').value
+      : 'Platform delivery (depends on the district)';
+    $('priceDelivery').textContent = formatLKR(price.delivery_fee_lkr);
+    $('priceDeposit').textContent = formatLKR(price.deposit_lkr);
+    $('priceDepositRow').hidden = price.deposit_lkr <= 0;
+    $('priceTotal').textContent = formatLKR(price.total_lkr);
+  }
+
+  // The delivery fee follows the district, so ask again when it changes.
+  $('district').addEventListener('change', function () {
+    var district = this.value;
+    fetchQuote().then(function (res) {
+      if ($('district').value !== district) return; // changed again meanwhile
+      if (res.ok) {
+        renderPrice(res.data.price);
+      } else {
+        showFormError(res.fields.units || res.error);
+      }
+    });
   });
 
   /* ---------------- Handover ---------------- */
@@ -150,20 +205,6 @@
       $('summaryUnitsRow').hidden = false;
     }
     $('summaryHandover').textContent = isDelivery ? 'Platform delivery' : 'Self pickup';
-
-    var rentalCost = listing.daily_rate_lkr * days * request.units;
-    var delivery = isDelivery ? DELIVERY_FEE : 0;
-
-    $('priceRateLine').textContent = formatLKR(listing.daily_rate_lkr) + ' x ' + days + (days === 1 ? ' day' : ' days') +
-      (request.units > 1 ? ' x ' + request.units + ' units' : '');
-    $('priceRateTotal').textContent = formatLKR(rentalCost);
-    $('priceDeliveryRow').hidden = !isDelivery;
-    $('priceDelivery').textContent = formatLKR(DELIVERY_FEE);
-    if (listing.deposit_lkr > 0) {
-      $('priceDeposit').textContent = formatLKR(listing.deposit_lkr);
-      $('priceDepositRow').hidden = false;
-    }
-    $('priceTotal').textContent = formatLKR(rentalCost + delivery);
   }
 
   /* ---------------- Notes counter ---------------- */
@@ -227,15 +268,72 @@
     if (this.checked) $('agreeTermsError').classList.remove('is-visible');
   });
 
-  /* ---------------- Submit (UI only) ---------------- */
+  /* ---------------- Submit ---------------- */
+
+  // Request key in the API's error map -> the input it belongs to.
+  var FIELD_INPUTS = {
+    address_line1: 'addressLine1',
+    city: 'city',
+    district: 'district',
+    contact_name: 'contactName',
+    contact_phone: 'contactPhone'
+  };
+
+  function showFormError(text) {
+    $('formError').textContent = text;
+    $('formError').classList.toggle('is-visible', text !== '');
+  }
+
+  /** Puts each 422 message next to its input; the rest go above the buttons. */
+  function showServerErrors(res) {
+    var rest = [];
+    var firstInput = null;
+    Object.keys(res.fields).forEach(function (key) {
+      var inputId = FIELD_INPUTS[key];
+      if (!inputId) {
+        rest.push(res.fields[key]);
+        return;
+      }
+      $(inputId + 'Error').textContent = res.fields[key];
+      setError($(inputId), $(inputId + 'Error'), true);
+      if (!firstInput) firstInput = $(inputId);
+    });
+    showFormError(rest.join(' ') || (firstInput ? '' : res.error));
+    if (firstInput) firstInput.focus();
+  }
 
   $('confirmForm').addEventListener('submit', function (event) {
     event.preventDefault();
+    var submitBtn = $('submitBtn');
+    if (submitBtn.disabled) return; // already sending: one request, not two
+    showFormError('');
     if (!validate()) return;
 
-    // Placeholder: the rentals module will POST this request and return its
-    // server-side deadlines. Until then the timeline is computed here.
-    showSuccess(new Date());
+    var body = periodBody();
+    if (isDelivery) {
+      body.address_line1 = $('addressLine1').value;
+      body.address_line2 = $('addressLine2').value;
+      body.city = $('city').value;
+      body.district = $('district').value;
+    }
+    body.contact_name = $('contactName').value;
+    body.contact_phone = $('contactPhone').value;
+    body.notes = notes.value;
+    body.agree_terms = $('agreeTerms').checked;
+
+    submitBtn.disabled = true;
+    EquipifyApi.post('/customer/rentals', body).then(function (res) {
+      if (res.ok) {
+        showSuccess(res.data);
+        return;
+      }
+      submitBtn.disabled = false;
+      if (res.status === 401) {
+        window.location.href = LOGIN_URL;
+        return;
+      }
+      showServerErrors(res);
+    });
   });
 
   function timelineItem(state, icon, title, meta) {
@@ -252,12 +350,14 @@
     return li;
   }
 
-  function showSuccess(sentAt) {
-    var owner = listing.owner.business_name;
-    var responseBy = Timing.deadlineFrom(sentAt, Timing.RESPONSE_DAYS);
+  /** @param {Object} rental the saved request, with the server's reference and deadline */
+  function showSuccess(rental) {
+    var owner = rental.counterparty.name;
+    var sentAt = Timing.parseServerTime(rental.created_at);
+    var responseBy = Timing.parseServerTime(rental.respond_by);
 
     $('successHeading').textContent = 'Request sent to ' + owner;
-    $('successText').textContent = 'Your request for ' + listing.title + ' is waiting for the renting party. ' +
+    $('successText').textContent = 'Your request ' + rental.rental_ref + ' for ' + rental.equipment.title + ' is waiting for the renting party. ' +
       'Nothing is charged yet. We\'ll notify you when they respond.';
 
     var list = $('successTimeline');
@@ -269,9 +369,9 @@
       'By the end of the day after it is accepted. Unpaid requests are cancelled.'));
     list.appendChild(timelineItem('', isDelivery ? 'local_shipping' : 'hail',
       isDelivery ? 'Equipify delivers to your site' : 'You collect the equipment',
-      Timing.formatDate(handoverDate)));
+      Timing.formatDate(rental.handover_date)));
     list.appendChild(timelineItem('', 'event_available', 'Rental period',
-      Timing.formatDate(request.start) + ' – ' + Timing.formatDate(request.end)));
+      Timing.formatDate(rental.start_date) + ' – ' + Timing.formatDate(rental.end_date)));
 
     // Stepper: details done, owner response is now current.
     document.querySelectorAll('.stepper__step').forEach(function (step) {
