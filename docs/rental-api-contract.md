@@ -209,10 +209,17 @@ renting party views share everything except the `counterparty` block.
   "reject_reason": null,
   "cancel_reason": null,
   "outcome": null,
+  "return_address": null,
   "actions": { "can_cancel": false, "can_accept": false, "can_reject": false, "can_sign": true, "can_pay": false,
-               "can_acknowledge": false, "can_see_code": false },
+               "can_acknowledge": false, "can_see_code": false, "can_see_return_code": false, "can_answer_claim": false,
+               "can_inspect": false, "can_hand_over": false },
+  "return_choices": [],
   "condition_check": null,
   "delivery": null,
+  "return_delivery": null,
+  "return_check": null,
+  "damage_claim": null,
+  "deposit": { "released_lkr": 0, "captured_lkr": 0 },
   "invoice_id": null,
   "created_at": "2026-10-28 10:15:00",
   "accepted_at": "2026-10-29 09:02:11",
@@ -245,8 +252,20 @@ renting party views share everything except the `counterparty` block.
   pre-handover inspection, then `{ "recorded_at", "acknowledged_at" }`.
 - **`delivery`:** Equipify's outbound trip, `null` for a self pickup and before
   payment: `{ "delivery_ref", "status", "scheduled_at", "scheduled_end_at" }`.
-- **The handover code is never in the rental object.** `can_see_code` tells the
-  customer's pages when to ask for it.
+- **`return_choices`:** the ways the customer can pick now (`self_return`,
+  `platform_return`), without the one that already stands. Empty when there is
+  nothing to choose, and always for the renting party.
+- **`return_address`:** where the equipment goes back to, from `active` until it
+  is inspected.
+- **`return_delivery`:** Equipify's return trip, like `delivery` plus
+  `pickup_address`. `null` until the customer asks for one.
+- **`return_check`:** `{ "recorded_at", "damage_noted" }` once the renting party
+  has inspected the returned equipment.
+- **`damage_claim`:** `{ "status", "estimated_cost_lkr", "awarded_lkr" }`. The
+  rest has an endpoint of its own.
+- **`deposit`:** what has left the deposit so far, from `deposit_ledger`.
+- **The handover and return codes are never in the rental object.** `can_see_code`
+  and `can_see_return_code` tell the customer's pages when to ask for them.
 - **`invoice_id`:** the customer's invoice once the rental is paid. Always
   `null` for the renting party, who has a statement of their own.
 
@@ -420,17 +439,69 @@ Condition check:
 - A confirmed check must not be changed any more: the damage claim is compared
   with it.
 
-**For the renting party's side (Rangajeewa).** The form calls
-`recordConditionCheck($rental, $checklist, $damageNoted, $notes, $photos)`, with
-photos already saved by `Upload::store()`. Self pickup calls
-`useCode($rental, $code, $actorId)` in a transaction, and commits it whatever the
-result, because a wrong entry has to stay counted. Until the form exists,
-`php backend/tools/simulate_inspection.php RQ-000042` records a check.
+The renting party's side is in B.4.
+
+#### Return, inspection and damage claim (W6)
+From `active` to `closed`:
+
+1. The customer chooses how the equipment goes back. That issues their 6-digit
+   return code, and for `platform_return` also creates the return trip.
+2. Whoever takes the equipment from the customer types the code in, and the
+   rental becomes `returned`: the renting party for a self return, the delivery
+   person **when they collect it** for a platform return. From then on the
+   customer no longer has it, so no late fee can build up while it is on the road.
+3. The renting party inspects it (`ReturnService::recordInspection()`), for a
+   platform return only once the trip is `delivered`.
+   - No new damage: the whole deposit is released and the rental is `closed`.
+   - New damage: a claim, which the customer accepts or disputes. Either way an
+     admin settles it (Peiris), which closes the rental.
+
+| Method and path | Request | Response | Notes |
+|---|---|---|---|
+| `POST /customer/rentals/{id}/return-logistics` | `{ "return_logistics": "self_return" }` or `{ "return_logistics": "platform_return", "address_line1", "address_line2", "city", "district" }` | the rental object | 422 `fields.return_logistics`, `address_line1`, `city`, `district`. 409 when not `active` or `overdue`, already chosen, or already on its way back |
+| `GET …/return-code` | — | like `GET …/handover-code` | 404 until the return is chosen |
+| `POST …/return-code` | — | `201`, the same with a new code | Only when `locked` or `expired`, else 409 |
+| `GET …/return-inspection` | — | a condition check, as above | 404 until it is recorded. `acknowledged_at` is always `null`: the customer answers the claim instead |
+| `GET …/return-inspection/photos/{photoId}` | — | the image | Only this rental's photos |
+| `GET …/damage-claim` | — | the claim | 404 when there is none |
+| `POST …/damage-claim/accept` | — | the rental object | 409 when already answered |
+| `POST …/damage-claim/dispute` | `{ "reason": "…" }` (required, at most 1000) | the rental object | 422 `fields.reason`, 409 when already answered |
+
+- **The address** is where Equipify collects the equipment. Leave it out to use
+  the rental's delivery address. A self pickup has none, so there it is required.
+- **Changing the choice** is possible until the equipment is collected. Choosing
+  `self_return` cancels the trip; choosing `platform_return` again reopens the
+  same one, since a rental has one return trip at most.
+- **The return code** works until 7 days after `end_date` (or after tomorrow, when
+  that is later), because people are late.
+- **No extra charge** for a platform return: see [pricing](pricing-rules.md).
+
+Claim:
+```json
+{ "status": "submitted", "description": "The control panel cover is cracked.",
+  "estimated_cost_lkr": 18500, "deposit_held_lkr": 30000, "raised_at": "2026-11-13 13:00:00",
+  "answered_at": null, "dispute_reason": null,
+  "awarded_lkr": null, "settlement_note": null, "settled_at": null }
+```
+
+**For the renting party's pages (Rangajeewa, W6).** Two calls do everything, and
+`php backend/tools/simulate_return.php RQ-000042 [damage 35000]` makes them until
+the pages exist:
+- `HandoverService::enterCode($rental, HandoverService::RETURN, $code, $actorId)`,
+  only for a `self_return`;
+- `ReturnService::recordInspection($rental, $checklist, $notes, $photos, $claim)`,
+  with `$claim` `null` or `['description' => …, 'estimated_cost_lkr' => …]`.
+  `ReturnService::canInspect($rental)` says when.
+
+**For the settlement (Peiris, W6).** In one transaction, with the rental locked
+(`RentalModel::lock()`): settle the claim, write the capture, then
+`DepositLedgerModel::release()` for the rest (`DepositLedgerModel::held()` says how
+much is left), then `RentalService::close()`. The customer's pages already show the
+result. Link the customer to `../Return/index.html?rental=42`.
 
 #### Later weeks (paths fixed now, shapes in that week's contract update)
 | Week | Endpoint |
 |---|---|
-| W6 | `POST /customer/rentals/{id}/return-logistics` `{ "return_logistics": "self_return" \| "platform_return" }`, `GET …/damage-claim`, `POST …/damage-claim/accept`, `POST …/damage-claim/dispute` |
 | W7 | `POST /customer/rentals/{id}/change-requests` `{ "type": "extension" \| "early_return", "requested_end_date", "reason" }` |
 
 ### B.4 Renting party endpoints (role `renting_party`, Rangajeewa builds W2)
@@ -443,6 +514,19 @@ Every query is scoped to `equipment.owner_id = session user`.
 | `GET /renting-party/rentals/{id}` | — | rental object + `history` | 404 |
 | `POST /renting-party/rentals/{id}/accept` | — | rental object (`accepted`, `pay_by` set) | 409 not `requested`, past `respond_by`, or the units are no longer free |
 | `POST /renting-party/rentals/{id}/reject` | `{ "reason": "Not available on these dates" \| "Under maintenance" \| "Other", "message": "optional, ≤220" }` | rental object (`rejected`; `reject_reason` = reason, plus `: message` when given; 255 characters together) | 409, 422 `fields.reason`, `fields.message` |
+
+Before the handover (W5):
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /renting-party/rentals/{id}/inspection` | — | the condition check, as in B.3 | 404 until it is recorded |
+| `GET …/inspection/photos/{photoId}` | — | the image | 404 |
+| `POST …/inspection` | `{ "checklist": [{ "item", "ok", "note" }], "notes": "", "photos": [{ "name", "data": "<base64>", "caption" }] }` | rental object | 422 `fields.checklist`, `photos`, `notes`. 409 not `paid`, or already recorded |
+| `POST …/handover` | `{ "code": "482913" }` | rental object (`active`) | 422 `fields.code`. 409 wrong, locked or missing code (also in `fields.code`), or Equipify delivers it |
+
+- 1 to 20 items and 1 to 6 photos of at most 3 MB each. An item that is not `ok`
+  needs a `note`; `damage_noted` is set when there is one.
+- `actions.can_inspect` and `actions.can_hand_over` say when.
 
 Accepting is one transaction (`RentalService::accept()`), with these steps:
 1. re-check availability;
@@ -482,6 +566,17 @@ $router->add('POST', '/customer/rentals/{id}/inspection/acknowledge',      [Rent
 $router->add('GET',  '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'showCode'],       ['customer']);
 $router->add('POST', '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'renewCode'],      ['customer']);
 
+// Return: the customer chooses how, reads the check made afterwards, and answers a
+// damage claim (Vidmantha)
+$router->add('POST', '/customer/rentals/{id}/return-logistics',                   [RentalReturnController::class, 'choose'],         ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-code',                        [RentalReturnController::class, 'showCode'],       ['customer']);
+$router->add('POST', '/customer/rentals/{id}/return-code',                        [RentalReturnController::class, 'renewCode'],      ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-inspection',                  [RentalReturnController::class, 'showInspection'], ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-inspection/photos/{photoId}', [RentalReturnController::class, 'photo'],          ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/damage-claim',                       [RentalReturnController::class, 'showClaim'],      ['customer']);
+$router->add('POST', '/customer/rentals/{id}/damage-claim/accept',                [RentalReturnController::class, 'acceptClaim'],    ['customer']);
+$router->add('POST', '/customer/rentals/{id}/damage-claim/dispute',               [RentalReturnController::class, 'disputeClaim'],   ['customer']);
+
 // Delivery personnel: the trips assigned to them (Vidmantha)
 $router->add('GET',  '/delivery-personnel/deliveries',             [DeliveryController::class, 'index'],        ['delivery_personnel']);
 $router->add('POST', '/delivery-personnel/deliveries/{id}/status', [DeliveryController::class, 'updateStatus'], ['delivery_personnel']);
@@ -504,19 +599,26 @@ $router->add('GET',  '/renting-party/rentals',             [RentingPartyRentalCo
 $router->add('GET',  '/renting-party/rentals/{id}',        [RentingPartyRentalController::class, 'show'],   ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/accept', [RentingPartyRentalController::class, 'accept'], ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/reject', [RentingPartyRentalController::class, 'reject'], ['renting_party']);
+
+// Handover: the condition check, and the customer's code at a self pickup (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'showInspection'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'photo'],           ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'storeInspection'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/handover',                    [RentingPartyHandoverController::class, 'handOver'],        ['renting_party']);
 ```
 
 Shared backend pieces:
 - **`RentalModel`:** the only SQL on `rentals` and `rental_status_log`.
   Vidmantha and Rangajeewa pair on it in W2.
 - **`RentalService`:** `place()`, `cancel()`, `accept()`, `reject()`, `sign()`,
-  `markPaid()`, `markActive()`, `expireOverdueDeadlines()`, plus the private `transition($rental, $to,
+  `markPaid()`, `markActive()`, `markReturned()`, `close()`,
+  `expireOverdueDeadlines()`, plus the private `transition($rental, $to,
   $actorId, $note)`. That helper writes the status, the `*_at` column, and
   the log row together.
 - **`RentalController::present()`:** builds the B.2 object for both
   controllers.
 
-### B.7 Deliveries (W4–W5)
+### B.7 Deliveries (W4–W6)
 
 Area manager (role `area_manager`): only trips of their own area, and only their
 own vehicles and delivery people.
@@ -529,7 +631,8 @@ own vehicles and delivery people.
 | `POST /area-manager/deliveries/{id}/cancel` | `{ "reason" }` | the trip | 404, 422, 409 already loaded or finished |
 
 - `assign` also reassigns, and plans a `failed` or `cancelled` trip again.
-- The window lies between the handover day and `end_date`. A vehicle or person
+- The window lies between the handover day and `end_date` for a delivery, and
+  starts on `end_date` or later for a return. A vehicle or person
   is free when none of their `assigned`, `picked_up` or `in_transit` trips
   overlaps it. A vehicle is `in_use` while it has such a trip.
 
@@ -538,13 +641,17 @@ Delivery person (role `delivery_personnel`): only the trips assigned to them.
 | Method and path | Request | Errors |
 |---|---|---|
 | `GET /delivery-personnel/deliveries?status=&q=&sort=` | — | — |
-| `POST /delivery-personnel/deliveries/{id}/status` | `{ "status": "picked_up" }`, `{ "status": "in_transit" }`, `{ "status": "delivered", "code": "482913" }` or `{ "status": "failed", "reason": "…" }` | 404, 422 `fields.status`, `code`, `reason`, 409 |
+| `POST /delivery-personnel/deliveries/{id}/status` | `{ "status": "picked_up" \| "in_transit" \| "delivered", "code": "482913" }` or `{ "status": "failed", "reason": "…" }` | 404, 422 `fields.status`, `code`, `reason`, 409 |
 
 - The order is fixed: `assigned` → `picked_up` → `in_transit` → `delivered`.
-  `failed` is possible from the first three. `actions.next` says which one is next.
-- `picked_up` answers 409 until the renting party has recorded the condition check.
-- `delivered` uses up the customer's code and makes the rental `active`, in one
-  transaction. Return trips follow in W6.
+  `failed` is possible from the first three. `actions.next` says which one is
+  next, and `actions.needs_code` whether it needs the customer's code.
+- **Delivery** (`trip_type` `outbound`): `picked_up` answers 409 until the renting
+  party has recorded the condition check. `delivered` uses up the handover code and
+  makes the rental `active`, in one transaction.
+- **Return** (`trip_type` `return`): `picked_up` uses up the return code and makes
+  the rental `returned`. `delivered` needs no code. If the trip fails after that,
+  it can only be planned again, not cancelled, and needs no second code.
 
 ---
 

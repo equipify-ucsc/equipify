@@ -262,18 +262,36 @@ Dashboard: picked up, in transit, then delivered or failed.
 
 A paid rental becomes active in three steps:
 
-1. The renting party records the condition of the equipment. Their form is not
-   built yet, so for now do it by hand:
-   `php -d extension=sodium backend/tools/simulate_inspection.php RQ-000042`
-   (add `damage` for a check with existing damage).
+1. The renting party records the condition of the equipment, with photos (Rental
+   Requests → Record Condition).
 2. The customer confirms it (Rental History → Confirm Condition) and gets a
    6-digit handover code, on the rental card and by email.
-3. The delivery person types that code in to complete the delivery.
+3. The delivery person types that code in to complete the delivery. For a self
+   pickup, the renting party does it on the same page as step 1.
 
 **This needs PHP's `sodium` extension**, as freelancer payout methods do: both are
 stored encrypted. XAMPP ships it switched off. Remove the `;` in front of
 `extension=sodium` in `C:/xampp/php/php.ini` and restart Apache. Without it,
 confirming a condition check answers "Something went wrong".
+
+### Return
+
+1. The customer chooses how the equipment goes back (Rental History → Arrange
+   Return) and gets a 6-digit return code. If Equipify collects it, the area manager
+   plans the return trip like any delivery.
+2. Whoever takes it from the customer types the code in: the delivery person on
+   their Dashboard, or the renting party. The rental is then returned.
+3. The renting party inspects it. With no new damage the deposit is released and the
+   rental closes. Otherwise they raise a damage claim, which the customer accepts or
+   disputes on the same Return page, and an admin settles.
+
+The renting party's pages for this and the admin's settlement are not built yet.
+This does the renting party's part, once the customer has chosen:
+
+```bash
+php -d extension=sodium backend/tools/simulate_return.php RQ-000042                # no damage
+php -d extension=sodium backend/tools/simulate_return.php RQ-000042 damage 35000   # a claim
+```
 
 ### Demo data
 
@@ -296,7 +314,7 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to.
+The demo customer also has two saved listings and seven rentals: four requests (waiting, rejected, cancelled and expired), one that is due back today, one returned with a damage claim to answer, and one completed. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to.
 
 Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 

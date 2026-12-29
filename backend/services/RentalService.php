@@ -12,6 +12,8 @@
  *   sign()                     accepted -> agreement_signed
  *   markPaid()                 agreement_signed -> paid (only from PaymentService)
  *   markActive()               paid -> active (only from HandoverService)
+ *   markReturned()             active / overdue -> returned (only from HandoverService)
+ *   close()                    returned -> closed, once the deposit is settled
  *   expireOverdueDeadlines()   requested / accepted / agreement_signed -> expired
  */
 
@@ -251,8 +253,9 @@ final class RentalService
             (int) $rental['customer_id'],
             'rental',
             'Rental started',
-            $rental['rental_ref'] . ': you have received ' . $rental['title'] . '. Return it by ' . $end . '.',
-            self::customerLink($rentalId)
+            $rental['rental_ref'] . ': you have received ' . $rental['title'] . '. Return it by ' . $end
+                . '. Before then, choose how: take it back yourself, or have Equipify collect it.',
+            self::returnLink($rentalId)
         );
         NotificationService::notify(
             (int) $rental['owner_id'],
@@ -263,6 +266,62 @@ final class RentalService
             self::ownerLink($rentalId)
         );
         return true;
+    }
+
+    /**
+     * The customer has given the equipment back. HandoverService calls it in the
+     * transaction that uses up the return code. Tells both parties.
+     *
+     * @param array<string,mixed> $rental  a RentalModel row
+     * @param int                 $actorId who typed the code in
+     * @return bool false when it was not out on rent (nothing is changed)
+     */
+    public static function markReturned(array $rental, int $actorId): bool
+    {
+        if (!getDbConnection()->inTransaction()) {
+            throw new LogicException('Mark a rental returned in the transaction that uses its return code.');
+        }
+        if (!in_array($rental['status'], ['active', 'overdue'], true)
+            || !self::transition($rental, 'returned', $actorId, null)) {
+            return false;
+        }
+
+        $rentalId  = (int) $rental['rental_id'];
+        $collected = $rental['return_logistics'] === 'platform_return';
+        NotificationService::notify(
+            (int) $rental['customer_id'],
+            'rental',
+            'Equipment returned',
+            $rental['rental_ref'] . ': you have given back ' . $rental['title'] . '. ' . $rental['business_name']
+                . ' inspects it next, and then your deposit is settled.',
+            self::returnLink($rentalId)
+        );
+        NotificationService::notify(
+            (int) $rental['owner_id'],
+            'rental',
+            'Equipment returned',
+            $rental['rental_ref'] . ': ' . self::customerName($rental) . ' has given back ' . $rental['title'] . '. '
+                . ($collected ? 'Equipify is bringing it to you. Inspect it when it arrives.' : 'Inspect it now.'),
+            self::ownerLink($rentalId)
+        );
+        return true;
+    }
+
+    /**
+     * The rental is over: the equipment is inspected and nothing of the deposit
+     * is held any more. Whoever settles the deposit calls it in the same
+     * transaction, and tells both parties what happened to the money.
+     *
+     * @param array<string,mixed> $rental  a RentalModel row
+     * @param int                 $actorId the renting party, or the admin who settled a claim
+     * @return bool false when it was not waiting for this (nothing is changed)
+     */
+    public static function close(array $rental, int $actorId, ?string $note = null): bool
+    {
+        if (!getDbConnection()->inTransaction()) {
+            throw new LogicException('Close a rental in the transaction that settles its deposit.');
+        }
+        return $rental['status'] === 'returned' && self::transition($rental, 'closed', $actorId, $note);
     }
 
     /**
@@ -338,6 +397,11 @@ final class RentalService
     private static function customerLink(int $rentalId): string
     {
         return '../Rental History/index.html?rental=' . $rentalId;
+    }
+
+    private static function returnLink(int $rentalId): string
+    {
+        return '../Return/index.html?rental=' . $rentalId;
     }
 
     private static function agreementLink(int $rentalId): string

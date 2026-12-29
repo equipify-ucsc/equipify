@@ -21,19 +21,6 @@
 
   function $(id) { return document.getElementById(id); }
 
-  function el(tag, className, text) {
-    var node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined && text !== null) node.textContent = text;
-    return node;
-  }
-
-  function icon(name) {
-    var span = el('span', 'icon icon-sm', name);
-    span.setAttribute('aria-hidden', 'true');
-    return span;
-  }
-
   function dateTime(text) {
     return Timing.formatDateTime(Timing.parseServerTime(text));
   }
@@ -47,49 +34,16 @@
 
   /* ---------------- The record ---------------- */
 
-  function checklistItem(entry) {
-    var item = el('li', 'checklist__item' + (entry.ok ? '' : ' is-problem'));
-    item.appendChild(icon(entry.ok ? 'check_circle' : 'error'));
-    var text = el('div');
-    text.appendChild(el('div', null, entry.item));
-    text.appendChild(el('div', 'checklist__note', entry.note || (entry.ok ? 'OK' : 'Has a problem')));
-    item.appendChild(text);
-    return item;
-  }
-
-  function photoItem(photo, index) {
-    var figure = el('figure', 'photo-item');
-    var open = el('a');
-    open.href = EquipifyApi.url(photo.url);
-    open.target = '_blank';
-    open.rel = 'noopener';
-    var img = el('img');
-    img.src = open.href;
-    img.alt = photo.caption || 'Condition photo ' + (index + 1);
-    img.loading = 'lazy';
-    open.appendChild(img);
-    figure.appendChild(open);
-    if (photo.caption) figure.appendChild(el('figcaption', null, photo.caption));
-    return figure;
-  }
-
   function render(check) {
     $('pageSub').textContent = 'Recorded by ' + rental.counterparty.name + ' before the handover.';
     $('checkHeading').textContent = rental.equipment.title + ' · ' + rental.rental_ref;
     $('checkMeta').textContent = 'Recorded ' + dateTime(check.recorded_at) +
       (check.acknowledged_at ? ' · You confirmed it ' + dateTime(check.acknowledged_at) : '');
 
-    $('damageLine').classList.toggle('has-damage', check.damage_noted);
-    $('damageIcon').textContent = check.damage_noted ? 'warning' : 'verified';
-    $('damageText').textContent = check.damage_noted
-      ? 'The equipment already has the damage recorded here. You will not be charged for it.'
-      : 'No existing damage was recorded.';
-
-    $('checklist').replaceChildren.apply($('checklist'), check.checklist.map(checklistItem));
-    $('notesSection').hidden = !check.notes;
-    $('notesText').textContent = check.notes || '';
-    $('photoGrid').replaceChildren.apply($('photoGrid'), check.photos.map(photoItem));
-    $('noPhotos').hidden = check.photos.length > 0;
+    EquipifyConditionCheck.render($('checkRecord'), check, {
+      yes: 'The equipment already has the damage recorded here. You will not be charged for it.',
+      no: 'No existing damage was recorded.'
+    });
 
     $('ownerContact').textContent = rental.counterparty.name +
       (rental.counterparty.phone ? ' (' + rental.counterparty.phone + ')' : '');

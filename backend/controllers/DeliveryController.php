@@ -44,15 +44,17 @@ final class DeliveryController
 
     /**
      * POST /delivery-personnel/deliveries/{id}/status
-     *   {status: picked_up | in_transit}
-     *   {status: delivered, code}   the customer's handover code
+     *   {status: picked_up | in_transit | delivered, code?}
      *   {status: failed, reason}
+     * The code is the customer's: their handover code to complete a delivery,
+     * their return code to collect the equipment (DeliveryService::needsCode()).
      */
     public static function updateStatus(array $params = []): void
     {
         $userId = (int) Auth::userId();
         $id     = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
-        if ($id === false || $id < 1 || DeliveryModel::findForPerson($id, $userId) === null) {
+        $trip   = ($id === false || $id < 1) ? null : DeliveryModel::findForPerson($id, $userId);
+        if ($trip === null) {
             Response::error('Delivery not found.', 404);
         }
 
@@ -61,9 +63,10 @@ final class DeliveryController
         $code   = is_string($in['code'] ?? null) ? (string) preg_replace('/\s+/', '', $in['code']) : '';
         $reason = is_string($in['reason'] ?? null) ? trim($in['reason']) : '';
 
-        $errors = array_filter([
+        $needsCode = DeliveryService::needsCode($trip, $status);
+        $errors    = array_filter([
             'status' => Validator::oneOf($status, self::SETTABLE, 'status'),
-            'code'   => $status === 'delivered' && preg_match('/\A\d{6}\z/', $code) !== 1
+            'code'   => $needsCode && preg_match('/\A\d{6}\z/', $code) !== 1
                 ? 'Enter the 6-digit code the customer gives you.'
                 : null,
             'reason' => $status === 'failed'
@@ -74,8 +77,7 @@ final class DeliveryController
             Response::error('Please fix the highlighted fields.', 422, $errors);
         }
 
-        $detail = ['delivered' => $code, 'failed' => $reason][$status] ?? '';
-        switch (DeliveryService::advance($id, $userId, $status, $detail)) {
+        switch (DeliveryService::advance($id, $userId, $status, $needsCode ? $code : $reason)) {
             case DeliveryService::MOVED_ON:
                 Response::error('This delivery has changed. Refresh to see the latest.', 409);
                 // no break: Response::error() ends the request
@@ -92,7 +94,9 @@ final class DeliveryController
                 self::codeError('Too many wrong codes. Ask the customer to get a new code from their Rental History.');
                 // no break
             case HandoverService::CODE_NONE:
-                self::codeError('The customer has no working code yet. Ask them to open the rental in their Rental History and confirm the condition check or get a new code.');
+                self::codeError(DeliveryService::isReturn($trip)
+                    ? 'The customer has no working code any more. Ask them to get a new one from their Rental History.'
+                    : 'The customer has no working code yet. Ask them to open the rental in their Rental History and confirm the condition check or get a new code.');
         }
         Response::ok(self::present((array) DeliveryModel::findForPerson($id, $userId)));
     }
@@ -110,7 +114,21 @@ final class DeliveryController
      */
     private static function present(array $row): array
     {
-        $status = (string) $row['status'];
+        $status   = (string) $row['status'];
+        $isReturn = DeliveryService::isReturn($row);
+        $next     = DeliveryService::NEXT[$status] ?? null;
+        $owner    = [
+            'name'    => $row['owner_name'],
+            'contact' => null,
+            'phone'   => $row['owner_phone'],
+            'notes'   => null,
+        ];
+        $customer = [
+            'name'    => $row['customer_name'],
+            'contact' => $row['contact_name'],
+            'phone'   => $row['contact_phone'],
+            'notes'   => $row['site_notes'],
+        ];
         return [
             'delivery_id'      => (int) $row['delivery_id'],
             'delivery_ref'     => $row['delivery_ref'],
@@ -127,26 +145,21 @@ final class DeliveryController
                 'plate_number' => $row['vehicle_plate_number'],
                 'vehicle_type' => $row['vehicle_type'],
             ],
-            'pickup'           => [
-                'name'     => $row['owner_name'],
-                'phone'    => $row['owner_phone'],
+            'pickup'           => ($isReturn ? $customer : $owner) + [
                 'address'  => $row['pickup_address'],
                 'district' => $row['pickup_district'],
             ],
-            'dropoff'          => [
-                'name'     => $row['customer_name'],
-                'contact'  => $row['contact_name'],
-                'phone'    => $row['contact_phone'],
+            'dropoff'          => ($isReturn ? $owner : $customer) + [
                 'address'  => $row['dropoff_address'],
                 'district' => $row['dropoff_district'],
-                'notes'    => $row['site_notes'],
             ],
             'failure_reason'   => $row['failure_reason'],
             'cancel_reason'    => $row['cancel_reason'],
             'delivered_at'     => $row['delivered_at'],
             'actions'          => [
-                'next'     => DeliveryService::NEXT[$status] ?? null,
-                'can_fail' => in_array($status, DeliveryModel::ACTIVE, true),
+                'next'       => $next,
+                'needs_code' => $next !== null && DeliveryService::needsCode($row, $next),
+                'can_fail'   => in_array($status, DeliveryModel::ACTIVE, true),
             ],
         ];
     }

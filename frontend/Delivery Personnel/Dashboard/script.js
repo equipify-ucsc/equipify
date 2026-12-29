@@ -1,12 +1,13 @@
 /* ==========================================================================
    Equipify — Delivery Personnel / Dashboard
    The trips an area manager has given this person, and moving one on:
-   picked up, in transit, delivered (needs the customer's handover code) or
-   failed (needs a reason).
+   picked up, in transit, delivered or failed (needs a reason). The customer's
+   code is asked for where the customer is: their handover code to complete a
+   delivery, their return code to collect equipment that goes back.
 
    GET  /delivery-personnel/deliveries?status=&q=&sort=&page=
    POST /delivery-personnel/deliveries/{id}/status
-        {status} · {status: 'delivered', code} · {status: 'failed', reason}
+        {status} · {status, code} · {status: 'failed', reason}
 
    Searching, filtering and paging happen on the server (shared/list.js). The
    server also says what the next step of a trip is; after each one the list is
@@ -27,11 +28,18 @@
     failed: ['Failed', 'rejected'],
     cancelled: ['Cancelled', 'draft']
   };
-  // next status -> [button, what to say once it is saved]
+  // trip type -> next status -> [button, what to say once it is saved]
   var STEPS = {
-    picked_up: ['Mark as Picked Up', ' is picked up.'],
-    in_transit: ['Start the Trip', ' is on its way.'],
-    delivered: ['Hand Over', ' is delivered. The rental has started.']
+    outbound: {
+      picked_up: ['Mark as Picked Up', ' is picked up.'],
+      in_transit: ['Start the Trip', ' is on its way.'],
+      delivered: ['Hand Over', ' is delivered. The rental has started.']
+    },
+    'return': {
+      picked_up: ['Collect Equipment', ' is collected. Take it back to the owner.'],
+      in_transit: ['Start the Trip', ' is on its way back.'],
+      delivered: ['Mark as Brought Back', ' is back with the owner.']
+    }
   };
   var fieldId = 0; // makes each form field's id unique
 
@@ -84,18 +92,18 @@
   // ---------- Cards ----------
 
   /** Where to stop: who is there, the address, and a number to tap. */
-  function stop(iconName, label, place, contact, note) {
+  function stop(iconName, label, place) {
     var wrap = el('div', 'delivery-stop');
     wrap.appendChild(icon(iconName));
     var text = el('div');
     text.appendChild(el('div', 'delivery-stop__label', label + ' · ' + place.name));
     text.appendChild(el('div', null, place.address + ', ' + place.district));
-    var line = el('div', null, contact + ' ');
+    var line = el('div', null, (place.contact || 'Call') + ' ');
     var call = el('a', null, place.phone);
     call.href = 'tel:' + place.phone;
     line.appendChild(call);
     text.appendChild(line);
-    if (note) text.appendChild(el('div', 'delivery-stop__note', 'Note: ' + note));
+    if (place.notes) text.appendChild(el('div', 'delivery-stop__note', 'Note: ' + place.notes));
     wrap.appendChild(text);
     return wrap;
   }
@@ -120,6 +128,7 @@
     main.appendChild(titles);
     head.appendChild(main);
     var badges = el('div', 'delivery-badges');
+    if (delivery.trip_type === 'return') badges.appendChild(badge('Return', 'completed'));
     if (delivery.is_late) badges.appendChild(badge('Late', 'rejected'));
     badges.appendChild(badge(status[0], status[1]));
     head.appendChild(badges);
@@ -132,8 +141,8 @@
     if (delivery.delivered_at) details.appendChild(detail('Delivered', dateTime(delivery.delivered_at)));
     card.appendChild(details);
 
-    card.appendChild(stop('storefront', 'Pick up', delivery.pickup, 'Call', null));
-    card.appendChild(stop('location_on', 'Drop off', delivery.dropoff, delivery.dropoff.contact, delivery.dropoff.notes));
+    card.appendChild(stop('upload', 'Pick up', delivery.pickup));
+    card.appendChild(stop('location_on', 'Drop off', delivery.dropoff));
 
     var outcome = delivery.failure_reason || delivery.cancel_reason;
     if (outcome) card.appendChild(el('p', 'delivery-outcome', status[0] + ': ' + outcome));
@@ -152,8 +161,8 @@
     var next = delivery.actions.next;
     var error = el('p', 'delivery-error');
     error.setAttribute('role', 'alert');
-    var step = button('btn-primary', STEPS[next][0], function () {
-      if (next === 'delivered') return showForm(delivery, footer, codeForm);
+    var step = button('btn-primary', STEPS[delivery.trip_type][next][0], function () {
+      if (delivery.actions.needs_code) return showForm(delivery, footer, codeForms[delivery.trip_type]);
       step.disabled = true;
       send(delivery, { status: next }, function (res) {
         step.disabled = false;
@@ -169,23 +178,30 @@
     footer.appendChild(error);
   }
 
-  var codeForm = {
-    label: 'Ask the customer for their 6-digit handover code',
-    submit: 'Confirm Handover',
-    className: 'delivery-form__code',
-    setUp: function (input) {
-      input.inputMode = 'numeric';
-      input.autocomplete = 'off';
-      input.maxLength = 7;
-      input.placeholder = '000000';
-      input.addEventListener('input', function () { input.value = input.value.replace(/[^\d ]/g, ''); });
-    },
-    body: function (value) { return { status: 'delivered', code: value }; },
-    field: 'code'
+  function codeForm(label, submit, status) {
+    return {
+      label: label,
+      submit: submit,
+      className: 'delivery-form__code',
+      setUp: function (input) {
+        input.inputMode = 'numeric';
+        input.autocomplete = 'off';
+        input.maxLength = 7;
+        input.placeholder = '000000';
+        input.addEventListener('input', function () { input.value = input.value.replace(/[^\d ]/g, ''); });
+      },
+      body: function (value) { return { status: status, code: value }; },
+      field: 'code'
+    };
+  }
+
+  var codeForms = {
+    outbound: codeForm('Ask the customer for their 6-digit handover code', 'Confirm Handover', 'delivered'),
+    'return': codeForm('Ask the customer for their 6-digit return code', 'Confirm Collection', 'picked_up')
   };
 
   var failForm = {
-    label: 'Why can\'t you complete this delivery? The customer is told.',
+    label: 'Why can\'t you complete this trip? Your area manager is told.',
     submit: 'Report as Failed',
     className: '',
     setUp: function (input) {
@@ -233,7 +249,7 @@
   function send(delivery, body, onError) {
     EquipifyApi.post('/delivery-personnel/deliveries/' + delivery.delivery_id + '/status', body).then(function (res) {
       if (!res.ok) return onError(res);
-      toast(delivery.delivery_ref + (body.status === 'failed' ? ' is reported as failed.' : STEPS[body.status][1]));
+      toast(delivery.delivery_ref + (body.status === 'failed' ? ' is reported as failed.' : STEPS[delivery.trip_type][body.status][1]));
       // Fetch again rather than patch the card: with a filter on, it may no
       // longer belong on this page at all.
       list.reload();

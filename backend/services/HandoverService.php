@@ -1,14 +1,18 @@
 <?php
 /**
- * What happens between "paid" and "active" (docs/rental-api-contract.md, B.3):
+ * The two moments the equipment changes hands (docs/rental-api-contract.md, B.3),
+ * each proved by a one-time code of the customer's:
  *
  *   recordConditionCheck()  the renting party's check before the equipment leaves
- *   acknowledge()           the customer confirms it, which issues their code
+ *   acknowledge()           the customer confirms it, which issues the HANDOVER code
+ *   issueReturnCode()       the customer chose how to return it (ReturnService)
  *   renewCode()             a new code when the old one is locked or has run out
- *   useCode()               the code is typed in, and the rental becomes active
+ *   useCode()               the code is typed in: HANDOVER makes the rental
+ *                           active, RETURN makes it returned
+ *   enterCode()             useCode() for a renting party, who has no trip to update
  *
- * useCode() is the only way a rental becomes active, whoever hands the equipment
- * over: the delivery person (DeliveryService) or the renting party.
+ * useCode() is the only way a rental becomes active or returned, whoever is there:
+ * the delivery person (DeliveryService) or the renting party.
  */
 
 declare(strict_types=1);
@@ -18,6 +22,7 @@ require_once __DIR__ . '/../core/Crypto.php';
 require_once __DIR__ . '/../core/Mailer.php';
 require_once __DIR__ . '/../models/HandoverCodeModel.php';
 require_once __DIR__ . '/../models/InspectionModel.php';
+require_once __DIR__ . '/../models/RentalModel.php';
 require_once __DIR__ . '/../models/UserModel.php';
 require_once __DIR__ . '/EmailTemplates.php';
 require_once __DIR__ . '/NotificationService.php';
@@ -25,6 +30,10 @@ require_once __DIR__ . '/RentalService.php';
 
 final class HandoverService
 {
+    /** What a code is for. */
+    public const HANDOVER = 'handover';
+    public const RETURN   = 'return';
+
     /** Wrong entries before a code stops working and the customer has to get a new one. */
     public const MAX_ATTEMPTS = 5;
 
@@ -40,7 +49,8 @@ final class HandoverService
     public const STATE_EXPIRED = 'expired';
     public const STATE_USED    = 'used';
 
-    private const PURPOSE = 'handover';
+    /** How long a return code works after the rental was due to end: people are late. */
+    private const RETURN_CODE_DAYS = 7;
 
     /**
      * Stores the renting party's check of a paid rental and asks the customer to
@@ -59,12 +69,16 @@ final class HandoverService
         array $photos
     ): bool {
         $rentalId = (int) $rental['rental_id'];
-        if ($rental['status'] !== 'paid'
-            || InspectionModel::findByRental($rentalId, InspectionModel::PRE_HANDOVER) !== null) {
+        if ($rental['status'] !== 'paid') {
             return false;
         }
 
         return self::inTransaction(static function () use ($rental, $rentalId, $checklist, $damageNoted, $notes, $photos): bool {
+            // Lock first, then look: a form sent twice is stored once.
+            RentalModel::lock($rentalId);
+            if (InspectionModel::findByRental($rentalId, InspectionModel::PRE_HANDOVER) !== null) {
+                return false;
+            }
             $inspectionId = InspectionModel::insert(
                 $rentalId,
                 InspectionModel::PRE_HANDOVER,
@@ -103,7 +117,7 @@ final class HandoverService
             if (!InspectionModel::acknowledge((int) $inspection['inspection_id'])) {
                 return false;
             }
-            $code = self::issue($rental);
+            $code = self::issue($rental, self::HANDOVER);
             NotificationService::notify(
                 (int) $rental['owner_id'],
                 'rental',
@@ -115,50 +129,86 @@ final class HandoverService
             return true;
         });
         if ($done) {
-            self::emailCode($rental, $code);
+            self::emailCode($rental, self::HANDOVER, $code);
         }
         return $done;
+    }
+
+    /**
+     * Gives the customer the code that ends the rental, unless they have one
+     * already. Call it in the transaction that stores how they return it, and
+     * emailCode() after that.
+     *
+     * @param array<string,mixed> $rental a RentalModel::findForCustomer row, active or overdue
+     * @return string|null the new code, or null when there already is one
+     */
+    public static function issueReturnCode(array $rental): ?string
+    {
+        return HandoverCodeModel::lock((int) $rental['rental_id'], self::RETURN) === null
+            ? self::issue($rental, self::RETURN)
+            : null;
     }
 
     /**
      * Replaces a code that no longer works, and emails the new one.
      *
-     * @param array<string,mixed> $rental a RentalModel::findForCustomer row, status paid
+     * @param array<string,mixed> $rental  a RentalModel::findForCustomer row that still waits for this code
+     * @param string              $purpose HANDOVER or RETURN
      * @return bool false when there is no code yet, or it still works, or it was used
      */
-    public static function renewCode(array $rental): bool
+    public static function renewCode(array $rental, string $purpose): bool
     {
         $code = '';
-        $done = self::inTransaction(static function () use ($rental, &$code): bool {
-            $row = HandoverCodeModel::lock((int) $rental['rental_id'], self::PURPOSE);
+        $done = self::inTransaction(static function () use ($rental, $purpose, &$code): bool {
+            $row = HandoverCodeModel::lock((int) $rental['rental_id'], $purpose);
             if ($row === null || !in_array(self::codeState($row), [self::STATE_LOCKED, self::STATE_EXPIRED], true)) {
                 return false;
             }
-            $code = self::issue($rental);
+            $code = self::issue($rental, $purpose);
             return true;
         });
         if ($done) {
-            self::emailCode($rental, $code);
+            self::emailCode($rental, $purpose, $code);
         }
         return $done;
     }
 
     /**
-     * Checks the code the customer read out and, when it is right, makes the
-     * rental active and tells both parties. Call it in a transaction and commit
+     * useCode() for a renting party who is with the customer: a self pickup or a
+     * self return.
+     *
+     * @param array<string,mixed> $rental a RentalModel::findForOwner row that waits for this code
+     * @return string one of the CODE_ constants
+     */
+    public static function enterCode(array $rental, string $purpose, string $code, int $actorId): string
+    {
+        $result = self::CODE_NONE;
+        self::inTransaction(static function () use ($rental, $purpose, $code, $actorId, &$result): bool {
+            $result = self::useCode($rental, $purpose, $code, $actorId);
+            return true; // a wrong entry has to stay counted
+        });
+        return $result;
+    }
+
+    /**
+     * Checks the code the customer read out and, when it is right, moves the
+     * rental on and tells both parties. Call it in a transaction and commit
      * whatever the result is: a wrong entry has to be counted.
      *
-     * @param array<string,mixed> $rental  a RentalModel row, status paid
+     * @param array<string,mixed> $rental  a RentalModel row: paid for HANDOVER, active or overdue for RETURN
+     * @param string              $purpose HANDOVER or RETURN
      * @param int                 $actorId who typed it in
      * @return string one of the CODE_ constants
      */
-    public static function useCode(array $rental, string $code, int $actorId): string
+    public static function useCode(array $rental, string $purpose, string $code, int $actorId): string
     {
         if (!getDbConnection()->inTransaction()) {
             throw new LogicException('Use a handover code in the transaction of the handover it confirms.');
         }
         $rentalId = (int) $rental['rental_id'];
-        $row      = HandoverCodeModel::lock($rentalId, self::PURPOSE);
+        // The rental first, like ReturnService::choose(), so the two never wait for each other.
+        RentalModel::lock($rentalId);
+        $row      = HandoverCodeModel::lock($rentalId, $purpose);
         $state    = $row === null ? null : self::codeState($row);
         if ($state === self::STATE_LOCKED) {
             return self::CODE_LOCKED;
@@ -175,16 +225,20 @@ final class HandoverService
             NotificationService::notify(
                 (int) $rental['customer_id'],
                 'rental',
-                'Handover code locked',
-                $rental['rental_ref'] . ': a wrong handover code was entered ' . self::MAX_ATTEMPTS
-                    . ' times, so your code no longer works. Get a new one before you take ' . $rental['title'] . '.',
-                '../Inspection/index.html?rental=' . $rentalId
+                ucfirst($purpose) . ' code locked',
+                $rental['rental_ref'] . ': a wrong ' . $purpose . ' code was entered ' . self::MAX_ATTEMPTS
+                    . ' times, so your code no longer works. Get a new one before you '
+                    . ($purpose === self::HANDOVER ? 'take ' : 'give back ') . $rental['title'] . '.',
+                ($purpose === self::HANDOVER ? '../Inspection' : '../Return') . '/index.html?rental=' . $rentalId
             );
             return self::CODE_LOCKED;
         }
 
-        if (!RentalService::markActive($rental, $actorId)) {
-            throw new RuntimeException('Rental ' . $rentalId . ' has an unused handover code but is not waiting for a handover.');
+        $moved = $purpose === self::HANDOVER
+            ? RentalService::markActive($rental, $actorId)
+            : RentalService::markReturned($rental, $actorId);
+        if (!$moved) {
+            throw new RuntimeException('Rental ' . $rentalId . ' has an unused ' . $purpose . ' code but is not waiting for it.');
         }
         HandoverCodeModel::markUsed((int) $row['handover_code_id'], $actorId);
         return self::CODE_OK;
@@ -196,9 +250,9 @@ final class HandoverService
      *
      * @return array{status:string,code:?string,expires_at:string,used_at:?string}|null
      */
-    public static function codeFor(int $rentalId): ?array
+    public static function codeFor(int $rentalId, string $purpose): ?array
     {
-        $row = HandoverCodeModel::find($rentalId, self::PURPOSE);
+        $row = HandoverCodeModel::find($rentalId, $purpose);
         if ($row === null) {
             return null;
         }
@@ -228,20 +282,24 @@ final class HandoverService
     }
 
     /**
-     * Stores a new 6-digit code. It works until the rental was due to end, so a
-     * late handover needs no new one, and for a day at least.
+     * Stores a new 6-digit code. A handover code works until the rental was due
+     * to end, so a late handover needs no new one, and for a day at least. A
+     * return code works for RETURN_CODE_DAYS longer.
      *
      * @param array<string,mixed> $rental
      */
-    private static function issue(array $rental): string
+    private static function issue(array $rental, string $purpose): string
     {
         $rentalId = (int) $rental['rental_id'];
         $code     = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         $lastDay  = max((string) $rental['end_date'], (new DateTimeImmutable('tomorrow'))->format('Y-m-d'));
+        if ($purpose === self::RETURN) {
+            $lastDay = (new DateTimeImmutable($lastDay))->modify('+' . self::RETURN_CODE_DAYS . ' days')->format('Y-m-d');
+        }
         HandoverCodeModel::save(
             $rentalId,
-            self::PURPOSE,
-            Crypto::encrypt(['code' => $code], self::context($rentalId, self::PURPOSE)),
+            $purpose,
+            Crypto::encrypt(['code' => $code], self::context($rentalId, $purpose)),
             $lastDay . ' 23:59:59'
         );
         return $code;
@@ -269,22 +327,25 @@ final class HandoverService
      * Sent by itself rather than through notify(), which would keep the code in
      * the notifications table in plain text.
      *
-     * @param array<string,mixed> $rental
+     * @param array<string,mixed> $rental for RETURN, read after return_logistics was stored
      */
-    private static function emailCode(array $rental, string $code): void
+    public static function emailCode(array $rental, string $purpose, string $code): void
     {
-        $email = (string) (UserModel::findById((int) $rental['customer_id'])['email'] ?? '');
+        $email      = (string) (UserModel::findById((int) $rental['customer_id'])['email'] ?? '');
+        $isHandover = $purpose === self::HANDOVER;
+        $byEquipify = $isHandover
+            ? $rental['logistics'] === 'platform_delivery'
+            : $rental['return_logistics'] === 'platform_return';
+        $details    = [
+            (string) $rental['rental_ref'],
+            (string) $rental['title'],
+            $code,
+            $byEquipify ? 'the Equipify delivery person' : (string) $rental['business_name'],
+        ];
         Mailer::send(
             $email,
-            'Your handover code for ' . $rental['rental_ref'],
-            EmailTemplates::handoverCode(
-                (string) $rental['rental_ref'],
-                (string) $rental['title'],
-                $code,
-                $rental['logistics'] === 'platform_delivery'
-                    ? 'the Equipify delivery person'
-                    : (string) $rental['business_name']
-            )
+            'Your ' . $purpose . ' code for ' . $rental['rental_ref'],
+            $isHandover ? EmailTemplates::handoverCode(...$details) : EmailTemplates::returnCode(...$details)
         );
     }
 

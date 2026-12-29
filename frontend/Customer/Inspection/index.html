@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
+<link rel="stylesheet" href="../../shared/condition-check.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-require-auth="customer">
@@ -165,26 +166,7 @@
             <p class="check-card__meta" id="checkMeta"></p>
           </div>
 
-          <p class="damage-line" id="damageLine">
-            <span class="icon icon-sm" id="damageIcon" aria-hidden="true"></span>
-            <span id="damageText"></span>
-          </p>
-
-          <section aria-labelledby="checklistHeading">
-            <h3 class="check-section-title" id="checklistHeading">Checklist</h3>
-            <ul class="checklist" id="checklist"></ul>
-          </section>
-
-          <section id="notesSection" aria-labelledby="notesHeading" hidden>
-            <h3 class="check-section-title" id="notesHeading">Notes</h3>
-            <p class="check-notes" id="notesText"></p>
-          </section>
-
-          <section aria-labelledby="photosHeading">
-            <h3 class="check-section-title" id="photosHeading">Photos</h3>
-            <div class="photo-grid" id="photoGrid"></div>
-            <p class="check-empty" id="noPhotos" hidden>The renting party did not add any photos.</p>
-          </section>
+          <div id="checkRecord"></div>
         </article>
 
         <div class="side-column">
@@ -223,6 +205,7 @@
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/rental-timing.js"></script>
+  <script src="../../shared/condition-check.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

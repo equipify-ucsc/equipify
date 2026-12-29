@@ -14,6 +14,7 @@ require_once __DIR__ . '/../config/db_config.php';
 final class InspectionModel
 {
     public const PRE_HANDOVER = 'pre_handover';
+    public const POST_RETURN  = 'post_return';
 
     /** @return array<string,mixed>|null */
     public static function findByRental(int $rentalId, string $type): ?array

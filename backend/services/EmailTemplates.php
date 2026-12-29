@@ -49,6 +49,19 @@ final class EmailTemplates
             . self::signOff();
     }
 
+    /** The one-time code that proves the customer has given the equipment back. */
+    public static function returnCode(string $rentalRef, string $title, string $code, string $giveTo): string
+    {
+        return "Your return code for {$rentalRef}, {$title}:\n"
+            . "\n"
+            . "    {$code}\n"
+            . "\n"
+            . "Read it out to {$giveTo} when they take the equipment from you, and not\n"
+            . "before: entering it confirms that you have given it back and ends the rental.\n"
+            . "You can also see the code on the rental in your Rental History.\n"
+            . self::signOff();
+    }
+
     private static function signOff(): string
     {
         return "\n-- Equipify\n";

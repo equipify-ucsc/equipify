@@ -102,7 +102,7 @@ final class RentingPartyRentalController
      *
      * @return array<string,mixed>
      */
-    private static function findOr404(array $params): array
+    public static function findOr404(array $params): array
     {
         $id  = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
         $row = ($id === false || $id < 1) ? null : RentalModel::findForOwner($id, (int) Auth::userId());
@@ -138,7 +138,7 @@ final class RentingPartyRentalController
     }
 
     /** @param array<string,mixed> $row */
-    private static function sendUpdated(array $row): void
+    public static function sendUpdated(array $row): void
     {
         Response::ok(RentalController::present(
             (array) RentalModel::findForOwner((int) $row['rental_id'], (int) $row['owner_id']),

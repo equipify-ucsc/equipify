@@ -113,12 +113,13 @@
 
   function summaryText(delivery) {
     var line = el('p', 'assignment-summary-text');
+    var isReturn = delivery.trip_type === 'return';
     if (delivery.status === 'pending') {
       line.textContent = 'Nobody is assigned yet.';
     } else if (delivery.status === 'cancelled') {
       line.textContent = 'Cancelled: ' + delivery.cancel_reason;
     } else if (delivery.status === 'failed') {
-      line.textContent = delivery.delivery_person.name + ' could not deliver it: ' + delivery.failure_reason;
+      line.textContent = delivery.delivery_person.name + (isReturn ? ' could not bring it back: ' : ' could not deliver it: ') + delivery.failure_reason;
     } else {
       line.appendChild(el('strong', null, delivery.delivery_person.name));
       line.appendChild(document.createTextNode(' with vehicle '));
@@ -150,8 +151,8 @@
 
     var body = el('div', 'assignment-body');
     var route = el('dl', 'assignment-route');
-    route.appendChild(routeItem('Pick up', [delivery.owner_name, delivery.pickup_address + ', ' + delivery.pickup_district]));
-    route.appendChild(routeItem('Drop off', [delivery.customer_name, delivery.dropoff_address + ', ' + delivery.dropoff_district]));
+    route.appendChild(routeItem('Pick up', [delivery.pickup_name, delivery.pickup_address + ', ' + delivery.pickup_district]));
+    route.appendChild(routeItem('Drop off', [delivery.dropoff_name, delivery.dropoff_address + ', ' + delivery.dropoff_district]));
     route.appendChild(routeItem('Contact on site', [delivery.contact_name, delivery.contact_phone]));
     body.appendChild(route);
 

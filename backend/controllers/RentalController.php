@@ -14,6 +14,7 @@ require_once __DIR__ . '/../models/RentalModel.php';
 require_once __DIR__ . '/../services/AvailabilityService.php';
 require_once __DIR__ . '/../services/PricingService.php';
 require_once __DIR__ . '/../services/RentalService.php';
+require_once __DIR__ . '/../services/ReturnService.php';
 require_once __DIR__ . '/RentingPartyEquipmentController.php';
 
 final class RentalController
@@ -163,6 +164,7 @@ final class RentalController
         $status      = (string) $row['status'];
         $isPaid      = in_array($status, self::PAID_STATUSES, true);
         // A hidden listing's photos are only served to its owner.
+        $isOut       = in_array($status, ReturnService::WITH_CUSTOMER, true);
         $hasPhoto    = $row['cover_photo_id'] !== null && (!$forCustomer || (bool) $row['listing_is_public']);
 
         return [
@@ -203,6 +205,10 @@ final class RentalController
             'delivery_address'     => $row['delivery_address'],
             'delivery_district'    => $row['delivery_district'],
             'pickup_address'       => $isPaid && $row['logistics'] === 'self_pickup' ? $row['equipment_address'] : null,
+            // Where the equipment goes back to, once somebody has it.
+            'return_address'       => $isOut || $status === 'returned'
+                ? $row['equipment_address'] . ', ' . $row['equipment_district']
+                : null,
             'onsite_contact_name'  => $row['onsite_contact_name'],
             'onsite_contact_phone' => $row['onsite_contact_phone'],
             'notes'                => $row['notes'],
@@ -229,7 +235,13 @@ final class RentalController
                     && $row['inspected_at'] !== null && $row['acknowledged_at'] === null,
                 // The code itself has an endpoint of its own, for the customer only.
                 'can_see_code'    => $forCustomer && $status === 'paid' && $row['acknowledged_at'] !== null,
+                'can_see_return_code' => $forCustomer && $isOut && $row['return_logistics'] !== null,
+                'can_answer_claim'    => $forCustomer && $row['claim_status'] === 'submitted',
+                'can_inspect'         => !$forCustomer && $status === 'paid' && $row['inspected_at'] === null,
+                'can_hand_over'       => !$forCustomer && $status === 'paid'
+                    && $row['logistics'] === 'self_pickup' && $row['acknowledged_at'] !== null,
             ],
+            'return_choices'      => $forCustomer ? ReturnService::choices($row) : [],
             'condition_check'     => $row['inspected_at'] === null ? null : [
                 'recorded_at'     => $row['inspected_at'],
                 'acknowledged_at' => $row['acknowledged_at'],
@@ -239,6 +251,26 @@ final class RentalController
                 'status'           => $row['delivery_status'],
                 'scheduled_at'     => $row['scheduled_at'],
                 'scheduled_end_at' => $row['scheduled_end_at'],
+            ],
+            'return_delivery'     => $row['return_ref'] === null ? null : [
+                'delivery_ref'     => $row['return_ref'],
+                'status'           => $row['return_status'],
+                'scheduled_at'     => $row['return_scheduled_at'],
+                'scheduled_end_at' => $row['return_scheduled_end_at'],
+                'pickup_address'   => $row['return_pickup_address'] . ', ' . $row['return_pickup_district'],
+            ],
+            'return_check'        => $row['return_inspected_at'] === null ? null : [
+                'recorded_at'  => $row['return_inspected_at'],
+                'damage_noted' => (bool) $row['return_damage_noted'],
+            ],
+            'damage_claim'        => $row['claim_status'] === null ? null : [
+                'status'             => $row['claim_status'],
+                'estimated_cost_lkr' => (float) $row['estimated_cost_lkr'],
+                'awarded_lkr'        => $row['awarded_lkr'] === null ? null : (float) $row['awarded_lkr'],
+            ],
+            'deposit'             => [
+                'released_lkr' => (float) $row['deposit_released_lkr'],
+                'captured_lkr' => (float) $row['deposit_captured_lkr'],
             ],
             'invoice_id'          => $forCustomer && $row['payer_invoice_id'] !== null
                 ? (int) $row['payer_invoice_id']
@@ -476,7 +508,7 @@ final class RentalController
         return $row;
     }
 
-    private static function checkDistrict(string $district): ?string
+    public static function checkDistrict(string $district): ?string
     {
         return Validator::oneOf($district, RentingPartyEquipmentController::DISTRICTS, 'district');
     }

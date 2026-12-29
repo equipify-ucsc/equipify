@@ -9,8 +9,8 @@
    (../Agreement) and then paying (../Payment): one deadline for both. Upcoming
    & Active starts once it is paid, and says what happens next and when: confirm
    the condition check (../Inspection), then read out the handover code shown on
-   the card. The actions on active and completed rentals arrive with their
-   modules.
+   the card. An active rental goes back through ../Return: how, the return code,
+   the inspection and any damage claim. Completed says what became of the deposit.
    ========================================================================== */
 
 (function () {
@@ -83,6 +83,43 @@
     return note;
   }
 
+  /** How an active rental goes back, once the customer has chosen. */
+  function returnPlan(rental) {
+    var trip = rental.return_delivery;
+    if (rental.return_logistics === 'self_return') return ' You bring it back to ' + rental.return_address + '.';
+    if (rental.return_logistics !== 'platform_return') return '';
+    if (trip.status === 'cancelled') return ' Equipify cannot collect it as planned: choose again how you return it.';
+    if (trip.status === 'failed') return ' The last attempt to collect it failed. Our team will plan it again.';
+    if (trip.status === 'pending') return ' Equipify collects it, and will tell you when.';
+    return ' Equipify collects it ' + Timing.formatDateTime(Timing.parseServerTime(trip.scheduled_at)) + ' to ' +
+      Timing.formatDateTime(Timing.parseServerTime(trip.scheduled_end_at)) + '.';
+  }
+
+  /** Between giving it back and the deposit: [icon, what happens next]. */
+  function afterReturn(rental) {
+    var claim = rental.damage_claim;
+    var trip = rental.return_delivery;
+    if (claim && claim.status === 'submitted') {
+      return ['warning', rental.counterparty.name + ' found damage and claims ' + formatLKR(claim.estimated_cost_lkr) + ' for the repair.'];
+    }
+    if (claim) return ['balance', 'You ' + claim.status + ' the damage claim. Equipify now decides how your deposit is divided.'];
+    if (rental.return_logistics === 'platform_return' && trip && trip.status !== 'delivered') {
+      return ['local_shipping', 'Equipify is taking it back to ' + rental.counterparty.name + '.'];
+    }
+    return ['fact_check', 'Returned. ' + rental.counterparty.name + ' is inspecting it before your deposit is settled.'];
+  }
+
+  /** Completed: what became of the deposit. */
+  function depositText(rental) {
+    var deposit = rental.deposit;
+    var name = rental.counterparty.name;
+    if (!rental.price.deposit_lkr) return 'Returned and inspected.';
+    if (!deposit.captured_lkr) return 'Your deposit of ' + formatLKR(deposit.released_lkr) + ' was released to you.';
+    if (!deposit.released_lkr) return 'Your deposit of ' + formatLKR(deposit.captured_lkr) + ' was paid to ' + name + ' for damage.';
+    return formatLKR(deposit.captured_lkr) + ' of your deposit was paid to ' + name + ' for damage, and ' +
+      formatLKR(deposit.released_lkr) + ' was released to you.';
+  }
+
   /** Upcoming & Active: [icon, what happens next]. */
   function nextStep(rental) {
     var delivery = rental.logistics === 'platform_delivery';
@@ -102,11 +139,11 @@
         ? ['local_shipping', 'Equipify delivers it on ' + on + ' to ' + rental.delivery_address + ', ' + rental.delivery_district + '.']
         : ['storefront', 'Collect it on ' + on + ' from ' + rental.pickup_address + ', ' + rental.equipment.district + '.'];
     }
-    if (rental.status === 'overdue') return ['warning', 'This was due back on ' + end + '. Return it as soon as you can: a late fee is added every day.'];
-    if (rental.status === 'returned') return ['fact_check', 'Returned. ' + rental.counterparty.name + ' is inspecting it before your deposit is released.'];
+    if (rental.status === 'overdue') return ['warning', 'This was due back on ' + end + '. Return it as soon as you can: a late fee is added every day.' + returnPlan(rental)];
+    if (rental.status === 'returned') return afterReturn(rental);
     return rental.end_date <= Timing.toISODate(new Date())
-      ? ['event_busy', 'Return it today: the rental ends on ' + end + '.']
-      : ['event', 'On rent until ' + end + '.'];
+      ? ['event_busy', 'Return it today: the rental ends on ' + end + '.' + returnPlan(rental)]
+      : ['event', 'On rent until ' + end + '.' + returnPlan(rental)];
   }
 
   function link(className, text, href) {
@@ -123,31 +160,43 @@
   }
 
   /**
-   * The handover code, on the card so it is at hand when the equipment arrives.
-   * It is fetched by itself: the rental never carries it.
+   * The handover or return code, on the card so it is at hand when the equipment
+   * changes hands. It is fetched by itself: the rental never carries it.
    */
-  function codeBox(rental) {
+  function codeBox(rental, isReturn) {
+    var byEquipify = isReturn ? rental.return_logistics === 'platform_return' : rental.logistics === 'platform_delivery';
     var box = el('div', 'code-box');
     box.setAttribute('aria-live', 'polite');
-    box.appendChild(el('span', 'code-box__label', 'Handover code'));
+    box.appendChild(el('span', 'code-box__label', isReturn ? 'Return code' : 'Handover code'));
     var value = el('span', 'code-box__value', '…');
     box.appendChild(value);
     var hint = el('span', 'code-box__hint');
     box.appendChild(hint);
 
-    EquipifyApi.get('/customer/rentals/' + rental.rental_id + '/handover-code').then(function (res) {
+    EquipifyApi.get('/customer/rentals/' + rental.rental_id + (isReturn ? '/return-code' : '/handover-code')).then(function (res) {
       value.textContent = res.ok && res.data.code ? res.data.code : '';
       if (!res.ok) {
         hint.textContent = res.error;
       } else if (res.data.code) {
-        hint.textContent = 'Read it out to ' + (rental.logistics === 'platform_delivery' ? 'the delivery person' : rental.counterparty.name) +
-          ' only when the equipment is in front of you.';
+        hint.textContent = 'Read it out to ' + (byEquipify ? 'the delivery person' : rental.counterparty.name) +
+          (isReturn ? ' only when they take the equipment from you.' : ' only when the equipment is in front of you.');
       } else {
         hint.textContent = (res.data.status === 'locked' ? 'Locked after too many wrong entries. ' : 'This code has run out. ');
-        hint.appendChild(link('', 'Get a new code', '../Inspection/index.html?rental=' + rental.rental_id));
+        hint.appendChild(link('', 'Get a new code', (isReturn ? '../Return' : '../Inspection') + '/index.html?rental=' + rental.rental_id));
       }
     });
     return box;
+  }
+
+  /** The button to ../Return: [text, style], or null before there is anything to return. */
+  function returnButton(rental) {
+    if (rental.actions.can_answer_claim) return ['Answer the Claim', 'btn-primary'];
+    if (rental.status === 'active' || rental.status === 'overdue') {
+      var undecided = rental.return_logistics === null ||
+        (rental.return_delivery && rental.return_logistics === 'platform_return' && rental.return_delivery.status === 'cancelled');
+      return undecided ? ['Arrange Return', 'btn-primary'] : ['Return Details', 'btn-outline'];
+    }
+    return rental.status === 'returned' || rental.status === 'closed' ? ['Return Details', 'btn-outline'] : null;
   }
 
   function renderCard(rental) {
@@ -194,7 +243,10 @@
         card.appendChild(iconLine('deadline-note', 'fact_check',
           rental.counterparty.name + ' recorded the condition of the equipment. Confirm it to get your handover code.'));
       }
-      if (rental.actions.can_see_code) card.appendChild(codeBox(rental));
+      if (rental.actions.can_see_code) card.appendChild(codeBox(rental, false));
+      if (rental.actions.can_see_return_code) card.appendChild(codeBox(rental, true));
+    } else if (rental.tab === 'completed') {
+      card.appendChild(iconLine('entity-reason', 'task_alt', depositText(rental)));
     } else if (rental.outcome) {
       card.appendChild(iconLine('entity-reason', OUTCOME_ICONS[rental.status], rental.outcome));
     }
@@ -207,8 +259,10 @@
       var endedAt = rental[rental.status + '_at']; // rejected_at, cancelled_at or expired_at
       details.appendChild(detailCell(status[0] + ' On', Timing.formatDate(endedAt.slice(0, 10))));
     }
-    // The API sends the owner's number once the rental is paid.
-    if (rental.counterparty.phone) {
+    if (rental.returned_at) details.appendChild(detailCell('Returned On', Timing.formatDate(rental.returned_at.slice(0, 10))));
+    if (rental.closed_at) {
+      details.appendChild(detailCell('Completed On', Timing.formatDate(rental.closed_at.slice(0, 10))));
+    } else if (rental.counterparty.phone) { // the API sends it once the rental is paid
       details.appendChild(detailCell('Paid On', Timing.formatDate(rental.paid_at.slice(0, 10))));
       details.appendChild(detailCell('Owner\'s Phone', rental.counterparty.phone));
     }
@@ -232,6 +286,10 @@
       if (rental.actions.can_pay) {
         footer.appendChild(link('btn-primary', 'Pay Now', '../Payment/index.html?rental=' + rental.rental_id));
       }
+      var returning = returnButton(rental);
+      if (returning) {
+        footer.appendChild(link(returning[1], returning[0], '../Return/index.html?rental=' + rental.rental_id));
+      }
       if (rental.condition_check) {
         footer.appendChild(link(rental.actions.can_acknowledge ? 'btn-primary' : 'btn-outline',
           rental.actions.can_acknowledge ? 'Confirm Condition' : 'Condition Check',
@@ -243,6 +301,9 @@
         '../Agreement/index.html?rental=' + rental.rental_id));
       if (rental.invoice_id) {
         footer.appendChild(link('btn-outline', 'View Invoice', '../Invoice/index.html?invoice=' + rental.invoice_id));
+      }
+      if (rental.tab === 'completed') {
+        footer.appendChild(link('btn-outline', 'Rent Again', '../Detailed page/index.html?id=' + rental.equipment.equipment_id));
       }
     }
     card.appendChild(footer);

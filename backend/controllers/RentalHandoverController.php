@@ -19,30 +19,53 @@ final class RentalHandoverController
     public static function showInspection(array $params = []): void
     {
         [$rental, $inspection] = self::inspectionOr404($params);
-        $rentalId = (int) $rental['rental_id'];
+        Response::ok(self::presentInspection(
+            $inspection,
+            '/customer/rentals/' . (int) $rental['rental_id'] . '/inspection/photos/'
+        ));
+    }
 
-        Response::ok([
+    /**
+     * A condition check, before the handover or after the return, for either party.
+     *
+     * @param array<string,mixed> $inspection an InspectionModel row
+     * @param string              $photoPath  the reader's photo endpoint, up to the photo id
+     * @return array<string,mixed>
+     */
+    public static function presentInspection(array $inspection, string $photoPath): array
+    {
+        return [
             'checklist'       => json_decode((string) $inspection['checklist'], true) ?: [],
             'damage_noted'    => (bool) $inspection['damage_noted'],
             'notes'           => $inspection['notes'],
             'photos'          => array_map(static fn (array $photo): array => [
                 'photo_id' => (int) $photo['media_id'],
-                'url'      => '/customer/rentals/' . $rentalId . '/inspection/photos/' . (int) $photo['media_id'],
+                'url'      => $photoPath . (int) $photo['media_id'],
                 'caption'  => $photo['caption'],
             ], InspectionModel::photos((int) $inspection['inspection_id'])),
             'recorded_at'     => $inspection['created_at'],
             'acknowledged_at' => $inspection['acknowledged_at'],
-        ]);
+        ];
     }
 
     /** GET /customer/rentals/{id}/inspection/photos/{photoId} */
     public static function photo(array $params = []): void
     {
-        $rental  = RentalController::customerRentalOr404($params);
+        self::sendPhoto(RentalController::customerRentalOr404($params), $params, InspectionModel::PRE_HANDOVER);
+    }
+
+    /**
+     * Streams the photo for the {photoId} path segment, or a 404 unless it belongs
+     * to this rental's check of this type.
+     *
+     * @param array<string,mixed> $rental one the signed-in user may see
+     */
+    public static function sendPhoto(array $rental, array $params, string $type): void
+    {
         $photoId = filter_var($params['photoId'] ?? null, FILTER_VALIDATE_INT);
         Upload::sendImage(($photoId === false || $photoId < 1)
             ? null
-            : InspectionModel::photoPath($photoId, (int) $rental['rental_id'], InspectionModel::PRE_HANDOVER));
+            : InspectionModel::photoPath($photoId, (int) $rental['rental_id'], $type));
     }
 
     /** POST /customer/rentals/{id}/inspection/acknowledge  {agree} */
@@ -81,7 +104,7 @@ final class RentalHandoverController
         $rental = RentalController::customerRentalOr404($params);
         self::codeOr404((int) $rental['rental_id']);
         self::waitingForHandoverOr409($rental);
-        if (!HandoverService::renewCode($rental)) {
+        if (!HandoverService::renewCode($rental, HandoverService::HANDOVER)) {
             Response::error('Your code still works, so you do not need a new one.', 409);
         }
         Response::ok(self::codeOr404((int) $rental['rental_id']), 201);
@@ -103,7 +126,7 @@ final class RentalHandoverController
     /** @return array<string,mixed> */
     private static function codeOr404(int $rentalId): array
     {
-        $code = HandoverService::codeFor($rentalId);
+        $code = HandoverService::codeFor($rentalId, HandoverService::HANDOVER);
         if ($code === null) {
             Response::error('There is no handover code yet. You get it when you confirm the condition check.', 404);
         }

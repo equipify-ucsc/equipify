@@ -2,7 +2,8 @@
    Equipify — Customer Condition Check (read, confirm, handover code)
    Design system: "Industrial Integrity" (topbar + sidenav shell, shared
    with the other Customer dashboard pages) — vanilla CSS, no framework.
-   Shell, tokens, buttons and badges live in ../../shared/styles.css.
+   Shell, tokens, buttons and badges live in ../../shared/styles.css, the
+   checklist and photos in ../../shared/condition-check.css.
    ========================================================================== */
 
 /* ---------- Topbar overrides (not in shared/styles.css) ---------- */
@@ -101,87 +102,8 @@
   color: var(--color-navy);
 }
 
-.check-card__meta,
-.check-empty {
+.check-card__meta {
   font-size: 13px;
-  color: var(--color-on-surface-variant);
-}
-
-.check-section-title {
-  margin-bottom: var(--space-sm);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.damage-line {
-  display: flex;
-  gap: var(--space-sm);
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-active-bg);
-  color: var(--color-active-fg);
-  font-size: 14px;
-}
-.damage-line.has-damage {
-  background-color: var(--color-pending-bg);
-  color: var(--color-pending-fg);
-}
-
-/* ---------- Checklist ---------- */
-.checklist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.checklist__item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  padding: 10px 0;
-  border-top: 1px solid var(--color-surface-variant);
-  font-size: 14px;
-}
-.checklist__item .icon {
-  color: var(--color-active-fg);
-}
-.checklist__item.is-problem .icon {
-  color: var(--color-pending-fg);
-}
-.checklist__note {
-  color: var(--color-on-surface-variant);
-  overflow-wrap: anywhere;
-}
-
-.check-notes {
-  font-size: 14px;
-  line-height: 1.5;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-/* ---------- Photos ---------- */
-.photo-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--space-sm);
-}
-.photo-grid:empty {
-  display: none;
-}
-.photo-item img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--color-outline-variant);
-}
-.photo-item {
-  margin: 0;
-}
-.photo-item figcaption {
-  margin-top: 4px;
-  font-size: 12px;
   color: var(--color-on-surface-variant);
 }
 

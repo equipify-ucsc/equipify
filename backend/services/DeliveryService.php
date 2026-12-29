@@ -4,11 +4,17 @@
  * the delivery_status_log row and tells whoever needs to know.
  *
  *   createFromRental()  -> pending, when a rental is paid
+ *   requestReturn()     -> pending, when a customer has the equipment collected
+ *   callOffReturn()     pending / assigned / failed -> cancelled, when they
+ *                       return it themselves after all
  *   assign()            pending / failed / cancelled -> assigned, or assigned to
  *                       somebody else (area manager)
  *   cancel()            pending / assigned / failed -> cancelled (area manager)
  *   advance()           assigned -> picked_up -> in_transit -> delivered, or
  *                       failed from any of the first three (delivery person)
+ *
+ * The customer's code is entered where the customer is: at the end of an outbound
+ * trip (the handover code), at the start of a return trip (the return code).
  */
 
 declare(strict_types=1);
@@ -62,17 +68,82 @@ final class DeliveryService
             return null;
         }
 
-        $trip     = (array) DeliveryModel::find($deliveryId);
-        $handover = (new DateTimeImmutable((string) $trip['start_date']))->modify('-1 day')->format('j M');
-        $what     = $trip['delivery_ref'] . ': ' . $trip['equipment_title'] . ' from ' . $trip['pickup_district']
-            . ' to ' . $trip['dropoff_district'] . ', due on ' . $handover . '.';
+        self::tellDispatchers((array) DeliveryModel::find($deliveryId));
+        return $deliveryId;
+    }
+
+    /**
+     * Asks the area manager to collect the equipment from the customer and take it
+     * back. ReturnService calls it in the transaction that stores the choice, with
+     * the rental locked and any earlier return trip cancelled.
+     */
+    public static function requestReturn(int $rentalId, int $customerId, string $address, string $district): void
+    {
+        if (!getDbConnection()->inTransaction()) {
+            throw new LogicException('Request a return trip in the transaction that stores the customer\'s choice.');
+        }
+        $trip = DeliveryModel::findReturn($rentalId);
+        if ($trip === null) {
+            $deliveryId = DeliveryModel::createReturn($rentalId, $address, $district, $customerId);
+        } else {
+            $deliveryId = (int) $trip['delivery_id'];
+            DeliveryModel::reopenReturn($deliveryId, $address, $district);
+            DeliveryModel::logStatus($deliveryId, (string) $trip['status'], 'pending', $customerId, 'Requested again');
+        }
+
+        $trip = (array) DeliveryModel::find($deliveryId);
+        self::tellDispatchers($trip);
+        self::tellOwner(
+            $trip,
+            'Equipify brings it back',
+            'Equipify will collect ' . $trip['equipment_title'] . ' from the customer and bring it back to you.'
+        );
+    }
+
+    /** The customer returns the equipment themselves after all. Does nothing when no trip is planned. */
+    public static function callOffReturn(int $rentalId, int $customerId): void
+    {
+        if (!getDbConnection()->inTransaction()) {
+            throw new LogicException('Call off a return trip in the transaction that stores the customer\'s choice.');
+        }
+        $trip = DeliveryModel::findReturn($rentalId);
+        if ($trip === null || $trip['status'] === 'cancelled') {
+            return;
+        }
+        $deliveryId = (int) $trip['delivery_id'];
+        $reason     = 'The customer returns it themselves';
+        DeliveryModel::setStatus($deliveryId, 'cancelled', $reason);
+        DeliveryModel::logStatus($deliveryId, (string) $trip['status'], 'cancelled', $customerId, $reason);
+        if ($trip['vehicle_id'] !== null) {
+            VehicleModel::syncInUse((int) $trip['vehicle_id']);
+        }
+
+        if ($trip['status'] === 'assigned') {
+            self::tellPerson($trip, 'Collection cancelled', 'was cancelled: the customer returns it themselves.');
+        }
+        foreach ($trip['area_id'] === null ? [] : AreaManagerModel::activeInArea((int) $trip['area_id']) as $managerId) {
+            NotificationService::notify(
+                $managerId,
+                'delivery',
+                'Collection cancelled',
+                $trip['delivery_ref'] . ': the customer returns ' . $trip['equipment_title'] . ' themselves, so nobody has to collect it.',
+                '../Delivery Assignments/index.html'
+            );
+        }
+    }
+
+    /** Tells whoever has to plan a new trip. @param array<string,mixed> $trip */
+    private static function tellDispatchers(array $trip): void
+    {
+        $what = $trip['delivery_ref'] . ': ' . $trip['equipment_title'] . ' from ' . $trip['pickup_district']
+            . ' to ' . $trip['dropoff_district'] . ', due on ' . (new DateTimeImmutable(self::dueDate($trip)))->format('j M') . '.';
 
         $managers = $trip['area_id'] === null ? [] : AreaManagerModel::activeInArea((int) $trip['area_id']);
         foreach ($managers as $managerId) {
             NotificationService::notify(
                 $managerId,
                 'delivery',
-                'New delivery request',
+                self::isReturn($trip) ? 'New return request' : 'New delivery request',
                 $what . ' Assign a vehicle and a delivery person.',
                 '../Delivery Assignments/index.html'
             );
@@ -87,7 +158,6 @@ final class DeliveryService
                 '../Area Managers/index.html'
             );
         }
-        return $deliveryId;
     }
 
     // -------------------------------------------------------- area manager
@@ -199,8 +269,9 @@ final class DeliveryService
             );
             self::tellCustomer(
                 $trip,
-                $wasAssigned ? 'Delivery changed' : 'Delivery planned',
-                $trip['delivery_person_name'] . ' delivers ' . $trip['equipment_title'] . ' on ' . self::window($trip) . '.'
+                (self::isReturn($trip) ? 'Collection ' : 'Delivery ') . ($wasAssigned ? 'changed' : 'planned'),
+                $trip['delivery_person_name'] . (self::isReturn($trip) ? ' collects ' : ' delivers ')
+                    . $trip['equipment_title'] . ' on ' . self::window($trip) . '.'
             );
             return self::DONE;
         });
@@ -212,7 +283,7 @@ final class DeliveryService
         return self::inTransaction(static function () use ($deliveryId, $managerId, $reason): string {
             DeliveryModel::lock($deliveryId);
             $trip = (array) DeliveryModel::find($deliveryId);
-            if (!in_array($trip['status'], self::CANCELLABLE, true)) {
+            if (!self::canCancel($trip)) {
                 return self::MOVED_ON;
             }
             DeliveryModel::setStatus($deliveryId, 'cancelled', $reason);
@@ -224,13 +295,36 @@ final class DeliveryService
             if ($trip['status'] === 'assigned') {
                 self::tellPerson($trip, 'Delivery cancelled', 'was cancelled. Reason: ' . $reason);
             }
-            self::tellCustomer(
-                $trip,
-                'Delivery cancelled',
-                'the delivery of ' . $trip['equipment_title'] . ' was cancelled. Reason: ' . $reason
-            );
+            if (self::isReturn($trip)) {
+                NotificationService::notify(
+                    (int) $trip['customer_id'],
+                    'delivery',
+                    'Collection cancelled',
+                    $trip['rental_ref'] . ': Equipify will not collect ' . $trip['equipment_title']
+                        . ' as planned. Choose again how you return it. Reason: ' . $reason,
+                    '../Return/index.html?rental=' . (int) $trip['rental_id']
+                );
+            } else {
+                self::tellCustomer(
+                    $trip,
+                    'Delivery cancelled',
+                    'the delivery of ' . $trip['equipment_title'] . ' was cancelled. Reason: ' . $reason
+                );
+            }
             return self::DONE;
         });
+    }
+
+    /**
+     * False once it is loaded, and for a failed return trip that already has the
+     * customer's equipment: that one has to be planned again.
+     *
+     * @param array<string,mixed> $trip
+     */
+    public static function canCancel(array $trip): bool
+    {
+        return in_array($trip['status'], self::CANCELLABLE, true)
+            && !(self::isReturn($trip) && $trip['rental_status'] === 'returned');
     }
 
     // ----------------------------------------------------- delivery person
@@ -239,7 +333,7 @@ final class DeliveryService
      * The delivery person moves their trip on.
      *
      * @param string $to     picked_up, in_transit, delivered or failed
-     * @param string $detail the customer's handover code for delivered, the reason for failed
+     * @param string $detail the customer's code when needsCode() says so, the reason for failed
      * @return string DONE, or why nothing was changed
      */
     public static function advance(int $deliveryId, int $personId, string $to, string $detail = ''): string
@@ -252,19 +346,21 @@ final class DeliveryService
             if ($to === 'failed' ? !in_array($from, DeliveryModel::ACTIVE, true) : (self::NEXT[$from] ?? null) !== $to) {
                 return self::MOVED_ON;
             }
-            if ($trip['trip_type'] !== 'outbound') {
-                throw new LogicException('Return trips are not handled yet (Week 6).');
-            }
             $rentalId = (int) $trip['rental_id'];
 
             // The check has to be made while the equipment is still with its owner.
-            if ($to === 'picked_up'
+            if ($to === 'picked_up' && !self::isReturn($trip)
                 && InspectionModel::findByRental($rentalId, InspectionModel::PRE_HANDOVER) === null) {
                 return self::NOT_INSPECTED;
             }
-            if ($to === 'delivered') {
+            if (self::needsCode($trip, $to)) {
                 $rental = (array) RentalModel::findForCustomer($rentalId, (int) $trip['customer_id']);
-                $result = HandoverService::useCode($rental, $detail, $personId);
+                $result = HandoverService::useCode(
+                    $rental,
+                    self::isReturn($trip) ? HandoverService::RETURN : HandoverService::HANDOVER,
+                    $detail,
+                    $personId
+                );
                 if ($result !== HandoverService::CODE_OK) {
                     return $result;
                 }
@@ -282,14 +378,32 @@ final class DeliveryService
     }
 
     /**
-     * 'delivered' needs nothing here: RentalService::markActive() tells both
-     * parties that the rental has started.
+     * Does this step need the customer's code? A return trip that is planned again
+     * after it had collected the equipment does not: the customer has already
+     * given it back.
      *
      * @param array<string,mixed> $trip
+     */
+    public static function needsCode(array $trip, string $to): bool
+    {
+        return self::isReturn($trip)
+            ? $to === 'picked_up' && $trip['rental_status'] !== 'returned'
+            : $to === 'delivered';
+    }
+
+    /**
+     * The steps that use a code need nothing here: RentalService tells both parties
+     * that the rental has started or that the equipment is given back.
+     *
+     * @param array<string,mixed> $trip as it was before this step
      */
     private static function tellProgress(array $trip, string $to, string $reason): void
     {
         $what = $trip['equipment_title'];
+        if (self::isReturn($trip)) {
+            self::tellReturnProgress($trip, $to, $reason);
+            return;
+        }
         if ($to === 'picked_up') {
             self::tellOwner($trip, 'Equipment collected', $trip['delivery_person_name'] . ' collected ' . $what . '.');
         } elseif ($to === 'in_transit') {
@@ -302,21 +416,55 @@ final class DeliveryService
             // The reason goes last: people rarely end theirs with a full stop.
             $failed = 'the delivery of ' . $what . ' could not be completed. ';
             $why    = 'Reason: ' . $reason;
-            foreach (AreaManagerModel::activeInArea((int) $trip['area_id']) as $managerId) {
-                NotificationService::notify(
-                    $managerId,
-                    'delivery',
-                    'Delivery failed',
-                    $trip['delivery_ref'] . ': ' . $failed . 'Plan it again or cancel it. ' . $why,
-                    '../Delivery Assignments/index.html?status=failed'
-                );
-            }
+            self::tellManagersFailed($trip, $failed . 'Plan it again or cancel it. ' . $why);
             self::tellCustomer($trip, 'Delivery failed', $failed . 'Our team will plan it again. ' . $why);
             self::tellOwner($trip, 'Delivery failed', $failed . $why);
         }
     }
 
+    /** @param array<string,mixed> $trip as it was before this step */
+    private static function tellReturnProgress(array $trip, string $to, string $reason): void
+    {
+        $what = $trip['equipment_title'];
+        $why  = 'Reason: ' . $reason;
+        if ($to === 'in_transit') {
+            self::tellOwner($trip, 'Your equipment is on the way back', $what . ' is on its way back to you.');
+        } elseif ($to === 'delivered') {
+            self::tellOwner($trip, 'Your equipment is back', $trip['delivery_person_name'] . ' brought back ' . $what . '. Inspect it now.');
+        } elseif ($to === 'failed' && $trip['rental_status'] === 'returned') {
+            // The customer has given it back, so this is no longer their worry.
+            $failed = 'the return of ' . $what . ' could not be completed. ';
+            self::tellManagersFailed($trip, $failed . 'It is already collected, so plan the trip again. ' . $why);
+            self::tellOwner($trip, 'Return failed', $failed . 'Our team will plan it again. ' . $why);
+        } elseif ($to === 'failed') {
+            $failed = $what . ' could not be collected. ';
+            self::tellManagersFailed($trip, $failed . 'Plan it again or cancel it. ' . $why);
+            self::tellCustomer($trip, 'Collection failed', $failed . 'Our team will plan it again. ' . $why);
+            self::tellOwner($trip, 'Collection failed', $failed . 'Our team will plan it again. ' . $why);
+        }
+    }
+
     // ------------------------------------------------------------- helpers
+
+    /** Customer to renting party. @param array<string,mixed> $trip */
+    public static function isReturn(array $trip): bool
+    {
+        return $trip['trip_type'] === 'return';
+    }
+
+    /** @param array<string,mixed> $trip */
+    private static function tellManagersFailed(array $trip, string $what): void
+    {
+        foreach (AreaManagerModel::activeInArea((int) $trip['area_id']) as $managerId) {
+            NotificationService::notify(
+                $managerId,
+                'delivery',
+                self::isReturn($trip) ? 'Return failed' : 'Delivery failed',
+                $trip['delivery_ref'] . ': ' . $what,
+                '../Delivery Assignments/index.html?status=failed'
+            );
+        }
+    }
 
     /** The day a trip is due: the day before the rental starts, or the day it ends. @param array<string,mixed> $trip */
     public static function dueDate(array $trip): string

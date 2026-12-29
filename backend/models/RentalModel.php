@@ -32,7 +32,10 @@ final class RentalModel
     /** Columns a status change may set along with the status. */
     private const TRANSITION_COLUMNS = ['pay_by', 'reject_reason', 'cancel_reason'];
 
-    /** A rental with its listing, both parties and how far its handover is, as RentalController::present() needs it. */
+    /**
+     * A rental with its listing, both parties and how far its handover and its
+     * return are, as RentalController::present() needs it.
+     */
     private const SELECT =
         "SELECT r.*,
                 e.owner_id, e.title, e.serial_no, e.district AS equipment_district,
@@ -50,7 +53,16 @@ final class RentalModel
                 cu.company_name, u.full_name AS customer_name,
                 u.district AS customer_district, u.phone AS customer_phone,
                 ins.created_at AS inspected_at, ins.acknowledged_at,
-                d.delivery_ref, d.status AS delivery_status, d.scheduled_at, d.scheduled_end_at
+                d.delivery_ref, d.status AS delivery_status, d.scheduled_at, d.scheduled_end_at,
+                rd.delivery_ref AS return_ref, rd.status AS return_status,
+                rd.scheduled_at AS return_scheduled_at, rd.scheduled_end_at AS return_scheduled_end_at,
+                rd.pickup_address AS return_pickup_address, rd.pickup_district AS return_pickup_district,
+                post.created_at AS return_inspected_at, post.damage_noted AS return_damage_noted,
+                dc.status AS claim_status, dc.estimated_cost_lkr, dc.awarded_lkr,
+                (SELECT COALESCE(SUM(l.amount_lkr), 0) FROM deposit_ledger l
+                  WHERE l.rental_id = r.rental_id AND l.entry_type = 'release') AS deposit_released_lkr,
+                (SELECT COALESCE(SUM(l.amount_lkr), 0) FROM deposit_ledger l
+                  WHERE l.rental_id = r.rental_id AND l.entry_type = 'capture') AS deposit_captured_lkr
            FROM rentals r
            JOIN equipment e            ON e.equipment_id = r.equipment_id
            JOIN equipment_types t      ON t.type_id = e.type_id
@@ -60,7 +72,10 @@ final class RentalModel
            JOIN customers cu           ON cu.user_id = r.customer_id
            JOIN users u                ON u.user_id = r.customer_id
       LEFT JOIN inspections ins        ON ins.rental_id = r.rental_id AND ins.inspection_type = 'pre_handover'
-      LEFT JOIN deliveries d           ON d.rental_id = r.rental_id AND d.trip_type = 'outbound'";
+      LEFT JOIN deliveries d           ON d.rental_id = r.rental_id AND d.trip_type = 'outbound'
+      LEFT JOIN deliveries rd          ON rd.rental_id = r.rental_id AND rd.trip_type = 'return'
+      LEFT JOIN inspections post       ON post.rental_id = r.rental_id AND post.inspection_type = 'post_return'
+      LEFT JOIN damage_claims dc       ON dc.rental_id = r.rental_id";
 
     /** Whose rentals a query may see. */
     private const OF_CUSTOMER = 'r.customer_id = ?';
@@ -212,6 +227,23 @@ final class RentalModel
         );
         $stmt->execute($bind);
         return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Holds the rental until the transaction ends. Read it again after this: only
+     * then is what it says certain to stay true.
+     */
+    public static function lock(int $rentalId): void
+    {
+        getDbConnection()->prepare('SELECT rental_id FROM rentals WHERE rental_id = ? FOR UPDATE')
+            ->execute([$rentalId]);
+    }
+
+    /** @param string $how self_return or platform_return */
+    public static function setReturnLogistics(int $rentalId, string $how): void
+    {
+        getDbConnection()->prepare('UPDATE rentals SET return_logistics = ? WHERE rental_id = ?')
+            ->execute([$how, $rentalId]);
     }
 
     /** @param int|null $changedBy null = the system */

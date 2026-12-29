@@ -40,7 +40,7 @@ final class DeliveryModel
 
     /** A trip with the rental, both parties, and who is assigned to it. */
     private const SELECT =
-        'SELECT d.*, r.rental_ref, r.customer_id, r.units, r.start_date, r.end_date, r.notes AS site_notes,
+        'SELECT d.*, r.rental_ref, r.status AS rental_status, r.customer_id, r.units, r.start_date, r.end_date, r.notes AS site_notes,
                 e.owner_id, e.title AS equipment_title, c.icon AS category_icon,
                 rp.business_name AS owner_name, ou.phone AS owner_phone,
                 COALESCE(cu.company_name, u.full_name) AS customer_name,
@@ -87,13 +87,68 @@ final class DeliveryModel
         if ($stmt->rowCount() === 0) {
             return null;
         }
-        $deliveryId = (int) $db->lastInsertId();
+        return self::numbered(null);
+    }
 
+    /**
+     * Adds the return trip of a rental: from where the customer has the equipment
+     * back to the renting party, routed to the area that covers the customer's
+     * district. Needs a transaction, like createFromRental().
+     *
+     * @return int the new delivery_id
+     */
+    public static function createReturn(int $rentalId, string $address, string $district, int $customerId): int
+    {
+        getDbConnection()->prepare(
+            "INSERT INTO deliveries
+                 (rental_id, trip_type, area_id, pickup_address, pickup_district,
+                  dropoff_address, dropoff_district, contact_name, contact_phone)
+             SELECT r.rental_id, 'return', (SELECT ad.area_id FROM area_districts ad WHERE ad.district = :area_of),
+                    :address, :district, e.address, e.district, r.onsite_contact_name, r.onsite_contact_phone
+               FROM rentals r
+               JOIN equipment e ON e.equipment_id = r.equipment_id
+              WHERE r.rental_id = :id"
+        )->execute([':area_of' => $district, ':address' => $address, ':district' => $district, ':id' => $rentalId]);
+        return self::numbered($customerId);
+    }
+
+    /** Gives the trip that was just inserted its reference and first log row. */
+    private static function numbered(?int $createdBy): int
+    {
+        $db         = getDbConnection();
+        $deliveryId = (int) $db->lastInsertId();
         $db->prepare(
             "UPDATE deliveries SET delivery_ref = CONCAT('DL-', LPAD(delivery_id, 6, '0')) WHERE delivery_id = ?"
         )->execute([$deliveryId]);
-        self::logStatus($deliveryId, null, 'pending', null, null);
+        self::logStatus($deliveryId, null, 'pending', $createdBy, null);
         return $deliveryId;
+    }
+
+    /**
+     * Puts a locked, cancelled return trip back to pending: a rental has one
+     * return trip at most (uq_deliveries_rental_trip).
+     */
+    public static function reopenReturn(int $deliveryId, string $address, string $district): void
+    {
+        getDbConnection()->prepare(
+            "UPDATE deliveries
+                SET status = 'pending', pickup_address = :address, pickup_district = :district,
+                    area_id = (SELECT ad.area_id FROM area_districts ad WHERE ad.district = :area_of),
+                    vehicle_id = NULL, delivery_personnel_id = NULL, assigned_by = NULL,
+                    scheduled_at = NULL, scheduled_end_at = NULL, assigned_at = NULL,
+                    picked_up_at = NULL, in_transit_at = NULL, failed_at = NULL, cancelled_at = NULL,
+                    failure_reason = NULL, cancel_reason = NULL
+              WHERE delivery_id = :id"
+        )->execute([':address' => $address, ':district' => $district, ':area_of' => $district, ':id' => $deliveryId]);
+    }
+
+    /** The return trip of a rental, whatever its status. @return array<string,mixed>|null */
+    public static function findReturn(int $rentalId): ?array
+    {
+        $stmt = getDbConnection()->prepare(self::SELECT . " WHERE d.rental_id = ? AND d.trip_type = 'return'");
+        $stmt->execute([$rentalId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
     }
 
     /** @param int|null $changedBy null = the system */
@@ -245,6 +300,7 @@ final class DeliveryModel
         }
         if ($q !== '') {
             $where .= " AND CONCAT_WS(' ', d.delivery_ref, r.rental_ref, e.title, cu.company_name, u.full_name,
+                                      d.pickup_address, d.pickup_district,
                                       d.dropoff_address, d.dropoff_district) LIKE ?";
             $bind[] = '%' . addcslashes($q, '%_\\') . '%';
         }
@@ -271,13 +327,14 @@ final class DeliveryModel
 
     /**
      * @param string $status '' = every status
-     * @return array<int,array<string,mixed>> open trips first, the soonest rental first
+     * @return array<int,array<string,mixed>> open trips first, the soonest due first
      */
     public static function pageForArea(int $areaId, string $status, int $limit, int $offset): array
     {
         $stmt = getDbConnection()->prepare(
             self::SELECT . ' WHERE d.area_id = ?' . ($status === '' ? '' : ' AND d.status = ?') . "
-              ORDER BY d.status IN ('delivered', 'cancelled'), r.start_date, d.delivery_id
+              ORDER BY d.status IN ('delivered', 'cancelled'),
+                       IF(d.trip_type = 'return', r.end_date, r.start_date), d.delivery_id
               LIMIT " . $limit . ' OFFSET ' . $offset
         );
         $stmt->execute($status === '' ? [$areaId] : [$areaId, $status]);

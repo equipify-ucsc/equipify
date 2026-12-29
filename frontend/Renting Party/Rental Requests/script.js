@@ -121,6 +121,14 @@
     return td;
   }
 
+  /** Before the handover: ../Condition Check, where the customer's code is entered too. */
+  function checkUrl(rental) { return '../Condition Check/index.html?rental=' + rental.rental_id; }
+
+  function checkLabel(rental) {
+    if (rental.actions.can_inspect) return 'Record Condition';
+    return rental.actions.can_hand_over ? 'Enter Handover Code' : 'View Condition Check';
+  }
+
   function renderRow(rental) {
     var tr = el('tr', rental.tab === 'response' ? 'needs-response' : '');
 
@@ -155,6 +163,10 @@
     }
     if (rental.actions.can_reject) {
       wrap.appendChild(actionButton('close', 'Reject request ' + rental.rental_ref, 'decline', function (btn) { showReject(rental, btn); }));
+    }
+    if (rental.actions.can_inspect || rental.actions.can_hand_over) {
+      wrap.appendChild(actionButton(rental.actions.can_inspect ? 'fact_check' : 'key', checkLabel(rental) + ' for ' + rental.rental_ref,
+        'approve', function () { window.location.href = checkUrl(rental); }));
     }
     actions.appendChild(wrap);
     tr.appendChild(actions);
@@ -287,6 +299,10 @@
 
     $('detailsAcceptBtn').hidden = !rental.actions.can_accept;
     $('detailsRejectBtn').hidden = !rental.actions.can_reject;
+    var checkLink = $('detailsCheckLink');
+    checkLink.hidden = !rental.actions.can_inspect && !rental.condition_check;
+    checkLink.textContent = checkLabel(rental);
+    checkLink.href = checkUrl(rental);
     openModal($('detailsModal'), trigger);
   }
 

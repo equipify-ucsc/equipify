@@ -169,6 +169,17 @@ $router->add('POST', '/customer/rentals/{id}/inspection/acknowledge',      [Rent
 $router->add('GET',  '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'showCode'],       ['customer']);
 $router->add('POST', '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'renewCode'],      ['customer']);
 
+// Return: the customer chooses how, reads the check made afterwards, and answers a
+// damage claim (Vidmantha)
+$router->add('POST', '/customer/rentals/{id}/return-logistics',                   [RentalReturnController::class, 'choose'],         ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-code',                        [RentalReturnController::class, 'showCode'],       ['customer']);
+$router->add('POST', '/customer/rentals/{id}/return-code',                        [RentalReturnController::class, 'renewCode'],      ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-inspection',                  [RentalReturnController::class, 'showInspection'], ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-inspection/photos/{photoId}', [RentalReturnController::class, 'photo'],          ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/damage-claim',                       [RentalReturnController::class, 'showClaim'],      ['customer']);
+$router->add('POST', '/customer/rentals/{id}/damage-claim/accept',                [RentalReturnController::class, 'acceptClaim'],    ['customer']);
+$router->add('POST', '/customer/rentals/{id}/damage-claim/dispute',               [RentalReturnController::class, 'disputeClaim'],   ['customer']);
+
 // Payments: the PayHere checkout, and PayHere's own call that confirms it, which
 // is public because its signature is checked instead of a session (Peiris).
 $router->add('POST', '/payments/checkout',            [PaymentController::class, 'checkout'], ['customer']);
@@ -184,6 +195,13 @@ $router->add('GET',  '/renting-party/rentals',             [RentingPartyRentalCo
 $router->add('GET',  '/renting-party/rentals/{id}',        [RentingPartyRentalController::class, 'show'],   ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/accept', [RentingPartyRentalController::class, 'accept'], ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/reject', [RentingPartyRentalController::class, 'reject'], ['renting_party']);
+
+// Handover: the renting party records the condition check, and enters the
+// customer's code when they collect it themselves (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'showInspection'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'photo'],           ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'storeInspection'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/handover',                    [RentingPartyHandoverController::class, 'handOver'],        ['renting_party']);
 
 // Wishlist (Vidmantha)
 $router->add('GET',    '/wishlist',               [WishlistController::class, 'index'],   ['customer']);

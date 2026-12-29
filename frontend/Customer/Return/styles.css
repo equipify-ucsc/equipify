@@ -1,0 +1,295 @@
+/* ==========================================================================
+   Equipify — Customer Return Equipment (choice, code, inspection, claim)
+   Design system: "Industrial Integrity" (topbar + sidenav shell, shared
+   with the other Customer dashboard pages) — vanilla CSS, no framework.
+   Shell, tokens, buttons and badges live in ../../shared/styles.css, the
+   checklist and photos in ../../shared/condition-check.css.
+   ========================================================================== */
+
+/* ---------- Topbar overrides (not in shared/styles.css) ---------- */
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: var(--space-sm);
+  padding-left: var(--space-md);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.avatar {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  object-fit: cover;
+}
+
+/* ---------- Page header ---------- */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-navy);
+  text-decoration: none;
+  margin-bottom: var(--space-md);
+}
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-lg);
+}
+
+.page-header__sub {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+/* ---------- Load / error states ---------- */
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-sm);
+  padding: 56px var(--space-lg);
+  background-color: var(--color-surface-container-lowest);
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: var(--radius-lg);
+}
+
+.state-panel__icon {
+  font-size: 48px;
+  color: var(--color-outline-variant);
+}
+
+.state-panel__text {
+  max-width: 460px;
+  color: var(--color-on-surface-variant);
+  margin-bottom: var(--space-sm);
+}
+
+/* ---------- Layout ---------- */
+.return-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+.main-column,
+.side-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+@media (min-width: 1024px) {
+  .return-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .side-column {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-lg));
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--card-padding);
+  outline: none;
+}
+.panel .type-card-heading {
+  color: var(--color-navy);
+}
+.panel__text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+.panel__text a {
+  color: var(--color-teal);
+  font-weight: 600;
+}
+.panel__meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+#planSummary .btn-outline {
+  margin-top: var(--space-md);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+#claimActions .button-row {
+  margin-top: var(--space-md);
+}
+
+/* ---------- Where the return stands ---------- */
+.status-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-lg);
+  padding: 12px var(--space-md);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-completed-bg);
+  color: var(--color-completed-fg);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.status-line.is-warning {
+  background-color: var(--color-pending-bg);
+  color: var(--color-pending-fg);
+}
+.status-line.is-late {
+  background-color: var(--color-rejected-bg);
+  color: var(--color-rejected-fg);
+}
+.status-line.is-done {
+  background-color: var(--color-active-bg);
+  color: var(--color-active-fg);
+}
+
+/* ---------- Label and value rows ---------- */
+.facts {
+  margin: 0;
+}
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: 8px 0;
+  border-top: 1px solid var(--color-surface-variant);
+  font-size: 14px;
+}
+.facts dt {
+  color: var(--color-on-surface-variant);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.claim-description {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-low);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Choosing how ---------- */
+.choice-form,
+.answer-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: 12px;
+  border: 1.5px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.choice:has(input:checked) {
+  border-color: var(--color-teal);
+  background-color: var(--color-active-bg);
+}
+.choice input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--color-teal);
+}
+.choice__text {
+  display: block;
+  color: var(--color-on-surface-variant);
+}
+
+.address-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+}
+@media (min-width: 640px) {
+  .address-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .field--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.field-label {
+  display: block;
+  margin-bottom: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+}
+.input-standard {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.input-standard:focus {
+  outline: none;
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+
+/* ---------- The code ---------- */
+.return-code {
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-active-bg);
+  color: var(--color-active-fg);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+.return-code:empty {
+  display: none;
+}
+
+.field-error {
+  margin-top: var(--space-xs);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-rejected-fg);
+}
+.field-error:empty {
+  display: none;
+}

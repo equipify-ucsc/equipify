@@ -118,7 +118,7 @@ final class AreaDeliveryController
     public static function cancel(array $params = []): void
     {
         $trip = self::tripOr404($params);
-        if (!in_array($trip['status'], DeliveryService::CANCELLABLE, true)) {
+        if (!DeliveryService::canCancel($trip)) {
             Response::error(self::tooLate($trip), 409);
         }
         $in     = Router::jsonBody();
@@ -181,11 +181,14 @@ final class AreaDeliveryController
         }
 
         // Until the day before the start, the units may still be with somebody
-        // else (docs/availability-rules.md).
-        $due = DeliveryService::dueDate($trip);
-        if ($trip['trip_type'] === 'outbound' && $from->format('Y-m-d') < $due) {
-            $errors['scheduled_at'] = 'The equipment is only reserved from ' . self::day($due) . '.';
-        } elseif ($trip['trip_type'] === 'outbound' && $to->format('Y-m-d') > $trip['end_date']) {
+        // else (docs/availability-rules.md). And until the end date, the customer
+        // is paying for them.
+        $due      = DeliveryService::dueDate($trip);
+        $isReturn = DeliveryService::isReturn($trip);
+        if ($from->format('Y-m-d') < $due) {
+            $errors['scheduled_at'] = ($isReturn ? 'The customer has rented it until ' : 'The equipment is only reserved from ')
+                . self::day($due) . '.';
+        } elseif (!$isReturn && $to->format('Y-m-d') > $trip['end_date']) {
             $errors['scheduled_end_at'] = 'The rental ends on ' . self::day((string) $trip['end_date']) . '.';
         } elseif ($to <= $from) {
             $errors['scheduled_end_at'] = 'The end time must be after the start time.';
@@ -215,6 +218,8 @@ final class AreaDeliveryController
                 return 'This delivery is already completed.';
             case 'cancelled':
                 return 'This delivery is already cancelled.';
+            case 'failed':
+                return 'The equipment is already collected from the customer, so this trip has to be planned again.';
         }
         return 'This delivery is already on its way. The delivery person has to report it as failed first.';
     }
@@ -241,8 +246,9 @@ final class AreaDeliveryController
             'status'           => $row['status'],
             'equipment'        => $row['equipment_title'],
             'units'            => (int) $row['units'],
-            'owner_name'       => $row['owner_name'],
             'customer_name'    => $row['customer_name'],
+            'pickup_name'      => DeliveryService::isReturn($row) ? $row['customer_name'] : $row['owner_name'],
+            'dropoff_name'     => DeliveryService::isReturn($row) ? $row['owner_name'] : $row['customer_name'],
             'pickup_address'   => $row['pickup_address'],
             'pickup_district'  => $row['pickup_district'],
             'dropoff_address'  => $row['dropoff_address'],
@@ -265,7 +271,7 @@ final class AreaDeliveryController
             ],
             'actions'          => [
                 'can_assign' => in_array($row['status'], DeliveryService::ASSIGNABLE, true),
-                'can_cancel' => in_array($row['status'], DeliveryService::CANCELLABLE, true),
+                'can_cancel' => DeliveryService::canCancel($row),
             ],
             'created_at'       => $row['created_at'],
         ];

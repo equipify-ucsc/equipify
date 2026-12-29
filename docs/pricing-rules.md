@@ -21,6 +21,10 @@ that district and `other_district_fee_lkr` if not. It is charged once per
 rental, not per unit. Without a delivery district (the price preview), use the
 listing's own.
 
+**Return delivery.** There is no separate fee: `total_lkr` is fixed when the
+request is placed, and the customer chooses how to return the equipment only
+afterwards. This also holds for a customer who picked it up themselves.
+
 ## What the payee earns
 
 ```
@@ -88,5 +92,6 @@ These are seeded as proposals. An admin can change them later without code.
 | Delivery, other district | LKR 15,000 | what the pages hard-code today |
 | Delivery, same district | LKR 10,000 | proposal |
 
-Also still open: the deposit is **per unit** here, as the rental contract
+Also still open: whether Equipify should charge for collecting equipment that the
+customer had picked up themselves (free today, see Return delivery). And the deposit is **per unit** here, as the rental contract
 proposes, but the pages show it once per rental.
