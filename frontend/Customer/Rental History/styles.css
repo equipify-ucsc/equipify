@@ -253,6 +253,10 @@
   background-color: var(--color-surface-container-low);
   color: var(--color-on-surface-variant);
 }
+.entity-reason--overdue {
+  background-color: var(--color-rejected-bg);
+  color: var(--color-rejected-fg);
+}
 
 .entity-footer a {
   text-decoration: none;

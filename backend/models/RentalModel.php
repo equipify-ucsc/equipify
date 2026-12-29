@@ -42,6 +42,10 @@ final class RentalModel
                   WHERE p.equipment_id = e.equipment_id
                   ORDER BY p.is_cover DESC, p.sort_order, p.photo_id
                   LIMIT 1) AS cover_photo_id,
+                (SELECT i.invoice_id FROM invoices i
+                   JOIN payments pay ON pay.payment_id = i.payment_id
+                  WHERE pay.rental_id = r.rental_id AND pay.purpose = 'rental' AND i.audience = 'payer'
+                  LIMIT 1) AS payer_invoice_id,
                 rp.business_name, rp.district AS owner_district, ou.phone AS owner_phone,
                 cu.company_name, u.full_name AS customer_name,
                 u.district AS customer_district, u.phone AS customer_phone

@@ -1,10 +1,8 @@
 <?php
 /**
- * The only place that works out what a rental costs. The rules are in
+ * The only place that works out what a rental costs and what the payee earns
+ * from a payment. The rules are in
  * docs/pricing-rules.md; every amount is rounded to 2 decimals as it is made.
- *
- * Only the customer's side is here so far. Commission and payee earnings join
- * it with the payments core (Week 3).
  */
 
 declare(strict_types=1);
@@ -44,6 +42,25 @@ final class PricingService
             'delivery_fee_lkr' => $delivery,
             'deposit_lkr'      => $deposit,
             'total_lkr'        => round($rentalFee + $delivery + $deposit, 2),
+        ];
+    }
+
+    /**
+     * Equipify's cut of what the payee earns from. Taken from their share, so
+     * it never changes what the customer pays.
+     *
+     * @param float  $base    the rental fee, extra days, late fee or job price
+     * @param string $setting rental_commission_pct or job_commission_pct
+     * @return array{commission_pct:float,commission_lkr:float,payee_earning_lkr:float}
+     */
+    public static function commission(float $base, string $setting): array
+    {
+        $pct        = PlatformSettingModel::value($setting);
+        $commission = round($base * $pct / 100, 2);
+        return [
+            'commission_pct'    => $pct,
+            'commission_lkr'    => $commission,
+            'payee_earning_lkr' => round($base - $commission, 2),
         ];
     }
 

@@ -159,6 +159,16 @@ $router->add('GET',  '/customer/rentals/{id}/agreement',      [RentalAgreementCo
 $router->add('POST', '/customer/rentals/{id}/agreement/otp',  [RentalAgreementController::class, 'sendOtp'], ['customer']);
 $router->add('POST', '/customer/rentals/{id}/agreement/sign', [RentalAgreementController::class, 'sign'],    ['customer']);
 
+// Payments: the PayHere checkout, and PayHere's own call that confirms it, which
+// is public because its signature is checked instead of a session (Peiris).
+$router->add('POST', '/payments/checkout',            [PaymentController::class, 'checkout'], ['customer']);
+$router->add('POST', PaymentController::NOTIFY_PATH,  [PaymentController::class, 'notify']);
+
+// Customer: payment history, and an invoice for whoever it was issued to (Vidmantha)
+$router->add('GET', '/customer/payments',           [PaymentController::class, 'index'],   ['customer']);
+$router->add('GET', '/customer/payments/{orderId}', [PaymentController::class, 'show'],    ['customer']);
+$router->add('GET', '/invoices/{id}',               [PaymentController::class, 'invoice'], ['customer', 'renting_party']);
+
 // Rentals: renting party side (Rangajeewa)
 $router->add('GET',  '/renting-party/rentals',             [RentingPartyRentalController::class, 'index'],  ['renting_party']);
 $router->add('GET',  '/renting-party/rentals/{id}',        [RentingPartyRentalController::class, 'show'],   ['renting_party']);

@@ -1,0 +1,140 @@
+<?php
+/**
+ * SQL for the `payments` table. Only place that reads/writes it.
+ *
+ * The customer's queries (…ForPayer) always filter on payer_id, so a guessed
+ * order id never reaches somebody else's payment. The amounts are written once
+ * and never changed; only PaymentService moves the status.
+ */
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/db_config.php';
+
+final class PaymentModel
+{
+    /** A payment with what it was for, who earns it and the payer's invoice. */
+    private const SELECT =
+        "SELECT p.*, r.rental_ref, r.status AS rental_status, COALESCE(e.title, j.title) AS title,
+                COALESCE(rp.business_name, u.full_name) AS payee_name,
+                i.invoice_id, i.invoice_no
+           FROM payments p
+           JOIN users u                ON u.user_id = p.payee_id
+           LEFT JOIN renting_parties rp ON rp.user_id = p.payee_id
+           LEFT JOIN rentals r          ON r.rental_id = p.rental_id
+           LEFT JOIN equipment e        ON e.equipment_id = r.equipment_id
+           LEFT JOIN jobs j             ON j.job_id = p.job_id
+           LEFT JOIN invoices i         ON i.payment_id = p.payment_id AND i.audience = 'payer'";
+
+    /**
+     * Leaves out checkouts that were opened and never finished: PayHere has
+     * said nothing about them, so nothing happened as far as the payer knows.
+     */
+    private const HEARD_FROM_PAYHERE = "(p.status <> 'pending' OR p.payhere_status_code IS NOT NULL)";
+
+    /**
+     * Starts a pending rental payment. Needs a transaction: the order id is
+     * built from the new id, so it takes a second statement.
+     *
+     * @param array<string,mixed> $rental a RentalModel row; its price was fixed when it was requested
+     * @param array{commission_pct:float,commission_lkr:float,payee_earning_lkr:float} $split
+     * @return string the new order id, e.g. PAY-000123
+     */
+    public static function insertForRental(array $rental, array $split): string
+    {
+        $db   = getDbConnection();
+        $stmt = $db->prepare(
+            "INSERT INTO payments
+                 (purpose, rental_id, payer_id, payee_id, base_amount_lkr, delivery_fee_lkr, deposit_lkr,
+                  amount_lkr, commission_pct, commission_lkr, payee_earning_lkr)
+             VALUES ('rental', :rental_id, :payer_id, :payee_id, :base, :delivery, :deposit,
+                     :amount, :pct, :commission, :earning)"
+        );
+        $stmt->execute([
+            ':rental_id'  => $rental['rental_id'],
+            ':payer_id'   => $rental['customer_id'],
+            ':payee_id'   => $rental['owner_id'],
+            ':base'       => $rental['rental_fee_lkr'],
+            ':delivery'   => $rental['delivery_fee_lkr'],
+            ':deposit'    => $rental['deposit_lkr'],
+            ':amount'     => $rental['total_lkr'],
+            ':pct'        => number_format($split['commission_pct'], 2, '.', ''),
+            ':commission' => number_format($split['commission_lkr'], 2, '.', ''),
+            ':earning'    => number_format($split['payee_earning_lkr'], 2, '.', ''),
+        ]);
+        $paymentId = (int) $db->lastInsertId();
+        $orderId   = 'PAY-' . str_pad((string) $paymentId, 6, '0', STR_PAD_LEFT);
+
+        $db->prepare('UPDATE payments SET order_id = ? WHERE payment_id = ?')->execute([$orderId, $paymentId]);
+        return $orderId;
+    }
+
+    /** Locks the row until the transaction ends, so two callbacks take turns. @return array<string,mixed>|null */
+    public static function lockByOrder(string $orderId): ?array
+    {
+        $stmt = getDbConnection()->prepare('SELECT * FROM payments WHERE order_id = :order_id FOR UPDATE');
+        $stmt->execute([':order_id' => $orderId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** Stores what PayHere reported. paid_at is set the first time it says paid. */
+    public static function recordResult(
+        int $paymentId,
+        string $status,
+        int $statusCode,
+        ?string $payherePaymentId,
+        ?string $method,
+        ?string $message
+    ): void {
+        $stmt = getDbConnection()->prepare(
+            "UPDATE payments
+                SET status = :status,
+                    paid_at = IF(:is_paid = 1, COALESCE(paid_at, NOW()), paid_at),
+                    payhere_status_code = :code,
+                    payhere_payment_id = COALESCE(:payhere_id, payhere_payment_id),
+                    payhere_method = COALESCE(:method, payhere_method),
+                    payhere_message = :message
+              WHERE payment_id = :id"
+        );
+        $stmt->execute([
+            ':status'     => $status,
+            ':is_paid'    => $status === 'paid' ? 1 : 0,
+            ':code'       => $statusCode,
+            ':payhere_id' => $payherePaymentId,
+            ':method'     => $method,
+            ':message'    => $message,
+            ':id'         => $paymentId,
+        ]);
+    }
+
+    /** @return array<string,mixed>|null */
+    public static function findForPayer(string $orderId, int $payerId): ?array
+    {
+        $stmt = getDbConnection()->prepare(self::SELECT . ' WHERE p.order_id = ? AND p.payer_id = ?');
+        $stmt->execute([$orderId, $payerId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** @return array<int,array<string,mixed>> newest first */
+    public static function pageForPayer(int $payerId, int $limit, int $offset): array
+    {
+        $stmt = getDbConnection()->prepare(
+            self::SELECT . ' WHERE p.payer_id = ? AND ' . self::HEARD_FROM_PAYHERE . '
+              ORDER BY p.created_at DESC, p.payment_id DESC
+              LIMIT ' . $limit . ' OFFSET ' . $offset
+        );
+        $stmt->execute([$payerId]);
+        return $stmt->fetchAll();
+    }
+
+    public static function countForPayer(int $payerId): int
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT COUNT(*) FROM payments p WHERE p.payer_id = ? AND ' . self::HEARD_FROM_PAYHERE
+        );
+        $stmt->execute([$payerId]);
+        return (int) $stmt->fetchColumn();
+    }
+}

@@ -28,7 +28,9 @@
 -- listings the demo renting party owns and every rental that involves either,
 -- before creating them again. No other account is read or written. The deletes
 -- run in foreign-key order, because several FKs are ON DELETE RESTRICT:
--- agreements and deliveries before their rental, rentals before their listing and customer, listings before their owner,
+-- ledger entries and invoices before their payment, payments, agreements and
+-- deliveries before their rental, rentals before their listing and customer,
+-- listings before their owner,
 -- staff before the area manager who registered them, the area manager before
 -- the admin.
 --
@@ -41,6 +43,16 @@ SET NAMES utf8mb4;
 
 SET @old_rp = (SELECT user_id FROM users WHERE email = 'demo.rentingparty@equipify.test');
 SET @old_cust = (SELECT user_id FROM users WHERE email = 'demo.customer@equipify.test');
+
+-- Everything they paid or earned: ledger entries and invoices point at their payment.
+DELETE l FROM deposit_ledger l
+  JOIN rentals r   ON r.rental_id = l.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+DELETE i FROM invoices i
+  JOIN payments p ON p.payment_id = i.payment_id
+ WHERE p.payer_id = @old_cust OR p.payee_id = @old_rp;
+DELETE FROM payments WHERE payer_id = @old_cust OR payee_id = @old_rp;
 
 DELETE d FROM deliveries d
   JOIN rentals r   ON r.rental_id = d.rental_id
@@ -171,7 +183,7 @@ SELECT @cust, equipment_id FROM equipment
 --    before it is accepted. Dates are relative to the day this file is run; the
 --    waiting request expires by itself at the end of the next day. Accept it as
 --    the demo renting party to get an agreement to sign: PHP writes that text,
---    so there is none in here.
+--    so there is none in here, and so no signed or paid rental either.
 
 INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, delivery_address, delivery_district,
                      onsite_contact_name, onsite_contact_phone, notes, daily_rate_lkr, rental_fee_lkr, delivery_fee_lkr,

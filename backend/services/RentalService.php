@@ -10,6 +10,7 @@
  *   accept()                   requested -> accepted, and writes the agreement
  *   reject()                   requested -> rejected
  *   sign()                     accepted -> agreement_signed
+ *   markPaid()                 agreement_signed -> paid (only from PaymentService)
  *   expireOverdueDeadlines()   requested / accepted / agreement_signed -> expired
  */
 
@@ -205,10 +206,25 @@ final class RentalService
                 $rental['rental_ref'] . ': you signed the agreement for ' . $rental['title'] . '. Pay LKR '
                     . number_format((float) $rental['total_lkr'], 2) . ' by the end of '
                     . self::day((string) $rental['pay_by']) . ', or the request is cancelled.',
-                self::customerLink($rentalId)
+                '../Payment/index.html?rental=' . $rentalId
             );
             return true;
         });
+    }
+
+    /**
+     * The customer has paid. PaymentService calls it in the transaction that
+     * records the payment, and tells both parties itself.
+     *
+     * @param array<string,mixed> $rental a RentalModel::findForCustomer row
+     * @return bool false when it was not waiting for payment (nothing is changed)
+     */
+    public static function markPaid(array $rental): bool
+    {
+        if (!getDbConnection()->inTransaction()) {
+            throw new LogicException('Mark a rental paid in the transaction that records its payment.');
+        }
+        return $rental['status'] === 'agreement_signed' && self::transition($rental, 'paid', null, null);
     }
 
     /**

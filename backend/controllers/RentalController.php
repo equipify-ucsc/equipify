@@ -226,6 +226,9 @@ final class RentalController
                 'can_sign'   => $forCustomer && $status === 'accepted',
                 'can_pay'    => $forCustomer && $status === 'agreement_signed',
             ],
+            'invoice_id'          => $forCustomer && $row['payer_invoice_id'] !== null
+                ? (int) $row['payer_invoice_id']
+                : null,
             'created_at'          => $row['created_at'],
             'accepted_at'         => $row['accepted_at'],
             'agreement_signed_at' => $row['agreement_signed_at'],

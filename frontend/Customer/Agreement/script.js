@@ -104,8 +104,10 @@
     $('agreementGrid').classList.toggle('has-side', !$('signForm').hidden || !$('signedPanel').hidden);
     $('signedText').textContent = toPay
       ? 'Next, pay ' + formatLKR(rental.price.total_lkr) + ' by ' +
-        Timing.formatDateTime(Timing.parseServerTime(rental.pay_by)) + '. Online payment is not connected yet.'
+        Timing.formatDateTime(Timing.parseServerTime(rental.pay_by)) + '.'
       : 'This is your signed copy. You can print it at any time.';
+    $('payLink').hidden = !rental.actions.can_pay;
+    $('payLink').href = '../Payment/index.html?rental=' + rental.rental_id;
 
     $('errorState').hidden = true;
     $('pageSub').hidden = false;

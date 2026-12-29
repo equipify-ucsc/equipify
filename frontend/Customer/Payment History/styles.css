@@ -1,0 +1,104 @@
+/* ==========================================================================
+   Equipify — Customer Payments (payment history)
+   Design system: "Industrial Integrity" (topbar + sidenav shell, shared
+   with the other Customer dashboard pages) — vanilla CSS, no framework.
+   Shell, tokens, buttons and badges live in ../../shared/styles.css.
+   ========================================================================== */
+
+/* ---------- Topbar overrides (not in shared/styles.css) ---------- */
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: var(--space-sm);
+  padding-left: var(--space-md);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.avatar {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  object-fit: cover;
+}
+
+/* ---------- Page header ---------- */
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-lg);
+}
+
+.page-header__sub {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+/* ---------- One payment ---------- */
+.payment-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
+.payment-row {
+  padding: var(--card-padding);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-md);
+}
+@media (min-width: 900px) {
+  .payment-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+  }
+}
+
+.payment-row__title {
+  color: var(--color-navy);
+  overflow-wrap: anywhere;
+}
+
+.payment-row__meta {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+}
+
+.payment-row__amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+@media (min-width: 900px) {
+  .payment-row__amount {
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+.payment-row__total {
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-navy);
+}
+
+.payment-row__action {
+  min-width: 130px;
+}
+.payment-row__action a {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+.payment-row__action:empty {
+  display: none;
+}
+@media (min-width: 900px) {
+  .payment-row__action:empty {
+    display: block;
+  }
+}

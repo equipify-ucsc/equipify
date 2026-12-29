@@ -210,6 +210,7 @@ renting party views share everything except the `counterparty` block.
   "cancel_reason": null,
   "outcome": null,
   "actions": { "can_cancel": false, "can_accept": false, "can_reject": false, "can_sign": true, "can_pay": false },
+  "invoice_id": null,
   "created_at": "2026-10-28 10:15:00",
   "accepted_at": "2026-10-29 09:02:11",
   "agreement_signed_at": null,
@@ -237,6 +238,8 @@ renting party views share everything except the `counterparty` block.
   `outcome` field).
 - **`actions`:** the server's decision about which buttons to show, like
   `can_edit` on jobs. The pages never work out the rules themselves.
+- **`invoice_id`:** the customer's invoice once the rental is paid. Always
+  `null` for the renting party, who has a statement of their own.
 
 ### B.3 Customer endpoints (role `customer`)
 
@@ -345,12 +348,36 @@ notifies the renting party. Errors: 409 when the status isn't `requested`
   is still valid. After the fifth, both signing and asking wait until the code
   runs out.
 
-#### Payment (W3–4, Peiris)
-The Payment page gets the amount from the rental object (`price.total_lkr`)
-and starts checkout with Peiris's `POST /payments/checkout`
-`{ "purpose": "rental", "rental_id": 42 }`. That is only allowed while
-`agreement_signed` and before `pay_by`. The status becomes `paid` only from the
-PayHere callback, never from the page.
+#### Payment (W3–4, core by Peiris, pages by Vidmantha)
+The Payment page gets the amount from the rental object (`price.total_lkr`).
+The status becomes `paid` only from the PayHere callback, never from the page.
+
+| Method and path | Request | Response | Notes |
+|---|---|---|---|
+| `POST /payments/checkout` | `{ "purpose": "rental", "rental_id": 42 }` | `201 { "order_id": "PAY-000123", "action": "https://…", "fields": { … } }` | The page posts `fields` to `action` as a normal form. Only while `agreement_signed` and before `pay_by`, else 409. 422 `fields.purpose`. 503 when PayHere is not configured |
+| `POST /payments/payhere/notify` | PayHere's form fields | `200` | Public and signed: see [PayHere](payhere-integration.md) |
+| `GET /customer/payments` | `page`, `per_page` | the list envelope of payment objects, newest first | Leaves out checkouts that were opened but never finished |
+| `GET /customer/payments/{order_id}` | — | a payment object | How a checkout ended. The Payment page asks this after PayHere returns |
+| `GET /invoices/{id}` | — | the invoice | Customer or renting party, only the one it was issued to; otherwise 404 |
+
+Payment object:
+```json
+{ "order_id": "PAY-000123", "purpose": "rental", "status": "paid", "to_refund": false,
+  "title": "Bobcat S650 Skid-Steer Loader", "payee_name": "Lanka Earthmovers",
+  "rental_id": 42, "rental_ref": "RQ-000042",
+  "base_amount_lkr": 84000, "delivery_fee_lkr": 15000, "deposit_lkr": 25000, "amount_lkr": 124000,
+  "method": "VISA", "invoice_id": 9, "invoice_no": "INV-000009",
+  "created_at": "2026-10-29 10:02:00", "paid_at": "2026-10-29 10:03:12" }
+```
+- **`status`:** `pending`, `paid`, `failed`, `cancelled` or `charged_back`.
+- **`to_refund`:** the money arrived when the rental was no longer waiting for
+  payment. It has no invoice, and the admins were told to refund it.
+- The customer is never sent the commission.
+
+An invoice has `invoice_no`, `audience` (`payer` or `payee`), `issued_at`,
+`payer` and `payee` (`name`, `address`), `title`, `rental`, the payment's
+details, and `lines` (`label`, `amount_lkr`) that add up to `total_lkr`. The
+renting party's shows the rental fee less commission.
 
 #### Later weeks (paths fixed now, shapes in that week's contract update)
 | Week | Endpoint |
@@ -406,6 +433,13 @@ $router->add('GET',    '/wishlist',               [WishlistController::class, 'i
 $router->add('GET',    '/wishlist/ids',           [WishlistController::class, 'ids'],     ['customer']);
 $router->add('POST',   '/wishlist',               [WishlistController::class, 'store'],   ['customer']);
 $router->add('DELETE', '/wishlist/{equipmentId}', [WishlistController::class, 'destroy'], ['customer']);
+
+// Payments: checkout and PayHere's callback (Peiris), history and invoices (Vidmantha)
+$router->add('POST', '/payments/checkout',            [PaymentController::class, 'checkout'], ['customer']);
+$router->add('POST', PaymentController::NOTIFY_PATH,  [PaymentController::class, 'notify']);
+$router->add('GET',  '/customer/payments',            [PaymentController::class, 'index'],    ['customer']);
+$router->add('GET',  '/customer/payments/{orderId}',  [PaymentController::class, 'show'],     ['customer']);
+$router->add('GET',  '/invoices/{id}',                [PaymentController::class, 'invoice'],  ['customer', 'renting_party']);
 
 // Rentals: renting party side (Rangajeewa)
 $router->add('GET',  '/renting-party/rentals',             [RentingPartyRentalController::class, 'index'],  ['renting_party']);

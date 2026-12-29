@@ -90,7 +90,8 @@ backend/
 │   └── index.php      front controller: the only entry point for the browser
 ├── config/
 │   ├── db_config.php  database settings and getDbConnection()
-│   ├── app_config.php the site's own address, for links in emails
+│   ├── app_config.php the site's own address, for links in emails and PayHere
+│   ├── payhere_config.php  PayHere merchant id and secret — git ignored, copy the .example file
 │   └── app_key.php    encryption key, generated on first use — git ignored, never committed
 ├── core/              small hand-written framework, built once and reused everywhere
 │   ├── Router.php     matches method + URL to a controller method and runs the role check
@@ -228,6 +229,23 @@ accounts (`@equipify.test`) always go to the folder: that address has no mailbox
 Links in emails use the address in `backend/config/app_config.php`, never the
 request.
 
+### Payments
+
+Customers pay on PayHere's sandbox page. Copy
+`backend/config/payhere_config.example.php` to `payhere_config.php` (git-ignored)
+and put in your sandbox merchant id and secret. Without it nobody can pay.
+
+PayHere cannot reach `localhost` to confirm a payment, so after paying, confirm
+the order by hand. The Payment page shows the order id:
+
+```bash
+php backend/tools/simulate_notify.php PAY-000001 124000.00
+```
+
+That call marks the rental paid, holds the deposit, writes both invoices, creates
+the delivery request and tells everybody. See
+[payhere-integration.md](docs/payhere-integration.md).
+
 ### Areas and deliveries
 
 An admin groups districts into areas and gives each manager an area, on the
@@ -257,7 +275,7 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it as the customer (Rental History → Payment Due).
+The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due).
 
 Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 

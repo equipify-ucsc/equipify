@@ -1,228 +1,228 @@
 /* ==========================================================================
    Equipify — Customer Payment
-   Reached from "Pay Now" on Rental History with ?rental=<request ref>.
-   Shows the payment deadline (the end of the day after the renting party
-   accepted), the order summary and a card form.
+   Reached with ?rental=<rental_id> from Rental History, the signed agreement or
+   the "Payment due" notification. Shows the price and the deadline, then hands
+   over to PayHere's own page, which takes the card details.
 
-   UI only for now: the requests below are mock data matching the "Payment
-   Due" cards on Rental History, and paying only changes the page. The
-   rentals module will load the request and hand the card to a payment
-   gateway; the server decides the amount and the deadline.
+   PayHere sends the customer back here with &order=<order id>, or with
+   &cancelled=1. Neither proves anything: only the server knows whether the
+   money arrived, so this page asks it until it does.
+
+   GET  /customer/rentals/{id}          the rental: status, deadline, price
+   POST /payments/checkout              {purpose, rental_id} -> the PayHere form
+   GET  /customer/payments/{order id}   how that checkout ended
    ========================================================================== */
 
 (function () {
   'use strict';
 
   var Timing = window.EquipifyRentalTiming;
-
-  // acceptedAgo: minutes since the renting party accepted (keeps the demo deadline live).
-  var MOCK_REQUESTS = {
-    'RQ-2041': {
-      title: 'Bobcat S650 Skid-Steer Loader',
-      icon: 'agriculture',
-      owner: 'Lanka Earthmovers',
-      ownerDistrict: 'Gampaha',
-      start: '2026-10-03',
-      end: '2026-10-10',
-      units: 1,
-      dailyRate: 12000,
-      logistics: 'delivery',
-      deliveryFee: 15000,
-      deposit: 25000,
-      address: 'No. 42, Temple Road, Maharagama, Colombo',
-      acceptedAgo: 120
-    },
-    'RQ-2038': {
-      title: 'Atlas Copco XAS 185 Air Compressor',
-      icon: 'air',
-      owner: 'Colombo Tool Hire',
-      ownerDistrict: 'Colombo',
-      start: '2026-10-01',
-      end: '2026-10-05',
-      units: 1,
-      dailyRate: 6500,
-      logistics: 'self',
-      deliveryFee: 0,
-      deposit: 10000,
-      address: '',
-      acceptedAgo: 1260
-    }
-  };
+  var POLL_MS = 3000;
+  var POLL_TRIES = 10;
 
   function $(id) { return document.getElementById(id); }
 
   function formatLKR(amount) {
-    return 'LKR ' + Number(amount).toLocaleString('en-LK', { maximumFractionDigits: 2 });
+    return 'LKR ' + amount.toLocaleString('en-LK', { maximumFractionDigits: 2 });
   }
 
-  var ref = new URLSearchParams(window.location.search).get('rental') || '';
-  var rental = Object.prototype.hasOwnProperty.call(MOCK_REQUESTS, ref) ? MOCK_REQUESTS[ref] : null;
-
-  if (!rental) {
-    $('stepper').hidden = true;
-    $('pageSub').hidden = true;
-    $('errorState').hidden = false;
-    return;
-  }
-
-  var isDelivery = rental.logistics === 'delivery';
-  var days = Timing.daysBetween(rental.start, rental.end);
-  var rentalCost = rental.dailyRate * days * rental.units;
-  var total = rentalCost + rental.deliveryFee + rental.deposit;
-  var handoverDate = Timing.formatDate(Timing.dayBefore(rental.start));
-
-  /* ---------------- Summary ---------------- */
-
-  $('stepHandoverTitle').textContent = isDelivery ? 'Delivery' : 'Pickup';
-  $('stepHandoverDate').textContent = handoverDate;
-
-  $('summaryIcon').textContent = rental.icon;
-  $('summaryTitle').textContent = rental.title;
-  $('summaryOwner').textContent = 'From ' + rental.owner;
-  $('summaryRef').textContent = ref;
-  $('summaryStart').textContent = Timing.formatDate(rental.start);
-  $('summaryEnd').textContent = Timing.formatDate(rental.end);
-  $('summaryDays').textContent = days + (days === 1 ? ' day' : ' days');
-  if (rental.units > 1) {
-    $('summaryUnits').textContent = String(rental.units);
-    $('summaryUnitsRow').hidden = false;
-  }
-  $('summaryHandoverLabel').textContent = isDelivery ? 'Platform delivery' : 'Self pickup';
-  $('summaryHandover').textContent = handoverDate;
-  $('summaryPlaceLabel').textContent = isDelivery ? 'Deliver to' : 'Pick up in';
-  $('summaryPlace').textContent = isDelivery ? rental.address : rental.ownerDistrict;
-
-  $('priceRateLine').textContent = formatLKR(rental.dailyRate) + ' x ' + days + (days === 1 ? ' day' : ' days') +
-    (rental.units > 1 ? ' x ' + rental.units + ' units' : '');
-  $('priceRateTotal').textContent = formatLKR(rentalCost);
-  $('priceDeliveryRow').hidden = !isDelivery;
-  $('priceDelivery').textContent = formatLKR(rental.deliveryFee);
-  if (rental.deposit > 0) {
-    $('priceDeposit').textContent = formatLKR(rental.deposit);
-    $('priceDepositRow').hidden = false;
-    $('depositNote').hidden = false;
-  }
-  $('priceTotal').textContent = formatLKR(total);
-  $('payBtnText').textContent = 'Pay ' + formatLKR(total);
-
-  $('paymentView').hidden = false;
-
-  /* ---------------- Deadline ---------------- */
-
+  var params = new URLSearchParams(window.location.search);
+  var rentalId = params.get('rental') || '';
+  var orderId = (/^PAY-\d+/.exec(params.get('order') || '') || [''])[0];
+  var cancelled = params.has('cancelled');
+  var rental = null;
   var banner = $('deadlineBanner');
-  banner.setAttribute('data-accepted-ago', String(rental.acceptedAgo));
-  Timing.resolveMockDeadlines(document);
+  var payBtn = $('payBtn');
 
-  var paid = false;
-  Timing.startCountdowns(document, function () {
-    if (paid) return;
-    banner.hidden = true;
-    $('closedBanner').hidden = false;
-    $('payFieldset').disabled = true;
-    $('payBtn').disabled = true;
-    $('pageSub').textContent = 'This request was cancelled because it wasn\'t paid in time.';
-    $('stepPayment').classList.remove('is-current');
-  });
+  /* ---------------- Showing one state at a time ---------------- */
 
-  /* ---------------- Card input formatting ---------------- */
-
-  var cardNumber = $('cardNumber');
-  var cardExpiry = $('cardExpiry');
-  var cardCvc = $('cardCvc');
-
-  cardNumber.addEventListener('input', function () {
-    var digits = cardNumber.value.replace(/\D/g, '').slice(0, 19);
-    cardNumber.value = digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-  });
-
-  cardExpiry.addEventListener('input', function (event) {
-    var digits = cardExpiry.value.replace(/\D/g, '').slice(0, 4);
-    // Don't re-add the slash while the customer is deleting it.
-    var deleting = event.inputType && event.inputType.indexOf('delete') === 0;
-    cardExpiry.value = digits.length > 2 || (digits.length === 2 && !deleting)
-      ? digits.slice(0, 2) + '/' + digits.slice(2)
-      : digits;
-  });
-
-  cardCvc.addEventListener('input', function () {
-    cardCvc.value = cardCvc.value.replace(/\D/g, '').slice(0, 4);
-  });
-
-  /* ---------------- Validation ---------------- */
-
-  // Demo form: any 13-19 digit number is accepted. A checksum (Luhn) check
-  // belongs with the real payment gateway, not in this mock.
-  function isCardNumber(value) {
-    var digits = value.replace(/\D/g, '');
-    return digits.length >= 13 && digits.length <= 19;
-  }
-
-  function expiryInFuture(value) {
-    var m = /^(\d{2})\/(\d{2})$/.exec(value);
-    if (!m) return false;
-    var month = Number(m[1]);
-    if (month < 1 || month > 12) return false;
-    // A card is valid through the last day of its expiry month.
-    var endOfMonth = new Date(2000 + Number(m[2]), month, 1);
-    return endOfMonth > new Date();
-  }
-
-  var checks = [
-    { id: 'cardName', test: function (v) { return v.trim().length >= 2; } },
-    { id: 'cardNumber', test: isCardNumber },
-    { id: 'cardExpiry', test: expiryInFuture },
-    { id: 'cardCvc', test: function (v) { return /^\d{3,4}$/.test(v); } }
-  ];
-
-  function setError(input, show) {
-    input.classList.toggle('input-error', show);
-    input.setAttribute('aria-invalid', show ? 'true' : 'false');
-    $(input.id + 'Error').classList.toggle('is-visible', show);
-  }
-
-  function validate() {
-    var firstInvalid = null;
-    checks.forEach(function (check) {
-      var input = $(check.id);
-      var ok = check.test(input.value);
-      setError(input, !ok);
-      if (!ok && !firstInvalid) firstInvalid = input;
+  function show(id) {
+    ['errorState', 'paymentView', 'checkingPanel', 'successPanel'].forEach(function (panel) {
+      $(panel).hidden = panel !== id;
     });
-    if (firstInvalid) firstInvalid.focus();
-    return !firstInvalid;
+    $('stepper').hidden = id === 'errorState';
   }
 
-  checks.forEach(function (check) {
-    var input = $(check.id);
-    input.addEventListener('input', function () {
-      if (input.classList.contains('input-error') && check.test(input.value)) setError(input, false);
-    });
-  });
+  function showError(heading, text, linkText, href) {
+    $('errorHeading').textContent = heading;
+    $('errorText').textContent = text;
+    $('errorLink').textContent = linkText || 'Back to rentals';
+    $('errorLink').href = href || '../Rental History/index.html';
+    $('pageSub').hidden = true;
+    show('errorState');
+  }
 
-  /* ---------------- Pay (UI only) ---------------- */
+  function showResult(title, text) {
+    $('resultTitle').textContent = title;
+    $('resultText').textContent = text;
+    $('resultBanner').hidden = false;
+  }
 
-  $('payForm').addEventListener('submit', function (event) {
-    event.preventDefault();
-    if ($('payBtn').disabled || !validate()) return;
+  function showPaid() {
+    var delivery = rental.logistics === 'platform_delivery';
+    var on = Timing.formatDate(rental.handover_date);
+    $('successText').textContent = formatLKR(rental.price.total_lkr) + ' paid for ' + rental.equipment.title +
+      '. Your rental is confirmed. ' + (delivery
+        ? 'Equipify will deliver it on ' + on + '.'
+        : 'Collect it from ' + rental.counterparty.name + ', ' + rental.pickup_address + ', on ' + on + '.');
+    $('invoiceLink').hidden = !rental.invoice_id;
+    if (rental.invoice_id) $('invoiceLink').href = '../Invoice/index.html?invoice=' + rental.invoice_id;
 
-    // Placeholder: the rentals module will send this to the payment gateway
-    // and confirm the rental server-side.
-    paid = true;
-    $('successText').textContent = formatLKR(total) + ' paid for ' + rental.title + '. Your rental is confirmed. ' +
-      (isDelivery
-        ? 'Equipify will deliver it on ' + handoverDate + '.'
-        : 'Collect it from ' + rental.owner + ' in ' + rental.ownerDistrict + ' on ' + handoverDate + '. The pickup address is in your receipt.');
-
-    $('stepPayment').classList.remove('is-current');
-    $('stepPayment').classList.add('is-done');
-    $('stepHandover').classList.add('is-current');
-    $('paymentView').hidden = true;
-    $('backLink').hidden = true;
+    var tick = document.createElement('span');
+    tick.className = 'icon icon-sm';
+    tick.setAttribute('aria-hidden', 'true');
+    tick.textContent = 'check';
+    $('stepPayNum').replaceChildren(tick);
+    $('stepPay').classList.remove('is-current');
+    $('stepPay').classList.add('is-done');
+    $('stepPayMeta').textContent = 'Paid';
     $('pageSub').textContent = 'Payment complete.';
+    show('successPanel');
+    $('successPanel').focus();
+  }
 
-    var panel = $('successPanel');
-    panel.hidden = false;
-    panel.focus();
-    window.scrollTo(0, 0);
+  function showSummary() {
+    var price = rental.price;
+    var delivery = rental.logistics === 'platform_delivery';
+
+    $('summaryIcon').textContent = rental.equipment.category_icon;
+    $('summaryTitle').textContent = rental.equipment.title;
+    $('summaryOwner').textContent = 'From ' + rental.counterparty.name;
+    $('summaryRef').textContent = rental.rental_ref;
+    $('summaryStart').textContent = Timing.formatDate(rental.start_date);
+    $('summaryEnd').textContent = Timing.formatDate(rental.end_date);
+    $('summaryDays').textContent = rental.days + (rental.days === 1 ? ' day' : ' days');
+    $('summaryUnits').textContent = String(rental.units);
+    $('summaryUnitsRow').hidden = rental.units === 1;
+    $('summaryHandoverLabel').textContent = delivery ? 'Platform delivery' : 'Self pickup';
+    $('summaryHandover').textContent = Timing.formatDate(rental.handover_date);
+    $('summaryPlaceLabel').textContent = delivery ? 'Deliver to' : 'Pick up in';
+    $('summaryPlace').textContent = delivery
+      ? rental.delivery_address + ', ' + rental.delivery_district
+      : rental.equipment.district + ' (full address after you pay)';
+
+    $('priceRateLine').textContent = '(' + formatLKR(price.daily_rate_lkr) + ' x ' + rental.days +
+      (rental.days === 1 ? ' day' : ' days') + (rental.units > 1 ? ' x ' + rental.units + ' units' : '') + ')';
+    $('priceRateTotal').textContent = formatLKR(price.rental_fee_lkr);
+    $('priceDeliveryRow').hidden = !delivery;
+    $('priceDelivery').textContent = formatLKR(price.delivery_fee_lkr);
+    $('priceDepositRow').hidden = $('depositNote').hidden = price.deposit_lkr === 0;
+    $('priceDeposit').textContent = formatLKR(price.deposit_lkr);
+    $('priceTotal').textContent = formatLKR(price.total_lkr);
+    $('payBtnText').textContent = 'Pay ' + formatLKR(price.total_lkr);
+  }
+
+  /** The page for whatever state the server says the rental is in. */
+  function render() {
+    if (rental.paid_at) return showPaid();
+    if (rental.actions.can_sign) {
+      return showError('Sign the agreement first', 'You can pay as soon as you have signed the rental agreement.',
+        'Review & Sign', '../Agreement/index.html?rental=' + rental.rental_id);
+    }
+    if (rental.status === 'expired') {
+      return showError('Payment window closed',
+        'The deadline passed before payment, so this request was cancelled. You can place a new request from the equipment page.');
+    }
+    if (!rental.actions.can_pay) {
+      return showError('Nothing to pay', rental.outcome || rental.counterparty.name + ' has not accepted this request yet.');
+    }
+    $('pageSub').textContent = 'Pay before the deadline to confirm your rental with ' + rental.counterparty.name + '.';
+    showSummary();
+    banner.setAttribute('data-deadline', Timing.parseServerTime(rental.pay_by).toISOString());
+    show('paymentView');
+    refreshCountdown();
+  }
+
+  function load() {
+    return EquipifyApi.get('/customer/rentals/' + rentalId).then(function (res) {
+      if (!res.ok) return showError('Payment not found', res.error);
+      rental = res.data;
+      render();
+    });
+  }
+
+  // At zero, load again: only the server decides that a request has expired.
+  var refreshCountdown = Timing.startCountdowns(document, function () {
+    window.setTimeout(load, 1000);
   });
+
+  /* ---------------- Back from PayHere ---------------- */
+
+  function askAboutOrder(triesLeft) {
+    $('pageSub').textContent = 'Order ' + orderId;
+    $('checkingHeading').textContent = 'Confirming your payment';
+    $('checkingText').textContent = 'Waiting for PayHere to confirm it. This usually takes a few seconds.';
+    $('checkingActions').hidden = true;
+    show('checkingPanel');
+
+    EquipifyApi.get('/customer/payments/' + orderId).then(function (res) {
+      if (res.status === 404) return load(); // not an order of this customer
+      var payment = res.data;
+      if (payment && payment.to_refund) {
+        return showError('This payment will be refunded',
+          'It arrived when the rental was no longer waiting for payment, so it was not used. Our team will refund it.',
+          'View my payments', '../Payment History/index.html');
+      }
+      if (payment && payment.status !== 'pending') {
+        if (payment.status === 'failed') {
+          showResult('Payment failed', 'PayHere could not take the payment, so nothing was charged. You can try again.');
+        } else if (payment.status === 'cancelled') {
+          showResult('Payment cancelled', 'Nothing was charged. You can try again before the deadline.');
+        }
+        return load();
+      }
+      if (triesLeft > 0) {
+        return window.setTimeout(function () { askAboutOrder(triesLeft - 1); }, POLL_MS);
+      }
+      $('checkingHeading').textContent = 'Not confirmed yet';
+      $('checkingText').textContent = 'PayHere has not confirmed this payment yet. If you completed it, do not pay again: ' +
+        'we will notify you as soon as the confirmation arrives.';
+      $('checkingActions').hidden = false;
+    });
+  }
+
+  $('checkAgainBtn').addEventListener('click', function () { askAboutOrder(0); });
+
+  /* ---------------- Paying ---------------- */
+
+  /** PayHere takes a normal form post, so the browser leaves for their page. */
+  function leaveForPayHere(checkout) {
+    var form = document.createElement('form');
+    form.method = 'post';
+    form.action = checkout.action;
+    Object.keys(checkout.fields).forEach(function (name) {
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = checkout.fields[name];
+      form.appendChild(input);
+    });
+    document.body.appendChild(form);
+    form.submit();
+  }
+
+  payBtn.addEventListener('click', function () {
+    payBtn.disabled = true;
+    $('payError').textContent = '';
+    EquipifyApi.post('/payments/checkout', { purpose: 'rental', rental_id: rental.rental_id }).then(function (res) {
+      if (res.ok) return leaveForPayHere(res.data);
+      payBtn.disabled = false;
+      $('payError').textContent = res.error;
+      if (res.status === 409) load(); // expired, or paid in another tab
+    });
+  });
+
+  // The browser's Back button can bring this page back exactly as it was left.
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) payBtn.disabled = false;
+  });
+
+  if (!/^\d+$/.test(rentalId)) {
+    showError('Payment not found', 'Open a payment from your rental history.');
+  } else if (orderId) {
+    askAboutOrder(POLL_TRIES);
+  } else {
+    if (cancelled) showResult('Payment cancelled', 'Nothing was charged. You can try again before the deadline.');
+    load();
+  }
 })();
