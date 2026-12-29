@@ -33,6 +33,20 @@ final class UserModel
         return $row === false ? null : $row;
     }
 
+    /**
+     * The two columns every signed-in request is checked against (see
+     * Auth::dropStaleSession), and nothing else.
+     *
+     * @return array{role:string,account_status:string}|null
+     */
+    public static function findAccess(int $userId): ?array
+    {
+        $stmt = getDbConnection()->prepare('SELECT role, account_status FROM users WHERE user_id = :id LIMIT 1');
+        $stmt->execute([':id' => $userId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
     public static function emailExists(string $email): bool
     {
         $stmt = getDbConnection()->prepare('SELECT 1 FROM users WHERE email = :email LIMIT 1');
@@ -255,8 +269,8 @@ final class UserModel
     }
 
     /**
-     * An admin's account decision. Login and /auth/me already refuse any
-     * account that isn't 'active', so this takes effect on the user's next
+     * An admin's account decision. Login and Auth::dropStaleSession() refuse
+     * any account that isn't 'active', so this takes effect on the user's next
      * request. Returning to 'active' clears the reason.
      */
     public static function setAccountStatus(int $userId, string $status, ?string $reason, int $adminId): void

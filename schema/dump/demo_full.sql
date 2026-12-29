@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 033_create_rental_status_log.sql applied.
+-- It needs every migration up to 058_create_login_attempts.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --
@@ -31,8 +31,7 @@
 -- staff before the area manager who registered them, the area manager before
 -- the admin.
 --
--- area_id is not set on the staff yet; that column arrives with 030 and the
--- demo areas are added here in Week 2.
+-- The area manager and the staff belong to one demo area, 'Demo Western Area'.
 
 SET NAMES utf8mb4;
 
@@ -53,6 +52,7 @@ DELETE FROM users
      'demo.rentingparty@equipify.test',
      'demo.freelancer@equipify.test'
  );
+DELETE FROM areas WHERE name = 'Demo Western Area';
 
 -- bcrypt of "Demo2026", shared by every account below.
 SET @pw = '$2y$10$p9GqmEpd8U.KKvHdxZhHGus1Nq6fpMomxXggsr4BmbH75EneCW7d6';
@@ -66,24 +66,28 @@ SET @admin = LAST_INSERT_ID();
 INSERT INTO admins (user_id) VALUES (@admin);
 
 -- ----------------------------------------------------------------------
--- 2. Area manager, and the field staff they registered
+-- 2. One area, its manager, and the field staff they registered
+
+INSERT INTO areas (name, description) VALUES
+    ('Demo Western Area', 'Colombo, Gampaha and Kalutara districts.');
+SET @area = LAST_INSERT_ID();
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.areamanager@equipify.test', @pw, 'area_manager', 'Chamara Wickramasinghe', '+94709000002', '198812300002', '18 Galle Road', 'Colombo');
 SET @am = LAST_INSERT_ID();
-INSERT INTO area_managers (user_id, registered_by) VALUES (@am, @admin);
+INSERT INTO area_managers (user_id, area_id, registered_by) VALUES (@am, @area, @admin);
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.delivery@equipify.test', @pw, 'delivery_personnel', 'Sunil Ranasinghe', '+94709000003', '199011200003', '7 High Level Road', 'Colombo');
 SET @dp = LAST_INSERT_ID();
-INSERT INTO delivery_personnel (user_id, registered_by, driving_license_no, license_class, license_expiry) VALUES
-    (@dp, @am, 'DEMO000003', 'B', DATE_ADD(CURDATE(), INTERVAL 3 YEAR));
+INSERT INTO delivery_personnel (user_id, area_id, registered_by, driving_license_no, license_class, license_expiry) VALUES
+    (@dp, @area, @am, 'DEMO000003', 'B', DATE_ADD(CURDATE(), INTERVAL 3 YEAR));
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.technician@equipify.test', @pw, 'maintenance_tech', 'Pradeep Kumara', '+94709000004', '198705600004', '22 Kandy Road', 'Gampaha');
 SET @tech = LAST_INSERT_ID();
-INSERT INTO maintenance_techs (user_id, registered_by, bio, years_experience, specialization) VALUES
-    (@tech, @am, 'Diesel engines and hydraulics on earthmoving plant and generators.', 9, 'Hydraulics and diesel engines');
+INSERT INTO maintenance_techs (user_id, area_id, registered_by, bio, years_experience, specialization) VALUES
+    (@tech, @area, @am, 'Diesel engines and hydraulics on earthmoving plant and generators.', 9, 'Hydraulics and diesel engines');
 INSERT INTO maintenance_tech_categories (user_id, category_id)
 SELECT @tech, category_id FROM equipment_categories
  WHERE slug IN ('earthmoving-road-works', 'power-air-lighting');
