@@ -15,7 +15,7 @@ final class ComplaintModel
         'delivery_personnel' => ['customer'],
     ];
     // Area Manager access is closed until authoritative complaint-area ownership exists.
-    public const REVIEWERS = ['admin', 'area_manager'];
+    public const REVIEWERS = ['admin'];
     public const SEVERITIES = ['low', 'medium', 'high', 'critical'];
     public const PRIORITIES = ['P1', 'P2', 'P3', 'P4'];
 
