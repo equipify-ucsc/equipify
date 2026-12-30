@@ -198,7 +198,7 @@ async function flush() { for (let i = 0; i < 20; i++) await Promise.resolve(); }
   check(removed.timers.size === 0, 'removing the view stops polling');
   const delivery = environment();
   const deliveryList = new Node('ul'); deliveryList.className = 'assignment-list'; delivery.document.body.append(deliveryList);
-  const deliveryControls = {deliveryPrevious: new Node('button'), deliveryNext: new Node('button'), refreshBtn: new Node('button'), deliveryPage: new Node('span'), deliverySummary: new Node('p')};
+  const deliveryControls = {returnQueue: new Node('section'), deliveryPrevious: new Node('button'), deliveryNext: new Node('button'), refreshBtn: new Node('button'), deliveryPage: new Node('span'), deliverySummary: new Node('p')};
   const deliveryFilters = ['all','pending','assigned','in_transit','delivered','cancelled'].map(value => {
     const node = new Node('button'); node.className = 'filter-tab'; node.dataset.filter = value; delivery.document.body.append(node); return node;
   });

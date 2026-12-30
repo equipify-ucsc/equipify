@@ -16,12 +16,27 @@
   var priorityLabels = { P1: 'P1: Urgent', P2: 'P2: High', P3: 'P3: Normal', P4: 'P4: Low' };
   var sessionPaused = false;
   if (role === 'area_manager') {
-    table.tBodies[0].textContent = '';
-    table.setAttribute('aria-describedby', 'complaintMessage');
-    document.querySelectorAll('#complaintSearch, #statusFilter, #categoryFilter, [data-complaint-sort]').forEach(function (control) { control.disabled = true; });
-    document.getElementById('complaintCount').textContent = 'Access unavailable';
-    message.textContent = 'Complaint access is unavailable until complaint-area ownership is defined.';
-    message.hidden = false;
+    var revision = 0;
+    function refreshArea() {
+      var current = ++revision;
+      table.tBodies[0].replaceChildren();
+      message.textContent = '';
+      if (sessionPaused || document.hidden) return;
+      EquipifyApi.get('/area-manager/complaints').then(function (result) {
+        if (current !== revision) return;
+        message.textContent = result.ok ? result.data.length + ' routed complaints' : result.error;
+        if (result.ok) result.data.forEach(function (item) {
+          var tr = element('tr');
+          ['complaint_id','category','subject','status','created_at'].forEach(function (key) {
+            tr.appendChild(element('td', item[key]));
+          });
+          table.tBodies[0].appendChild(tr);
+        });
+      });
+    }
+    EquipifyApi.onSessionChange(function () { sessionPaused = true; refreshArea(); });
+    document.addEventListener('visibilitychange', refreshArea);
+    refreshArea();
     return;
   }
 
@@ -231,6 +246,22 @@
             notify('Complaint updated successfully.'); list.reload();
           });
         }
+        var routePath = '/admin/complaints/' + id + '/area';
+        Promise.all([EquipifyApi.get(routePath), EquipifyApi.get('/admin/areas')]).then(function (responses) {
+          if (version !== detailsVersion || sessionPaused || !responses.every(function (r) { return r.ok; })) return;
+          var previous = Number(responses[0].data.review_area_id || 0);
+          var area = element('select', undefined, 'select-filter');
+          area.setAttribute('aria-label', 'Share complaint summary with area');
+          area.add(new Option('Admin only', '0'));
+          responses[1].data.forEach(function (row) {
+            if (row.is_active || Number(row.area_id) === previous) area.add(new Option(row.name, row.area_id));
+          });
+          area.value = String(previous);
+          var route = element('button', 'Update area access', 'btn-outline btn-sm');
+          route.type = 'button';
+          route.onclick = function () { save(routePath, {previous: previous, area_id: area.value}, [area, route]); };
+          content.append(element('p', 'Share subject, category, date and status with area managers'), area, route);
+        });
         var sanctions = element('section', undefined, 'complaint-sanctions');
         sanctions.setAttribute('aria-label', 'Target account sanctions');
         sanctions.appendChild(element('h3', 'Target account'));

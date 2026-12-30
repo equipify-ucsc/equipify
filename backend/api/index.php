@@ -41,6 +41,7 @@ try {
     require_once __DIR__ . '/../controllers/AuthController.php';
     require_once __DIR__ . '/../controllers/NotificationController.php';
     require_once __DIR__ . '/../controllers/DeliveryController.php';
+    require_once __DIR__ . '/../controllers/OperationsController.php';
     require_once __DIR__ . '/../controllers/AreaManagerController.php';
     require_once __DIR__ . '/../controllers/AreaController.php';
     require_once __DIR__ . '/../controllers/DeliveryPersonnelController.php';

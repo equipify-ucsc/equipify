@@ -13,7 +13,7 @@ final class DeliveryController
         $options = $_GET;
         // Preserve the Week 3 listing convention for legacy callers. Explicit
         // monitoring/history views use strict filters rather than broadening.
-        if (!array_key_exists('view', $options)) $options['status'] = ListQuery::enum('status', ['pending','assigned','in_transit','delivered','cancelled']);
+        if (!array_key_exists('view', $options)) $options['status'] = ListQuery::enum('status', ['pending','assigned','in_transit','delivered','cancelled','failed']);
         self::respond(static fn() => DeliveryModel::listing($area['area_id'], ListQuery::page(), ListQuery::perPage(),
             '', DeliveryModel::queryOptions($options)));
     }

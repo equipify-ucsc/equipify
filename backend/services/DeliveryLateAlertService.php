@@ -23,7 +23,24 @@ final class DeliveryLateAlertService
     {
         if($deliveryId<1)throw new InvalidArgumentException('A valid delivery ID is required.');
         if(!self::supported())return ['status'=>'unavailable'];
-        $db=getDbConnection();$owns=!$db->inTransaction();
+        $db = getDbConnection();
+        $nested = $db->inTransaction();
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return self::checkOnce($db, $deliveryId, $now);
+            } catch (PDOException $e) {
+                // MariaDB can report 1020 after a competing checker commits.
+                // Retry the whole transaction with a fresh snapshot, never a caller's transaction.
+                $errno = (int)($e->errorInfo[1] ?? 0);
+                if ($nested || $attempt >= 3 || !in_array($errno, [1020,1213], true)) throw $e;
+                usleep(10000 * $attempt);
+            }
+        }
+    }
+
+    private static function checkOnce(PDO $db, int $deliveryId, ?DateTimeImmutable $now): array
+    {
+        $owns=!$db->inTransaction();
         if($owns)$db->beginTransaction();else $db->exec('SAVEPOINT delivery_late_alert');
         try{
             $probe=$db->prepare('SELECT area_id,assigned_by FROM deliveries WHERE delivery_id=?');$probe->execute([$deliveryId]);$identity=$probe->fetch();

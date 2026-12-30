@@ -54,10 +54,10 @@ CREATE TABLE reviews (
     CONSTRAINT uq_reviews_once UNIQUE (reviewer_id, reviewee_id, context, context_item_id),
     CONSTRAINT fk_reviews_reviewer_id FOREIGN KEY (reviewer_id)
         REFERENCES users (user_id)
-        ON DELETE CASCADE ON UPDATE CASCADE,
+        ON DELETE CASCADE ON UPDATE RESTRICT,
     CONSTRAINT fk_reviews_reviewee_id FOREIGN KEY (reviewee_id)
         REFERENCES users (user_id)
-        ON DELETE CASCADE ON UPDATE CASCADE,
+        ON DELETE CASCADE ON UPDATE RESTRICT,
     CONSTRAINT fk_reviews_rental_id FOREIGN KEY (rental_id)
         REFERENCES rentals (rental_id)
         ON DELETE RESTRICT ON UPDATE RESTRICT,

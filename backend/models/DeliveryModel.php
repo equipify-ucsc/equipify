@@ -13,7 +13,7 @@ final class DeliveryModel
         $db=getDbConnection();
         $summary=$db->prepare('SELECT status, COUNT(*) AS total FROM deliveries WHERE area_id=? AND delivery_personnel_id=? GROUP BY status');
         $summary->execute([$areaId,$personnelId]);$counts=[];
-        foreach(['pending','assigned','in_transit','delivered','cancelled'] as $state)$counts[$state]=0;
+        foreach(['pending','assigned','in_transit','delivered','cancelled','failed'] as $state)$counts[$state]=0;
         foreach($summary->fetchAll() as $row)if(array_key_exists($row['status'],$counts))$counts[$row['status']]=(int)$row['total'];
         $items=$db->prepare("SELECT d.delivery_id,d.related_reference,d.status,d.scheduled_at,v.plate_number AS vehicle_plate
             FROM deliveries d LEFT JOIN vehicles v ON v.vehicle_id=d.vehicle_id
@@ -28,12 +28,16 @@ final class DeliveryModel
     public static function createFromRental(int $rentalId): array
     {
         if ($rentalId < 1) return ['status' => 'invalid', 'created' => []];
-        // No rentals/payment schema exists in this checkout. Fail closed rather
+        // No verified outbound payment integration exists here. Fail closed rather
         // than inventing paid states, assigning a manager or persisting unverified data.
         throw new LogicException('Rental payment and logistics persistence is not available; delivery creation is blocked.');
     }
 
-    /** Validate list input without silently broadening an invalid filter. */
+    private static function operationsSupported(): bool
+    {
+        return (bool)getDbConnection()->query("SHOW COLUMNS FROM deliveries LIKE 'return_rental_id'")->fetch();
+    }
+
     public static function queryOptions(array $input): array
     {
         $options = [];
@@ -45,11 +49,12 @@ final class DeliveryModel
         $options['view'] = $options['view'] ?: 'all';
         $options['sort'] = $options['sort'] ?: 'created_at';
         $options['direction'] = $options['direction'] ?: 'desc';
-        if ($options['view'] === 'returns' || $options['type'] !== '') {
+        if (($options['view'] === 'returns' && !self::operationsSupported()) || $options['type'] !== '') {
             throw new DomainException('Return request and delivery type contracts are not available.', 409);
         }
-        foreach (['view'=>['all','active','history'], 'status'=>['','pending','assigned','in_transit','delivered','cancelled'],
+        foreach (['view'=>['all','active','history','returns'], 'status'=>['','pending','assigned','in_transit','delivered','cancelled'],
             'sort'=>['created_at','scheduled_at','updated_at','delivery_id','status','completed_at'], 'direction'=>['asc','desc']] as $key=>$allowed) {
+            if ($key === 'status' && $options[$key] === 'failed' && self::operationsSupported()) continue;
             if (!in_array($options[$key], $allowed, true)) throw new DomainException('Invalid delivery filter: ' . $key . '.', 422);
         }
         if (mb_strlen($options['q']) > 100 || preg_match('/[\x00-\x1f\x7f]/', $options['q'])) throw new DomainException('Search must be at most 100 characters.', 422);
@@ -73,10 +78,12 @@ final class DeliveryModel
     {
         $filters = self::queryOptions($filters + ['status'=>$status]);
         $ready = self::assignmentSupported();
+        $operations = self::operationsSupported();
         $perPage = max(1, min(50, $perPage));
         $where = 'd.area_id = ?'; $args = [$areaId];
         if ($filters['view'] === 'active') $where .= " AND d.status IN ('assigned','in_transit')";
-        if ($filters['view'] === 'history') $where .= " AND d.status IN ('delivered','cancelled')";
+        if ($filters['view'] === 'returns') $where .= ' AND d.return_rental_id IS NOT NULL';
+        if ($filters['view'] === 'history') $where .= " AND d.status IN ('delivered','cancelled','failed')";
         if ($filters['status'] !== '') { $where .= ' AND d.status = ?'; $args[] = $filters['status']; }
         if ($filters['q'] !== '') {
             // LOCATE treats %, _ and SQL syntax as literal reference text.
@@ -116,7 +123,7 @@ final class DeliveryModel
         return ['items' => $items, 'page' => $page, 'per_page' => $perPage,
             'total' => $total, 'total_pages' => (int) ceil($total / $perPage), 'assignment_supported' => $ready,
             'view'=>$filters['view'], 'filter_options'=>['personnel'=>$people->fetchAll(),'vehicles'=>$vehicles->fetchAll()],
-            'capabilities'=>['return_requests'=>false,'delivery_type'=>false,'equipment_reference'=>false,'failed_alerts'=>false,'late_alerts'=>DeliveryLateAlertService::supported(),
+            'capabilities'=>['return_requests'=>$operations,'delivery_type'=>false,'equipment_reference'=>false,'failed_alerts'=>$operations && NotificationModel::eventKeysSupported(),'late_alerts'=>DeliveryLateAlertService::supported(),
                 'completion_time'=>'delivery_actions; absent legacy audit remains unknown'],
             'server_time' => (new DateTimeImmutable('now',new DateTimeZone('Asia/Colombo')))->format(DateTimeInterface::ATOM),
             'timezone' => 'Asia/Colombo'];
@@ -337,7 +344,7 @@ final class DeliveryModel
     public static function transition(int $managerId, int $deliveryId, int $version, string $status): array
     {
         self::requireAssignmentSchema();
-        if ($deliveryId < 1 || $version < 0 || !in_array($status,['in_transit','delivered'],true)) throw new DomainException('Choose in_transit or delivered and a valid version.',422);
+        if ($deliveryId < 1 || $version < 0 || !in_array($status,['in_transit','delivered','failed'],true) || ($status==='failed' && (!self::operationsSupported() || !NotificationModel::eventKeysSupported()))) throw new DomainException('Choose a supported status and a valid version.',422);
         return self::transaction(static function(PDO $db) use($managerId,$deliveryId,$version,$status): array {
             $area=AreaManagerModel::operationalArea($managerId,true);
             $delivery=self::deliveryForArea($deliveryId,$area['area_id'],true);
@@ -365,7 +372,16 @@ final class DeliveryModel
             $stmt=$db->prepare('UPDATE deliveries SET status=?,assignment_version=assignment_version+1 WHERE delivery_id=?');
             $stmt->execute([$status,$deliveryId]);self::syncVehicles($vehicle,null);
             self::audit($delivery,$managerId,$status,'Delivery '.$status.'; vehicle #'.$vehicle.'.');
-            NotificationService::notify($person,'delivery',$status==='delivered'?'Delivery completed':'Delivery started','Delivery #'.$deliveryId.' is now '.$status.'.');
+            if ($status === 'failed') {
+                $managers = $db->prepare("SELECT am.user_id FROM area_managers am JOIN users u ON u.user_id=am.user_id
+                    WHERE am.area_id=? AND u.role='area_manager' AND u.account_status='active' FOR UPDATE");
+                $managers->execute([$area['area_id']]);
+                foreach ($managers->fetchAll(PDO::FETCH_COLUMN) as $recipient) {
+                    NotificationService::notify((int)$recipient,'delivery','Delivery failed',"Delivery #$deliveryId failed. Review delivery history.",null,"delivery:$deliveryId:failed:manager");
+                }
+            }
+            $title = ['delivered'=>'Delivery completed','failed'=>'Delivery failed','in_transit'=>'Delivery started'];
+            NotificationService::notify($person,'delivery',$title[$status],'Delivery #'.$deliveryId.' is now '.$status.'.');
             return ['changed'=>true,'delivery'=>self::deliveryForArea($deliveryId,$area['area_id'])];
         });
     }

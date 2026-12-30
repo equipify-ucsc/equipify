@@ -8,8 +8,8 @@ final class FreelancerDashboardController
 {
     public static function dashboard(array $params=[]): void
     {
-        Auth::requireRole(['freelance_worker']);
         Auth::requireActiveAccount();
+        Auth::requireRole(['freelance_worker']);
         $jobs=JobOfferController::dashboardSummary((int)Auth::userId());
         $activity=[];
         foreach (NotificationModel::listing((int)Auth::userId(),1,50,false)['items'] as $notice) {

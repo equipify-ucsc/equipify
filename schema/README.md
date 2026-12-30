@@ -6,8 +6,8 @@ with optional demo dumps in `schema/dump/`. There is no separate extension folde
 ## Normal numbered selection
 
 Normal setup selects **only** `[0-9][0-9][0-9]_*.sql` in numeric order. `000` is
-the database-creation script and is handled separately. Existing file names,
-numbers and SQL are unchanged. Never use `schema/*.sql`, recursive SQL discovery,
+the database-creation script and is handled separately. Migration 055 restricts user ID changes to keep the self-review check valid on MariaDB.
+For district coverage and the Week 6 extension, see [operations setup](../docs/admin-operations.md). Never use `schema/*.sql`, recursive SQL discovery,
 or alphabetical ordering of all SQL files as a production migration manifest.
 
 The unnumbered `week*.sql` files below do **not** match the normal numbered

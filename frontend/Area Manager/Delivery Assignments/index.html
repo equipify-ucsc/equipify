@@ -158,7 +158,8 @@
         <button type="button" class="btn-outline delivery-view-tab" data-view="history" aria-pressed="false">Delivery history</button>
         <button type="button" class="btn-outline delivery-view-tab" data-view="returns" aria-pressed="false">Return assignments</button>
       </div>
-      <p class="delivery-dependencies" id="deliveryCapabilities">Return requests and outbound/return types await the customer rental contract. Late alerts use a 30-minute grace period when the completion deadline and responsible-manager mappings are enabled; automatic notifications require the background checker. Failed alerts await a supported failed status. Equipment and failure details are unavailable.</p>
+      <p class="delivery-dependencies" id="deliveryCapabilities">Return pickups use the rental delivery address. Late alerts require the configured deadline, manager and background checker.</p>
+      <section id="returnQueue" aria-live="polite" hidden></section>
       <p id="deliveryLiveStatus" role="status">Visible lists refresh every 30 seconds while no delivery dialog is open.</p>
       <form id="deliveryFilters" class="delivery-query" aria-label="Search delivery records">
         <label>Reference or exact delivery ID<input class="input-standard" type="search" name="q" maxlength="100"></label>
@@ -166,7 +167,6 @@
         <label>Scheduled through<input class="input-standard" type="date" name="to"></label>
         <label>Delivery personnel<select class="input-standard" name="personnel_id"><option value="">All personnel</option></select></label>
         <label>Vehicle<select class="input-standard" name="vehicle_id"><option value="">All vehicles</option></select></label>
-        <label>Delivery type<select class="input-standard" disabled aria-describedby="deliveryCapabilities"><option>Unavailable: request contract pending</option></select></label>
         <label>Sort by<select class="input-standard" name="sort"><option value="created_at">Created</option><option value="scheduled_at">Scheduled</option><option value="updated_at">Last updated</option><option value="delivery_id">Delivery ID</option><option value="status">Status</option><option value="completed_at">Completed</option></select></label>
         <label>Order<select class="input-standard" name="direction"><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>
         <label>Per page<select class="input-standard" name="per_page"><option>10</option><option>25</option><option>50</option></select></label>
@@ -179,6 +179,7 @@
         <button class="filter-tab" type="button" data-filter="assigned" aria-pressed="false" aria-controls="deliveryList">Assigned</button>
         <button class="filter-tab" type="button" data-filter="in_transit" aria-pressed="false" aria-controls="deliveryList">In transit</button>
         <button class="filter-tab" type="button" data-filter="delivered" aria-pressed="false" aria-controls="deliveryList">Delivered</button>
+        <button class="filter-tab" type="button" data-filter="failed" aria-pressed="false" aria-controls="deliveryList" hidden>Failed</button>
         <button class="filter-tab" type="button" data-filter="cancelled" aria-pressed="false" aria-controls="deliveryList">Cancelled</button>
       </div>
 

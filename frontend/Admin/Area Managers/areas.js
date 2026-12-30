@@ -74,6 +74,48 @@
       var edit = node('button', 'Edit'); edit.type = 'button'; edit.className = 'btn-outline btn-sm'; edit.disabled = busy;
       edit.setAttribute('aria-label', 'Edit ' + area.name);
       edit.addEventListener('click', function () { open(area); }); actionButtons.appendChild(edit);
+      var coverage = node('button', 'Districts');
+      coverage.type = 'button'; coverage.className = 'btn-outline btn-sm';
+      coverage.onclick = async function () {
+        var result = await EquipifyApi.get('/admin/area-districts');
+        if (!stage4Current()) return;
+        if (!result.ok) { window.alert(result.error); return; }
+        var dialog = node('dialog');
+        dialog.className = 'card';
+        dialog.append(node('h2', area.name + ' · District coverage'));
+        var message = node('p', 'Remove a district before assigning it elsewhere.');
+        message.setAttribute('role', 'status');
+        dialog.append(message);
+        async function update(district, remove) {
+          var saved = await EquipifyApi.post('/admin/areas/' + area.area_id + '/districts', {district: district, remove: remove});
+          if (saved.ok) dialog.close();
+          else message.textContent = saved.error;
+        }
+        result.data.filter(function (item) { return Number(item.area_id) === Number(area.area_id); }).forEach(function (item) {
+          var remove = node('button', 'Remove ' + item.district);
+          remove.className = 'btn-outline'; remove.onclick = function () { update(item.district, true); };
+          dialog.append(remove);
+        });
+        if (area.is_active) {
+          var select = document.getElementById('districtFilter').cloneNode(true);
+          select.removeAttribute('id'); select.setAttribute('aria-label', 'District to add');
+          select.options[0].textContent = 'Choose district';
+          var add = node('button', 'Add district'); add.className = 'btn-primary';
+          add.onclick = function () { if (select.value) update(select.value, false); };
+          dialog.append(select, add);
+        }
+        var close = node('button', 'Close'); close.className = 'btn-outline';
+        close.onclick = function () { dialog.close(); };
+        dialog.append(close);
+        var unsubscribe = EquipifyApi.onSessionChange(function () { dialog.close(); });
+        function hide() { if (document.hidden) dialog.close(); }
+        document.addEventListener('visibilitychange', hide);
+        dialog.onclose = function () {
+          unsubscribe(); document.removeEventListener('visibilitychange', hide); dialog.remove();
+        };
+        document.body.append(dialog); dialog.showModal();
+      };
+      actionButtons.appendChild(coverage);
       var toggle = node('button', area.is_active ? 'Deactivate' : 'Activate');
       toggle.type = 'button'; toggle.className = 'btn-outline btn-sm'; toggle.disabled = busy;
       toggle.setAttribute('aria-label', toggle.textContent + ' ' + area.name);

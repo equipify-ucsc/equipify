@@ -43,6 +43,8 @@ check(DeliveryLateAlertService::check($rollback,$now)['status']==='created','Ret
 try{DeliveryModel::transition($m,$missing,0,'failed');throw new LogicException('Unsupported failure accepted');}catch(DomainException $e){check($e->getCode()===422&&amount($missing)===0,'Failed transition remains unavailable; no fabricated failed event');}
 putenv('EQUIPIFY_DELIVERY_DEADLINE_SOURCE=disabled');check(!DeliveryLateAlertService::supported(),'Explicit unmapped configuration fails closed');putenv('EQUIPIFY_DELIVERY_DEADLINE_SOURCE=scheduled_end_at');
 $db->exec('ALTER TABLE notifications DROP INDEX uq_notifications_user_event');try{check(DeliveryLateAlertService::check($missing,$now)['status']==='unavailable','Incomplete dedup schema fails closed');}finally{$db->exec('ALTER TABLE notifications ADD UNIQUE INDEX uq_notifications_user_event(user_id,event_key)');}
+// Keep the one-second boundary fixture from becoming newly late between live sweeps.
+$db->prepare("UPDATE deliveries SET status='cancelled' WHERE delivery_id=?")->execute([$before]);
 // Keyset pagination must reach later rows even when lower IDs are already notified.
 $last=0;
 for($i=0;$i<105;$i++)$last=delivery('pending',$now->modify('-2 hours'));
@@ -53,4 +55,4 @@ check($repeat['created']===0&&amount($last)===1,'Repeated automatic sweeps do no
 // Independent process races use current DB time and fresh explicit deadlines.
 $f['races']=[];for($i=0;$i<3;$i++)$f['races'][]=delivery('pending',$now->modify('-2 hours'));
 file_put_contents(__DIR__.'/../../tmp/week6-alert-fixture.json',json_encode($f,JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT));
-echo "PASS: $checks real late-event/boundary/recipient/privacy/replay/rollback/configuration checks. Failed-state integration BLOCKED.\n";
+echo "PASS: $checks real late-event/boundary/recipient/privacy/replay/rollback/configuration checks. Failure alerts are covered in operations_test.php.\n";

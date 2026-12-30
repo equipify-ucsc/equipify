@@ -1,10 +1,11 @@
 ﻿(function () {
   'use strict';
+  var queue = document.getElementById('returnQueue');
   var list = document.querySelector('.assignment-list'), page = 1, status = '', busy = false, generation = 0, stopped = false;
   var previous = document.getElementById('deliveryPrevious'), next = document.getElementById('deliveryNext');
   var pageLabel = document.getElementById('deliveryPage'), summary = document.getElementById('deliverySummary');
   var refresh = document.getElementById('refreshBtn'), filters = document.querySelectorAll('.filter-tab');
-  var assignmentSupported = false, dialog = null, dialogEpoch = 0, notice = null, serverTime = '';
+  var failureSupported = false, assignmentSupported = false, dialog = null, dialogEpoch = 0, notice = null, serverTime = '';
   var queryForm = document.getElementById('deliveryFilters'), viewTabs = document.querySelectorAll('.delivery-view-tab');
   var liveStatus = document.getElementById('deliveryLiveStatus'), query = {}, pollTimer = null;
   var requestedView = new URLSearchParams(window.location.search).get('view');
@@ -12,7 +13,7 @@
   var requestedSearch = new URLSearchParams(window.location.search).get('q');
   if (requestedSearch && requestedSearch.length <= 100) { query.q = requestedSearch; if (queryForm) queryForm.elements.q.value = requestedSearch; }
   var statuses = {
-    pending: 'Pending', assigned: 'Assigned', in_transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled'
+    pending: 'Pending', assigned: 'Assigned', in_transit: 'In transit', delivered: 'Delivered', cancelled: 'Cancelled', failed: 'Failed'
   };
   function element(tag, className, text) {
     var node = document.createElement(tag); node.className = className;
@@ -37,6 +38,7 @@
   }
   function active() { return !stopped && !document.hidden && document.contains(list); }
   function clear() {
+    queue.replaceChildren();
     closeDialog();
     if (notice) { notice.remove(); notice = null; }
     generation++; busy = false; list.replaceChildren(); list.setAttribute('aria-busy', 'false');
@@ -134,6 +136,11 @@
         var lifecycleActions = element('div', 'delivery-assignment-actions');
         var targetStatus = delivery.status === 'assigned' ? 'in_transit' : 'delivered';
         lifecycleActions.append(actionButton(delivery.status === 'assigned' ? 'Start delivery' : 'Complete delivery', function () { openDialog(delivery, false, this, targetStatus); }));
+        if (failureSupported && delivery.status === 'in_transit') {
+          lifecycleActions.append(actionButton('Report failure', function () {
+            openDialog(delivery, false, this, 'failed');
+          }, 'delivery-action--danger'));
+        }
         card.append(lifecycleActions);
       }
     }
@@ -260,16 +267,8 @@
   }
   async function load(target, quiet) {
     if (busy || !active()) return;
-    if (view === 'returns') {
-      list.setAttribute('aria-busy', 'false');
-      if (refresh) refresh.disabled = false;
-      showState('empty', 'Return assignments unavailable', 'Customer return request creation and a verified rental-to-delivery contract are not available. No return records are generated.');
-      previous.disabled = next.disabled = true;
-      if (summary) summary.textContent = 'Return workflow dependency pending';
-      if (pageLabel) pageLabel.textContent = 'Unavailable';
-      if (liveStatus) liveStatus.textContent = 'Return requests are not connected.';
-      return;
-    }
+    queue.hidden = view !== 'returns';
+    queue.replaceChildren();
     var version = generation;
     busy = true; list.setAttribute('aria-busy', 'true'); previous.disabled = next.disabled = true;
     if (refresh) refresh.disabled = true;
@@ -284,11 +283,32 @@
           updateOptions(queryForm.elements.personnel_id, [], 'user_id', 'full_name', 'All personnel');
           updateOptions(queryForm.elements.vehicle_id, [], 'vehicle_id', 'plate_number', 'All vehicles');
         }
-        showState('error', res.status === 409 ? 'Area access unavailable' : 'Unable to load deliveries', res.error);
+        var missingReturns = view === 'returns' && res.status === 409 && /contract/.test(res.error);
+        showState('error', missingReturns ? 'Return assignments unavailable' : res.status === 409 ? 'Area access unavailable' : 'Unable to load deliveries', res.error);
         if (summary) summary.textContent = 'Deliveries unavailable';
         if (liveStatus) liveStatus.textContent = 'Refresh failed. Delivery information is unavailable; retry when access or connection is restored.';
         if (pageLabel) pageLabel.textContent = '—';
         return;
+      }
+      failureSupported = !!(res.data.capabilities && res.data.capabilities.failed_alerts);
+      filters.forEach(function (tab) { if (tab.dataset.filter === 'failed') tab.hidden = !failureSupported; });
+      if (view === 'returns') {
+        var pending = await EquipifyApi.get('/area-manager/returns');
+        if (version !== generation || !active()) return;
+        queue.append(element('h2', 'type-headline-sm', 'Awaiting dispatch'));
+        if (!pending.ok || !pending.data.length) queue.append(element('p', '', pending.error || 'No new pickup requests.'));
+        if (pending.ok) pending.data.forEach(function (rental) {
+          var row = element('article', 'assignment-card card');
+          row.append(element('p', '', '#' + rental.rental_id + ' · ' + rental.title + ' · ' + rental.delivery_district + ' · Ends ' + rental.end_date));
+          row.append(actionButton('Create return delivery', async function () {
+            this.disabled = true;
+            var result = await EquipifyApi.post('/area-manager/returns/' + rental.rental_id + '/dispatch', {});
+            if (version !== generation || !active()) return;
+            if (result.ok) load(1);
+            else { this.disabled = false; row.append(element('p', '', result.error)); }
+          }));
+          queue.append(row);
+        });
       }
       assignmentSupported = res.data.assignment_supported === true;
       serverTime = res.data.server_time || '';
@@ -327,6 +347,6 @@
   }
   viewTabs.forEach(function (tab) { tab.onclick = function () { if (!active()) return; view = tab.dataset.view; status = ''; updateViewTabs(); filters.forEach(function (filter) { filter.classList.toggle('is-active', filter.dataset.filter === 'all'); filter.setAttribute('aria-pressed', String(filter.dataset.filter === 'all')); }); generation++; busy = false; closeDialog(); load(1); }; });
   updateViewTabs();
-  pollTimer = setInterval(function () { if (active() && !busy && !dialog && view !== 'returns' && !list.contains(document.activeElement)) load(page, true); }, 30000);
+  pollTimer = setInterval(function () { if (active() && !busy && !dialog && !queue.contains(document.activeElement) && !list.contains(document.activeElement)) load(page, true); }, 30000);
   load(1);
 })();
