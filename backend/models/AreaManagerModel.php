@@ -9,6 +9,13 @@ require_once __DIR__ . '/../config/db_config.php';
 
 final class AreaManagerModel
 {
+    public const DISTRICTS = [
+        'Ampara', 'Anuradhapura', 'Badulla', 'Batticaloa', 'Colombo', 'Galle', 'Gampaha',
+        'Hambantota', 'Jaffna', 'Kalutara', 'Kandy', 'Kegalle', 'Kilinochchi', 'Kurunegala',
+        'Mannar', 'Matale', 'Matara', 'Moneragala', 'Mullaitivu', 'Nuwara Eliya',
+        'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya',
+    ];
+
     public static function operationalArea(int $managerId, bool $lock = false): array
     {
         // Acquire the shared area mutex BEFORE any manager/owner user rows.

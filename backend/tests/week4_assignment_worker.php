@@ -30,6 +30,6 @@ try {
     echo json_encode(['status'=>200,'data'=>$data]), "\n";
 } catch (DomainException $e) { echo json_encode(['status'=>$e->getCode(),'error'=>$e->getMessage()]), "\n"; }
 catch (PDOException $e) {
-    if (!in_array((int)($e->errorInfo[1]??0),[1205,1213],true)) throw $e;
+    if (!in_array((int)($e->errorInfo[1]??0),[1020,1205,1213],true)) throw $e;
     echo json_encode(['status'=>409,'error'=>'Concurrent update; retry.']), "\n";
 }

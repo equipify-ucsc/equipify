@@ -80,7 +80,7 @@ final class NotificationService
         } catch (InvalidArgumentException $e) {
             throw $e;
         } catch (Throwable $e) {
-            if ($e instanceof PDOException && in_array((int)($e->errorInfo[1] ?? 0),[1205,1213],true)) throw $e;
+            if ($e instanceof PDOException && in_array((int)($e->errorInfo[1] ?? 0),[1020,1205,1213],true)) throw $e;
             error_log('Notification persistence failed.');
             throw new RuntimeException('Notification could not be saved.');
         }

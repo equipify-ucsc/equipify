@@ -33,7 +33,7 @@ final class AdminUserController
         try { $user = UserModel::sanction($id, (int)$actor['user_id'], $status, $reason); }
         catch (DomainException $e) { Response::error($e->getMessage(), (int)$e->getCode()); }
         catch (PDOException $e) {
-            if (in_array((int)($e->errorInfo[1] ?? 0), [1205,1213],true)) Response::error('Concurrent update. Reload and retry.',409);
+            if (in_array((int)($e->errorInfo[1] ?? 0), [1020,1205,1213],true)) Response::error('Concurrent update. Reload and retry.',409);
             throw $e;
         }
         Response::ok($user);

@@ -48,8 +48,15 @@ function check(ok,label){assert.ok(ok,label);checks++;}
    await navigate('/frontend/Area%20Manager/'+encodeURIComponent(folder)+'/index.html');
    await wait("[...document.querySelectorAll('[data-manager-area]')].some(n=>n.textContent==='Week 4 synthetic A')");
    check(await evaluate("document.querySelectorAll('[data-user-district]').length===0 && !!document.querySelector('[data-user-avatar]')"),'authoritative area and avatar '+folder);
-   if(folder==='Dashboard')check(await evaluate("!document.querySelector('.bar-value') && document.body.textContent.includes('Activity summaries unavailable')"),'no fabricated dashboard analytics');
-   if(folder==='Maintenance Assignments')check(await evaluate("document.body.textContent.includes('Maintenance assignments unavailable') && !document.querySelector('[data-modal-open]')"),'maintenance unavailable without fixture actions');
+   if(folder==='Dashboard'){
+    const dashboard=await api('/area-manager/dashboard');
+    check(dashboard.status===200,'Live dashboard available');
+    await wait("document.getElementById('activeDeliveries').textContent==="+JSON.stringify(dashboard.body.data.active_deliveries.toLocaleString()));
+   }
+   if(folder==='Maintenance Assignments'){
+    await wait("document.getElementById('maintenance-status').textContent.includes('Database upgrade required')");
+    check(await evaluate("!document.querySelector('#maintenance-list button')"),'No assignments without migration');
+   }
    if(folder==='Delivery Personnel')await wait("document.querySelector('#personnelTable tbody').textContent.includes('Synthetic delivery_personnel')");
    if(folder==='Vehicles')await wait("document.querySelector('tbody')?.textContent.includes('W4-VAN')");
    for(const width of [1440,768,390,320]){

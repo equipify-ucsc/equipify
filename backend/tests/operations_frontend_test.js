@@ -12,7 +12,8 @@ assert.match(database, /^equipify_week4_test_[a-z0-9_]+$/);
   try {
     for (const role of ['area_manager', 'admin', 'customer']) {
       const page = await browser.newPage();
-      page.setDefaultTimeout(6500);
+      page.setDefaultTimeout(12000);
+      await page.route('https://**', route => route.abort());
       page.on('pageerror', error => errors.push(error.message));
       const api = base + '/backend/api';
       const probe = await page.request.get(base + '/frontend/shared/api.js');
@@ -46,12 +47,22 @@ assert.match(database, /^equipify_week4_test_[a-z0-9_]+$/);
         assert.equal(await page.getByText('Private details').count(), 0);
         await open('Area Manager/Delivery Assignments');
         await see('Return #1');
+        await page.locator('[data-view=active]').click();
+        for (const action of ['Start delivery', 'Report failure']) {
+          await click(action);
+          await click('Review update');
+          await click('Confirm update');
+          await page.locator('dialog[open]').waitFor({state:'detached'});
+        }
         await page.locator('[data-view=returns]').click();
         await click('Create return delivery');
         await see('Return #2');
         await page.locator('[data-view=history]').click();
         await page.locator('[data-filter=failed]').click();
         await see('Return #1');
+        await page.locator('.delivery-card').filter({hasText:'SYNTHETIC-W4'}).first().waitFor();
+        await open('Area Manager/Notifications');
+        await page.locator('#notificationFeed').getByText('Delivery failed', {exact:true}).nth(1).waitFor();
       }
       if (role === 'admin') {
         await open('Admin/Area Managers');

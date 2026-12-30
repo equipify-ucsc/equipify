@@ -23,4 +23,4 @@ try {
         : ComplaintActionModel::classify($job['id'],$job['actor'],0,'high','P1');
     echo json_encode(['status'=>200,'version'=>(int)$row['complaint_version']])."\n";
 } catch(DomainException $e){echo json_encode(['status'=>$e->getCode()])."\n";}
-catch (PDOException $e) { if(in_array((int)($e->errorInfo[1]??0),[1205,1213],true)) echo json_encode(['status'=>409])."\n"; else throw $e; }
+catch (PDOException $e) { if(in_array((int)($e->errorInfo[1]??0),[1020,1205,1213],true)) echo json_encode(['status'=>409])."\n"; else throw $e; }

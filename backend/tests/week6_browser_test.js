@@ -30,7 +30,7 @@ function check(value,label){assert.ok(value,label);checks++;}
   await command('Page.navigate',{url:base+'/frontend/shared/api.js'});await wait("document.readyState==='complete'");await login('area_manager');
   await command('Page.navigate',{url:pageUrl});await wait("!!document.querySelector('.delivery-card')");await loaded();
   check(await evaluate("!document.querySelector('.assignment-list').textContent.includes('FOREIGN-SECRET')"),'No foreign records');
-  check(await evaluate("document.querySelector('#deliveryFilters select:disabled')!==null"),'Unsupported type unavailable');
+  check(await evaluate("document.querySelector('[data-filter=failed]').hidden"),'Legacy schema hides failure filter');
   check(await evaluate("document.querySelector('.assignment-list').textContent.includes('<img src=x') && !window.W6_XSS && !document.querySelector('.assignment-list img')"),'Reference XSS rendered as literal text');
   await screenshot('assignments-desktop');
   await click('[data-view="active"]');await loaded();
@@ -52,7 +52,7 @@ function check(value,label){assert.ok(value,label);checks++;}
   await command('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});await click('#refreshBtn');await wait("!!document.querySelector('.delivery-state--error')");check(true,'Network error state');
   check(await evaluate("document.getElementById('deliveryFilters').elements.personnel_id.options.length===1"),'Error clears private lookup options');
   await command('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});await click('#refreshBtn');await loaded();
-  await click('[data-view="returns"]');check(await evaluate("document.querySelector('.assignment-list').textContent.includes('Return assignments unavailable') && !document.querySelector('.delivery-action')"),'Return dependency safely unavailable');await screenshot('returns-unavailable');
+  await click('[data-view="returns"]');await wait("!!document.querySelector('.delivery-state--error')");check(await evaluate("document.querySelector('.assignment-list').textContent.includes('Return assignments unavailable') && !document.querySelector('.delivery-action')"),'Return dependency safely unavailable');await screenshot('returns-unavailable');
   await click('[data-view="all"]');await loaded();await click('.delivery-assignment-actions .delivery-action');await wait("!!document.querySelector('dialog[open]')");
   const paused=requests.length;console.log('CHECKPOINT: verifying polling pauses during a delivery dialog');await pause(31500);check(requests.length===paused,'No polling while editing');
   await click('.delivery-dialog-actions button');await loaded();

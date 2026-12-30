@@ -55,7 +55,7 @@ final class DeliveryPersonnelController
             || !is_string($in['availability_status']??null) || !is_string($in['expected_status']??null))Response::error('Provide a valid staff ID and availability states.',422);
         try{$result=DeliveryPersonnelModel::updateAvailability((int)Auth::userId(),$id,$in['availability_status'],$in['expected_status']);}
         catch(DomainException $e){Response::error($e->getMessage(),in_array($e->getCode(),[403,404,409,422],true)?$e->getCode():409);}
-        catch(PDOException $e){if(in_array((int)($e->errorInfo[1]??0),[1205,1213],true))Response::error('Availability is being updated. Refresh and retry.',409);throw $e;}
+        catch(PDOException $e){if(in_array((int)($e->errorInfo[1]??0),[1020,1205,1213],true))Response::error('Availability is being updated. Refresh and retry.',409);throw $e;}
         Response::ok($result);
     }
 

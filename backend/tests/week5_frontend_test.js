@@ -77,7 +77,7 @@ function check(ok,label){assert.ok(ok,label);checks++;}
   await evaluate('EquipifyApi.invalidateSession(false)');
   check(await evaluate("!document.querySelector('#complaintDetailsModal.is-open') && document.getElementById('complaintDetailsContent').textContent==='' && !document.querySelector('#complaintTable tbody button')"),'Session invalidation clears list/details');
   await navigate('/frontend/shared/api.js');await login('area_manager');
-  await navigate('/frontend/Area%20Manager/Complaints/index.html');await wait("document.getElementById('complaintMessage')?.textContent.includes('ownership')");
+  await navigate('/frontend/Area%20Manager/Complaints/index.html');await wait("document.getElementById('complaintMessage')?.textContent.includes('Database upgrade required')");
   check(await evaluate("document.querySelector('#complaintTable tbody').children.length===0"),'Area Manager unavailable state has no complaint data');
   check((await api('/complaints')).status===403,'Area Manager server denial');
   check(errors.length===0,'No uncaught browser exceptions: '+errors.join(','));

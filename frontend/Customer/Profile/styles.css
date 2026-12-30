@@ -291,6 +291,7 @@
 }
 
 .summary-stat-value {
+  overflow-wrap: anywhere;
   font-family: var(--font-heading);
   font-size: 32px;
   font-weight: 700;

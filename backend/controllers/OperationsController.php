@@ -111,7 +111,7 @@ final class OperationsController
             $code = (int)($e->errorInfo[1] ?? 0);
             if ($code === 1062) Response::error('Already registered. Refresh and check the current assignment.',409);
             if (in_array($code,[1054,1146],true)) Response::error('Database upgrade required for this operation.',409);
-            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) Response::error('Another assignment is being updated. Refresh and try again.', 409);
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1020,1205, 1213], true)) Response::error('Another assignment is being updated. Refresh and try again.', 409);
             throw $e;
         }
         Response::ok($result);

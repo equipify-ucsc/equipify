@@ -92,7 +92,7 @@ final class DeliveryController
         try { $result = $operation(); }
         catch (DomainException $e) { Response::error($e->getMessage(), in_array($e->getCode(), [404, 409, 422], true) ? $e->getCode() : 409); }
         catch (PDOException $e) {
-            if (in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) Response::error('Another assignment is being updated. Refresh and try again.', 409);
+            if (in_array((int) ($e->errorInfo[1] ?? 0), [1020,1205, 1213], true)) Response::error('Another assignment is being updated. Refresh and try again.', 409);
             throw $e;
         }
         Response::ok($result);

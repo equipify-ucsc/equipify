@@ -182,7 +182,7 @@ final class ComplaintController
 
     private static function databaseConflict(PDOException $e): void
     {
-        if (in_array((int) ($e->errorInfo[1] ?? 0), [1205,1213], true)) Response::error('Concurrent update. Reload and retry.', 409);
+        if (in_array((int) ($e->errorInfo[1] ?? 0), [1020,1205,1213], true)) Response::error('Concurrent update. Reload and retry.', 409);
         throw $e;
     }
 

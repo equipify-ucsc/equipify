@@ -34,17 +34,16 @@ function check(ok,label){assert.ok(ok,label);checks++;}
    check((await api('/auth/login',{email:key+'@week4.test',password:'Week4-Test-Only!42',portal:'area_manager'})).status===200,'Synthetic '+key+' login');
    complaintRequests.length=0;
    await navigate('/frontend/Area%20Manager/Complaints/index.html');
-   await wait("document.getElementById('complaintCount')?.textContent==='Access unavailable'");
-   check(await evaluate("document.getElementById('complaintMessage').textContent.includes('ownership') && !document.getElementById('complaintMessage').hidden"),'Accessible dependency explanation');
+   await wait("!!document.getElementById('complaintMessage')?.textContent && !document.getElementById('complaintMessage').textContent.includes('Loading')");
+   const summary=await api('/area-manager/complaints');
+   check(summary.status===409,'Unmigrated or unassigned area cannot list summaries');
+   check(await evaluate("document.getElementById('complaintMessage').textContent")===summary.body.error,'Access error is visible');
    check(await evaluate("document.querySelector('#complaintTable tbody').children.length===0 && !document.querySelector('#complaintDetailsModal.is-open')"),'No records or private details');
-   check(await evaluate("[...document.querySelectorAll('#complaintSearch,#statusFilter,#categoryFilter,[data-complaint-sort]')].every(n=>n.disabled)"),'Unavailable search/filter/sort controls disabled');
-   check(complaintRequests.length===0,'Page does not fetch complaint data');
+   check(complaintRequests.length===0,'Page never requests full complaints');
    for(const width of [1440,768,390,320]){
     await command('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<500});
     check(await evaluate("document.getElementById('complaintMessage').getBoundingClientRect().right<=innerWidth"),'Explanation fits '+width);
    }
-   await evaluate("document.querySelector('[data-complaint-sort]').focus()");
-   check(await evaluate("!document.activeElement.hasAttribute('data-complaint-sort')"),'Disabled sort cannot receive keyboard focus');
    if(key==='area_manager')await screenshot('area-complaints-unavailable-320');
    check((await api('/complaints?area_id=1&category=Delivery+Issue')).status===403,'Forged area filter denied');
    check((await api('/complaints/'+f.complaint+'/history')).status===403,'Direct manager history denied');

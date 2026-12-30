@@ -12,13 +12,6 @@ require_once __DIR__ . '/../services/AreaManagerRegistrationService.php';
 
 final class AreaManagerController
 {
-    private const DISTRICTS = [
-        'Ampara', 'Anuradhapura', 'Badulla', 'Batticaloa', 'Colombo', 'Galle', 'Gampaha',
-        'Hambantota', 'Jaffna', 'Kalutara', 'Kandy', 'Kegalle', 'Kilinochchi', 'Kurunegala',
-        'Mannar', 'Matale', 'Matara', 'Moneragala', 'Mullaitivu', 'Nuwara Eliya',
-        'Polonnaruwa', 'Puttalam', 'Ratnapura', 'Trincomalee', 'Vavuniya',
-    ];
-
     public static function requireOperationalArea(): array
     {
         try { return AreaManagerModel::operationalArea((int) Auth::userId()); }
@@ -56,7 +49,7 @@ final class AreaManagerController
             'full_name' => Validator::required($fullName, 'Full name') ?? Validator::maxLength($fullName, 150, 'Full name'),
             'email'     => Validator::email($email),
             'phone'     => Validator::phone($phoneRaw),
-            'district'  => Validator::oneOf($district, self::DISTRICTS, 'district'),
+            'district'  => Validator::oneOf($district, AreaManagerModel::DISTRICTS, 'district'),
             'password'  => Validator::password($password),
         ];
         foreach ($checks as $field => $message) {

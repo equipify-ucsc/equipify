@@ -1,6 +1,14 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/complaints_security_test.php';
+// Area managers are protected accounts, but no longer full complaint reviewers.
+$password = bin2hex(random_bytes(16)).'aQ7!';
+$email = $run.'-area_manager@qa.invalid';
+$id = UserModel::insert(['email'=>$email, 'password_hash'=>password_hash($password, PASSWORD_DEFAULT),
+    'role'=>'area_manager', 'full_name'=>'Synthetic protected manager',
+    'phone'=>'+9476'.random_int(1000000,9999999), 'address_line'=>null, 'district'=>'Colombo']);
+$db->prepare('INSERT INTO area_managers(user_id,registered_by) VALUES (?,?)')->execute([$id,$accounts['admin']['user_id']]);
+$accounts['area_manager'] = ['user_id'=>$id,'email'=>$email,'password'=>$password,'role'=>'area_manager'];
 $admin = securityLogin($accounts['admin']);
 $target = $accounts['customer']['user_id'];
 $oldSession = securityLogin($accounts['customer']);

@@ -13,7 +13,19 @@ final class DocumentVerificationService
         if (!in_array($status,['verified','rejected'],true)
             || ($status==='rejected' && ($reason===null || trim($reason)==='' || mb_strlen($reason,'UTF-8')>255)))
             throw new DomainException('A valid decision and rejection reason are required.',422);
-        $db=getDbConnection();$owns=!$db->inTransaction();
+        $db = getDbConnection();
+        $owns = !$db->inTransaction();
+        try {
+            return self::review($db, $owns, $doc, $status, $adminId, $reason);
+        } catch (PDOException $e) {
+            // Refresh the actor and decision after a MariaDB snapshot conflict.
+            if (!$owns || $db->inTransaction() || (int)($e->errorInfo[1] ?? 0) !== 1020) throw $e;
+            return self::review($db, true, $doc, $status, $adminId, $reason);
+        }
+    }
+
+    private static function review(PDO $db, bool $owns, array $doc, string $status, int $adminId, ?string $reason): bool
+    {
         if($owns)$db->beginTransaction();else $db->exec('SAVEPOINT document_review');
         try {
             $probe=$db->prepare('SELECT user_id FROM credential_docs WHERE credential_doc_id=?');

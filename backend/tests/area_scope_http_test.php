@@ -128,7 +128,7 @@ request('POST', $vehiclePath . '/restore', 409, [], $cookies['peer']);
 request('POST', "$base/$areaA/activate", 200, [], $admin);
 request('GET', $vehiclePath, 200, null, $cookies['peer']);
 $db->exec('UPDATE users SET account_status = \'suspended\' WHERE user_id = ' . $managers['peer']);
-request('GET', $vehiclePath, 409, null, $cookies['peer']);
+request('GET', $vehiclePath, 403, null, $cookies['peer']);
 $db->exec('UPDATE users SET account_status = \'active\' WHERE user_id = ' . $managers['peer']);
 check((int) $db->query("SELECT registered_by FROM delivery_personnel WHERE user_id = $driverId")->fetchColumn() === $managers['a'], 'Registration history never changed');
 check((int) $db->query('SELECT COUNT(*) FROM vehicles')->fetchColumn() === 2, 'All vehicle records retained');

@@ -7,7 +7,10 @@ require __DIR__.'/../models/DeliveryModel.php';
 
 $fixture = week4Fixture();
 $db = getDbConnection();
-foreach (['week4_delivery_personnel_assignment','week6_operations'] as $migration)
+foreach (['week4_delivery_personnel_assignment',
+    'week5_complaint_classification.pending','week5_complaint_workflow.pending',
+    'week5_account_sanctions.pending','week5_sanction_status_compatibility.pending',
+    'week6_operations'] as $migration)
     $db->exec(file_get_contents(__DIR__."/../../schema/$migration.sql"));
 putenv('EQUIPIFY_MAIL_TRANSPORT=file');
 putenv('EQUIPIFY_MAIL_FROM=test@example.test');
@@ -39,6 +42,7 @@ $db->exec("INSERT INTO customers(user_id,billing_address) VALUES ($customer,'Tes
         VALUES ($customer,1,CURDATE(),CURDATE()+INTERVAL 1 DAY,'platform_delivery','platform_return',
         'Site','Colombo','Test','0771234567',100,200,200,'active')");
 check(!OperationsModel::maintenance($manager)['items'],'Unmapped request');
+rejects(fn()=>OperationsModel::mapDistrict(1,'Colomobo',false),422);
 OperationsModel::mapDistrict(1,'Colombo',false);
 check(!OperationsModel::complaints($manager),'Private complaint');
 OperationsModel::routeComplaint(1,0,1);
@@ -50,6 +54,8 @@ rejects(fn()=>OperationsModel::assign($manager,1,$tech,0),409);
 $db->exec("INSERT INTO maintenance_tech_categories(user_id,category_id) VALUES ($tech,1)");
 rejects(fn()=>OperationsModel::assign($other,1,$tech,0),404);
 check(OperationsModel::assign($manager,1,$tech,0)['mail_accepted'],'File email');
+$mail = glob(getenv('EQUIPIFY_MAIL_DIRECTORY').'/*.eml');
+check(count($mail)===1 && str_contains(file_get_contents($mail[0]),'To: maintenance_tech@week4.test'), 'Technician email captured');
 rejects(fn()=>OperationsModel::assign($manager,1,$tech,0),409);
 check(!OperationsModel::returns($other),'Foreign return');
 rejects(fn()=>OperationsModel::dispatch($other,1),409);
@@ -75,4 +81,13 @@ $db->exec("INSERT INTO maintenance_requests(requested_by,equipment_id,title) VAL
         delivery_district,onsite_contact_name,onsite_contact_phone,daily_rate_lkr,rental_fee_lkr,total_lkr,status)
         VALUES ($customer,1,CURDATE(),CURDATE()+INTERVAL 1 DAY,'platform_delivery','platform_return',
         'Site two','Colombo','Test','0771234567',100,200,200,'overdue')");
+// Keep an assignable trip and a reservation ready to start for the live board.
+week4Delivery($manager);
+$reservation = week4Delivery($manager);
+$tomorrow = new DateTimeImmutable('tomorrow 10:00', new DateTimeZone('Asia/Colombo'));
+DeliveryModel::assignPersonnel($manager, $reservation, $driver, $tomorrow->format('Y-m-d\TH:i'),
+    $tomorrow->modify('+1 hour')->format('Y-m-d\TH:i'), 0, $fixture['vehicles']['first']);
+$db->prepare('UPDATE deliveries SET scheduled_at=NOW()-INTERVAL 5 MINUTE,
+    scheduled_end_at=NOW()+INTERVAL 2 HOUR WHERE delivery_id=?')->execute([$reservation]);
+check(DeliveryModel::listing(1,1,10,'',['view'=>'active'])['total']===1,'Active reservation');
 echo "PASS operations on ".$fixture['database']."\n";

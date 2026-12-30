@@ -50,6 +50,10 @@ final class OperationsModel
         if ($remove) {
             self::query('DELETE FROM area_districts WHERE district=? AND area_id=?', [$district,$area]);
         } else {
+            // Keep legacy spellings removable, but only create routable mappings.
+            if (!in_array($district, AreaManagerModel::DISTRICTS, true)) {
+                throw new DomainException('Choose a listed district.', 422);
+            }
             $stmt = self::query('INSERT INTO area_districts (district,area_id)
                 SELECT ?,area_id FROM areas WHERE area_id=? AND is_active=1', [$district,$area]);
             if (!$stmt->rowCount()) throw new DomainException('Choose an active area.',409);

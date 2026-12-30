@@ -110,7 +110,7 @@ final class AdminDocumentController
         try { $decided=DocumentVerificationService::decide($doc, $status, (int)Auth::userId(),$reason); }
         catch (DomainException $e) { Response::error($e->getMessage(),$e->getCode()); }
         catch (PDOException $e) {
-            if(in_array((int)($e->errorInfo[1]??0),[1205,1213],true))Response::error('Concurrent review. Reload and retry.',409);
+            if(in_array((int)($e->errorInfo[1]??0),[1020,1205,1213],true))Response::error('Concurrent review. Reload and retry.',409);
             throw $e;
         }
         if (!$decided) {

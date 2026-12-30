@@ -11,6 +11,11 @@ final class DeliveryModel
     public static function staffActivity(int $areaId, int $personnelId): array
     {
         $db=getDbConnection();
+        // Staff registration predates the optional delivery migrations.
+        if (!$db->query("SHOW TABLES LIKE 'deliveries'")->fetchColumn()
+            || !$db->query("SHOW COLUMNS FROM deliveries LIKE 'delivery_personnel_id'")->fetch()) {
+            return ['available'=>false];
+        }
         $summary=$db->prepare('SELECT status, COUNT(*) AS total FROM deliveries WHERE area_id=? AND delivery_personnel_id=? GROUP BY status');
         $summary->execute([$areaId,$personnelId]);$counts=[];
         foreach(['pending','assigned','in_transit','delivered','cancelled','failed'] as $state)$counts[$state]=0;
@@ -420,7 +425,20 @@ final class DeliveryModel
 
     private static function transaction(callable $action): array
     {
-        $db = getDbConnection(); $owns = !$db->inTransaction();
+        $db = getDbConnection();
+        $owns = !$db->inTransaction();
+        try {
+            return self::attempt($db, $owns, $action);
+        } catch (PDOException $e) {
+            // MariaDB snapshot isolation can reject a locking read after a wait.
+            // Recheck scope, version and overlaps once in a fresh transaction.
+            if (!$owns || $db->inTransaction() || (int)($e->errorInfo[1] ?? 0) !== 1020) throw $e;
+            return self::attempt($db, true, $action);
+        }
+    }
+
+    private static function attempt(PDO $db, bool $owns, callable $action): array
+    {
         if ($owns) $db->beginTransaction(); else $db->exec('SAVEPOINT delivery_assignment');
         try {
             $result = $action($db);
