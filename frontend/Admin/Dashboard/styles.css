@@ -139,44 +139,6 @@
   flex-shrink: 0;
 }
 
-/* ---------- Chart ---------- */
-.chart {
-  height: 220px;
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-sm);
-  padding-top: var(--space-md);
-}
-
-.bar-wrap {
-  flex: 1;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.bar {
-  width: 100%;
-  max-width: 42px;
-  background-color: var(--color-teal);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  min-height: 12px;
-}
-
-.bar-label {
-  font-size: 11px;
-  color: var(--color-on-surface-variant);
-}
-
-.bar-value {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--color-on-surface);
-}
-
 /* ---------- Progress ---------- */
 .progress-row {
   margin: var(--space-md) 0;
@@ -258,4 +220,86 @@
   color: var(--color-on-surface-variant);
   font-size: 12px;
   text-align: center;
+}
+
+/* ---------- Filter select ---------- */
+.filter-select {
+  appearance: none;
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  padding: 6px 30px 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b5f66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.filter-select:focus-visible {
+  outline: none;
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 2px rgba(0, 108, 78, 0.25);
+}
+
+/* ---------- The dashboard ---------- */
+#dashboardContent {
+  transition: opacity 0.15s ease;
+}
+#dashboardContent.is-loading {
+  opacity: 0.5;
+}
+.dashboard-heading {
+  margin-bottom: var(--space-md);
+}
+.dashboard-row {
+  margin-top: var(--space-lg);
+}
+.dashboard-chart {
+  margin-top: var(--space-md);
+}
+.dashboard-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+a.stat-card {
+  color: inherit;
+  transition: border-color 0.15s ease;
+}
+a.stat-card:hover,
+a.stat-card:focus-visible {
+  border-color: var(--color-teal);
+}
+.stat-card-body {
+  min-width: 0;
+}
+.stat-card-value {
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.progress-row .stat-card-trend {
+  margin-top: 6px;
+}
+
+/* One choice for everything below it. */
+.period-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-lg);
+  margin: var(--space-xl) 0 var(--space-md);
+}
+.period-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+/* An amount is much longer than a count. */
+.stat-card-value--money {
+  font-size: 22px;
 }

@@ -7,7 +7,7 @@
  * through the normal API, so the pages are written against real endpoints and
  * only the controller bodies change when the tables land.
  *
- *     $rows = Fixtures::forRole('complaints', Auth::role());
+ *     $rows = Fixtures::forRole('conversations', Auth::role());
  *
  * Timestamps are stored as offsets, not dates, so the demo data never goes
  * stale: a notification written "90 minutes ago" is still 90 minutes old next

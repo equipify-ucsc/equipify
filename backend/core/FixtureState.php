@@ -39,7 +39,7 @@ final class FixtureState
         $_SESSION[self::ROOT][self::owner()][$bucket][$key] = $value;
     }
 
-    /** Appends to a list-shaped bucket (sent messages, submitted complaints). */
+    /** Appends to a list-shaped bucket (sent messages). */
     public static function push(string $bucket, array $row): void
     {
         $_SESSION[self::ROOT][self::owner()][$bucket][] = $row;

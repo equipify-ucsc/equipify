@@ -1,6 +1,6 @@
 <?php
 /**
- * An area manager's delivery fleet: add, list, update and remove vehicles.
+ * The delivery fleet of an area: add, list, update and remove vehicles.
  *
  * A vehicle has no driver of its own. The area manager picks a vehicle and a
  * delivery person separately for each delivery, so this module only describes
@@ -8,8 +8,8 @@
  * (length × width, metres).
  *
  * Removing a vehicle hard-deletes it unless delivery history still points at
- * it, in which case it is retired instead (see destroy()). Each manager only
- * ever sees or touches the vehicles they added.
+ * it, in which case it is retired instead (see destroy()). The managers of an
+ * area share its vehicles; nobody sees or touches another area's.
  */
 
 declare(strict_types=1);

@@ -3,8 +3,8 @@
    Fleet table search/filter, stat cards, and add/edit/remove/restore vehicle
    actions wired to the API (vanilla JS, no dependencies).
 
-   The fleet is whatever GET /area-manager/vehicles returns for the signed-in
-   area manager. Vehicles have no driver of their own: a vehicle and a delivery
+   The fleet is whatever GET /area-manager/vehicles returns: every vehicle in the
+   signed-in manager's area. Vehicles have no driver of their own: a vehicle and a delivery
    person are assigned separately for each delivery. Removing a vehicle that
    has delivery history retires it instead of deleting it; the server decides
    which and says so in the response.

@@ -7,6 +7,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../models/NotificationModel.php';
+require_once __DIR__ . '/../services/DeliveryService.php';
 require_once __DIR__ . '/MessageController.php';
 
 final class NotificationController
@@ -49,9 +50,15 @@ final class NotificationController
      * GET /notifications/counts: the badges. "messages" is only there for the
      * roles whose messages come from this API; the other pages count their own
      * until messaging has its tables in use.
+     *
+     * Every open page asks for this twice a minute, so it is also where a late
+     * delivery is noticed by the people who work on them.
      */
     public static function counts(array $params = []): void
     {
+        if (in_array(Auth::role(), ['area_manager', 'delivery_personnel'], true)) {
+            DeliveryService::alertLate();
+        }
         $counts = ['notifications' => NotificationModel::countForUser((int) Auth::userId(), '', true)];
         if (in_array(Auth::role(), ['delivery_personnel', 'maintenance_tech'], true)) {
             $counts['messages'] = MessageController::unreadTotal();

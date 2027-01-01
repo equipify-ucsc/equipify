@@ -101,6 +101,9 @@ $router->add('GET',  '/area-manager/delivery-personnel', [DeliveryPersonnelContr
 $router->add('POST', '/area-manager/delivery-personnel', [DeliveryPersonnelController::class, 'store'], ['area_manager']);
 $router->add('GET',  '/area-manager/technicians',        [MaintenanceTechController::class, 'index'],   ['area_manager']);
 $router->add('POST', '/area-manager/technicians',        [MaintenanceTechController::class, 'store'],   ['area_manager']);
+$router->add('GET',  '/area-manager/staff/{id}',              [AreaStaffController::class, 'show'],               ['area_manager']);
+$router->add('GET',  '/area-manager/staff/{id}/photo',        [AreaStaffController::class, 'photo'],              ['area_manager']);
+$router->add('PUT',  '/area-manager/staff/{id}/availability', [AreaStaffController::class, 'updateAvailability'], ['area_manager']);
 
 // Area manager: delivery fleet. Removing a vehicle with delivery history
 // retires it instead of deleting it; restore brings it back.
@@ -263,7 +266,23 @@ $router->add('GET', '/notifications',        [NotificationController::class, 'in
 $router->add('PUT', '/notifications/read',   [NotificationController::class, 'markRead'], ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
 $router->add('GET', '/notifications/counts', [NotificationController::class, 'counts'],   ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
 
-// Messaging and complaints for the roles whose tables do not
+// Complaints: every role that can file one sees its own; admins work on all of them (Dishanthan)
+$router->add('GET',  '/complaints',               [ComplaintController::class, 'index'],    ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel']);
+$router->add('POST', '/complaints',               [ComplaintController::class, 'store'],    ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel']);
+$router->add('GET',  '/complaints/{id}/evidence', [ComplaintController::class, 'evidence'], ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel']);
+
+$router->add('GET',  '/admin/complaints',                 [AdminComplaintController::class, 'index'],        ['admin']);
+$router->add('GET',  '/admin/complaints/{id}',            [AdminComplaintController::class, 'show'],         ['admin']);
+$router->add('GET',  '/admin/complaints/{id}/evidence',   [AdminComplaintController::class, 'evidence'],     ['admin']);
+$router->add('PUT',  '/admin/complaints/{id}/assessment', [AdminComplaintController::class, 'assess'],       ['admin']);
+$router->add('POST', '/admin/complaints/{id}/status',     [AdminComplaintController::class, 'updateStatus'], ['admin']);
+$router->add('POST', '/admin/complaints/{id}/account',    [AdminComplaintController::class, 'actOnAccount'], ['admin']);
+
+// The dashboards of the admin and the area manager (Dishanthan)
+$router->add('GET', '/admin/dashboard',        [DashboardController::class, 'admin'], ['admin']);
+$router->add('GET', '/area-manager/dashboard', [DashboardController::class, 'area'],  ['area_manager']);
+
+// Messaging for the roles whose tables do not
 // exist yet. The rows come from backend/fixtures/*.json through the normal
 // API, so these pages are written against real endpoints — see the controllers.
 // Paths are role-neutral (like /profile above) because the resources are
@@ -275,8 +294,6 @@ $router->add('GET',  '/messages',             [MessageController::class, 'index'
 $router->add('POST', '/messages',             [MessageController::class, 'store'],              ['delivery_personnel', 'maintenance_tech']);
 $router->add('GET',  '/messaging/contacts',   [MessageController::class, 'contacts'],           ['delivery_personnel', 'maintenance_tech']);
 
-$router->add('GET',  '/complaints',           [ComplaintController::class, 'index'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
-$router->add('POST', '/complaints',           [ComplaintController::class, 'store'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
 
 // Delivery personnel: the trips assigned to them, and the ones they have finished (Vidmantha)
 $router->add('GET',  '/delivery-personnel/deliveries',             [DeliveryController::class, 'index'],        ['delivery_personnel']);

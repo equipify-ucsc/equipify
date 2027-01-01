@@ -163,12 +163,18 @@
           <select class="select-filter" id="complaintStatusFilter" aria-label="Filter by status">
             <option value="">All statuses</option>
           </select>
+          <select class="select-filter" id="complaintPriorityFilter" aria-label="Filter by priority">
+            <option value="">All priorities</option>
+          </select>
+          <select class="select-filter" id="complaintSeverityFilter" aria-label="Filter by severity">
+            <option value="">All severities</option>
+          </select>
           <span class="result-count" id="complaintCount"></span>
         </div>
         <div class="table-wrap">
           <table class="table" id="complaintsTable">
             <thead>
-              <tr><th>ID</th><th>Complainant</th><th aria-sort="none"><button class="th-sort" type="button" data-sort="role">Role <span class="icon" aria-hidden="true">unfold_more</span></button></th><th>Against</th><th>Category</th><th>Subject</th><th>Priority</th><th aria-sort="none"><button class="th-sort" type="button" data-sort="status">Status <span class="icon" aria-hidden="true">unfold_more</span></button></th><th>Reported</th><th>Action</th></tr>
+              <tr><th>ID</th><th>Complainant</th><th aria-sort="none"><button class="th-sort" type="button" data-sort="role">Role <span class="icon" aria-hidden="true">unfold_more</span></button></th><th>Against</th><th>Category</th><th>Subject</th><th>Priority</th><th>Severity</th><th aria-sort="none"><button class="th-sort" type="button" data-sort="status">Status <span class="icon" aria-hidden="true">unfold_more</span></button></th><th>Reported</th><th>Action</th></tr>
             </thead>
             <tbody></tbody>
           </table>
@@ -217,50 +223,79 @@
     </div>
   </main>
 
-  <!-- Complaint review modal (filled from the clicked row by script.js) -->
+  <!-- One complaint in full (filled from GET /admin/complaints/{id} by script.js) -->
   <div class="modal-backdrop" id="complaintModal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="complaintModalTitle">
+    <div class="modal modal--case" role="dialog" aria-modal="true" aria-labelledby="complaintModalTitle">
       <div class="modal-head">
-        <h3 class="type-headline-sm" id="complaintModalTitle">Complaint Review</h3>
+        <h3 class="type-headline-sm" id="complaintModalTitle">Complaint</h3>
         <button class="modal-close" type="button" data-modal-close aria-label="Close">
           <span class="icon icon-sm" aria-hidden="true">close</span>
         </button>
       </div>
-      <p class="modal-meta" id="complaintModalMeta"></p>
+      <p class="modal-meta" id="caseMeta"></p>
+
       <div class="modal-detail-card">
-        <strong id="complaintModalSubject"></strong>
-        <p id="complaintModalDetails"></p>
-        <p id="complaintModalAgainst"></p>
-        <p id="complaintModalResolution" hidden></p>
+        <strong id="caseSubject"></strong>
+        <p class="case-text" id="caseDetails"></p>
+        <p id="caseAgainst"></p>
+        <p id="caseEvidence"><a target="_blank" rel="noopener">View evidence</a></p>
+        <p class="case-text" id="caseResolution"></p>
       </div>
-      <div class="form-grid">
+
+      <section class="case-section" id="caseRelatedSection" aria-labelledby="caseRelatedTitle">
+        <h4 class="case-heading" id="caseRelatedTitle">Related work</h4>
+        <ul class="case-list" id="caseRelated"></ul>
+      </section>
+
+      <form class="case-section" id="assessForm" novalidate>
+        <h4 class="case-heading">Assessment <span class="case-hint">Only admins see this</span></h4>
+        <div class="case-row">
+          <div class="field">
+            <label class="field-label" for="casePriority">Priority</label>
+            <select class="input-standard" id="casePriority"></select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="caseSeverity">Severity</label>
+            <select class="input-standard" id="caseSeverity"><option value="">Not assessed</option></select>
+          </div>
+          <button class="btn-outline" type="submit">Save</button>
+        </div>
+      </form>
+
+      <section class="case-section" aria-labelledby="caseDecisionTitle">
+        <h4 class="case-heading" id="caseDecisionTitle">Decision</h4>
         <div class="field">
-          <label class="field-label" for="complaintPriority">Priority</label>
-          <select class="input-standard" id="complaintPriority">
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
+          <label class="field-label" for="caseNote">Note</label>
+          <textarea class="input-standard" id="caseNote" rows="3" maxlength="1000" aria-describedby="caseNoteHint"></textarea>
+          <span class="case-hint" id="caseNoteHint">Needed to escalate, resolve or dismiss. The complainant reads it only when you resolve or dismiss.</span>
         </div>
-        <div class="field">
-          <label class="field-label" for="complaintStatusNow">Current status</label>
-          <input class="input-standard" id="complaintStatusNow" disabled>
-        </div>
-        <div class="field field--full">
-          <label class="field-label" for="complaintNote">Resolution note (shown to the complainant)</label>
-          <textarea class="input-standard" id="complaintNote" rows="3" maxlength="500" placeholder="Required when resolving or dismissing"></textarea>
-        </div>
-      </div>
-      <p class="field-error" id="complaintModalError" role="alert" hidden style="color:#b3261e;margin:12px 0 0;"></p>
-      <div class="modal-actions" style="margin-top: 20px;">
-        <button class="btn-outline" type="button" data-complaint-action="save">Save priority</button>
-        <button class="btn-solid" type="button" data-complaint-action="under_review">Mark Under Review</button>
-        <button class="btn-danger" type="button" data-complaint-action="dismissed">Dismiss</button>
-        <button class="btn-primary" type="button" data-complaint-action="resolved">Resolve</button>
-      </div>
+        <div class="modal-actions" id="caseActions"></div>
+      </section>
+
+      <section class="case-section" id="caseAccountSection" aria-labelledby="caseAccountTitle">
+        <h4 class="case-heading" id="caseAccountTitle">Account complained about</h4>
+        <p class="case-account" id="caseAccount"></p>
+        <form class="case-row" id="accountForm" novalidate>
+          <div class="field">
+            <label class="field-label" for="accountStatus">Change to</label>
+            <select class="input-standard" id="accountStatus"></select>
+          </div>
+          <div class="field case-grow">
+            <label class="field-label" for="accountReason">Reason</label>
+            <input class="input-standard" id="accountReason" maxlength="255">
+          </div>
+          <button class="btn-danger" type="submit">Apply</button>
+        </form>
+      </section>
+
+      <p class="case-error" id="caseError" role="alert" hidden></p>
+
+      <section class="case-section" aria-labelledby="caseHistoryTitle">
+        <h4 class="case-heading" id="caseHistoryTitle">History</h4>
+        <ol class="case-list" id="caseHistory"></ol>
+      </section>
     </div>
   </div>
-
   <!-- Change account status modal (wired by shared/account-status.js) -->
   <div class="modal-backdrop" id="statusModal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="statusModalTitle">
@@ -304,8 +339,8 @@
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/list.js"></script>
-  <script src="../../shared/complaints-mock.js"></script>
+  <script src="../../shared/complaints-api.js?v=2"></script>
   <script src="../../shared/account-status.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="script.js?v=3"></script>
 </body>
 </html>

@@ -10,8 +10,17 @@ require_once __DIR__ . '/../config/db_config.php';
 final class DeliveryPersonnelModel
 {
     /**
-     * Inserts the subtype row. Does not manage a transaction: the caller (a
-     * service) wraps this with the `users` insert.
+     * Whose staff a query may see (schema/065): everybody in the manager's area,
+     * and the ones they registered who are not in an area yet.
+     */
+    private const OF_MANAGER =
+        'JOIN area_managers am ON am.user_id = ?
+                              AND (dp.area_id = am.area_id OR (dp.area_id IS NULL AND dp.registered_by = am.user_id))';
+
+    /**
+     * Inserts the subtype row, in the area of the manager who registers them. Does
+     * not manage a transaction: the caller (a service) wraps this with the `users`
+     * insert.
      *
      * @param array{driving_license_no:string,license_class:string,license_expiry:string} $d
      */
@@ -19,12 +28,14 @@ final class DeliveryPersonnelModel
     {
         $stmt = getDbConnection()->prepare(
             'INSERT INTO delivery_personnel
-                 (user_id, registered_by, driving_license_no, license_class, license_expiry)
-             VALUES (:user_id, :registered_by, :license_no, :license_class, :license_expiry)'
+                 (user_id, registered_by, area_id, driving_license_no, license_class, license_expiry)
+             VALUES (:user_id, :registered_by, (SELECT area_id FROM area_managers WHERE user_id = :manager_id),
+                     :license_no, :license_class, :license_expiry)'
         );
         $stmt->execute([
             ':user_id'        => $userId,
             ':registered_by'  => $registeredBy,
+            ':manager_id'     => $registeredBy,
             ':license_no'     => $d['driving_license_no'],
             ':license_class'  => $d['license_class'],
             ':license_expiry' => $d['license_expiry'],
@@ -41,8 +52,8 @@ final class DeliveryPersonnelModel
     }
 
     /**
-     * The roster of one area manager only — an area manager never sees another
-     * region's personnel.
+     * The roster of one area manager: an area manager never sees another area's
+     * personnel.
      *
      * @return array<int,array<string,mixed>>
      */
@@ -53,12 +64,49 @@ final class DeliveryPersonnelModel
                     dp.driving_license_no, dp.license_class, dp.license_expiry,
                     dp.availability_status, u.account_status, u.created_at
                FROM delivery_personnel dp
+               ' . self::OF_MANAGER . '
                JOIN users u ON u.user_id = dp.user_id
-              WHERE dp.registered_by = :manager_id
               ORDER BY u.created_at DESC'
         );
-        $stmt->execute([':manager_id' => $areaManagerId]);
+        $stmt->execute([$areaManagerId]);
         return $stmt->fetchAll();
+    }
+
+    /**
+     * One person of that roster, with their area and who registered them. The
+     * `users` part comes from UserModel::findAccount.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function findForManager(int $userId, int $areaManagerId): ?array
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT dp.driving_license_no, dp.license_class, dp.license_expiry, dp.availability_status,
+                    dp.bio, dp.years_experience, dp.vehicle_type, dp.avg_rating, dp.rating_count,
+                    a.name AS area_name, r.full_name AS registered_by_name
+               FROM delivery_personnel dp
+               ' . self::OF_MANAGER . '
+               JOIN users r      ON r.user_id = dp.registered_by
+               LEFT JOIN areas a ON a.area_id = dp.area_id
+              WHERE dp.user_id = ?'
+        );
+        $stmt->execute([$areaManagerId, $userId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** Puts the people this manager registered before they had an area into this one. */
+    public static function placeInArea(int $areaManagerId, int $areaId): void
+    {
+        getDbConnection()->prepare('UPDATE delivery_personnel SET area_id = ? WHERE registered_by = ? AND area_id IS NULL')
+            ->execute([$areaId, $areaManagerId]);
+    }
+
+    /** Use DeliveryService::setAvailability, which checks their trips first. */
+    public static function setAvailability(int $userId, string $status): void
+    {
+        getDbConnection()->prepare('UPDATE delivery_personnel SET availability_status = ? WHERE user_id = ?')
+            ->execute([$status, $userId]);
     }
 
     /**

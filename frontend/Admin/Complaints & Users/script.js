@@ -3,16 +3,16 @@
    Two paged lists, each with search, Role and Status filters and sortable
    Role / Status headers:
 
-     Complaints       every complaint filed on the platform. UI only for now:
-                      read from shared/complaints-mock.js (the same store the
-                      role's Complaints pages write to). Review opens a modal
-                      to set the priority and mark it under review, resolved
-                      or dismissed.
+     Complaints       every complaint filed on the platform, from
+                      GET /admin/complaints. Opening one shows the whole case:
+                      assess it, decide on it, and suspend or ban the account
+                      complained about. A notification links here with
+                      ?complaint=<complaint_id>.
      Platform users   every non-admin account, live from GET /admin/users;
                       Change status goes through shared/account-status.js
                       (POST /admin/users/{id}/status).
 
-   Needs shared/api.js, shared/list.js, shared/complaints-mock.js and
+   Needs shared/api.js, shared/list.js, shared/complaints-api.js and
    shared/account-status.js. Rows are built with createElement/textContent.
    ========================================================================== */
 
@@ -127,146 +127,250 @@
   }
 
   // ======================================================================
-  // Complaints (UI only: shared/complaints-mock.js)
+  // Complaints: GET /admin/complaints
   // ======================================================================
   var complaintsTable = document.getElementById('complaintsTable');
-  var complaintStatusFilter = document.getElementById('complaintStatusFilter');
-  var complaintCategoryFilter = document.getElementById('complaintCategoryFilter');
 
-  Object.keys(C.STATUSES).forEach(function (key) {
-    complaintStatusFilter.appendChild(option(key, C.STATUSES[key].label));
-  });
-  C.CATEGORIES.forEach(function (c) {
-    complaintCategoryFilter.appendChild(option(c.value, c.label));
-  });
+  function fillOptions(select, choices) {
+    Object.keys(choices).forEach(function (key) { select.appendChild(option(key, choices[key].label)); });
+    return select;
+  }
+
+  var categoryFilter = document.getElementById('complaintCategoryFilter');
+  C.CATEGORIES.forEach(function (c) { categoryFilter.appendChild(option(c.value, c.label)); });
 
   var complaintList = EquipifyList.create({
-    source: C.adminList,
+    endpoint: '/admin/complaints',
     container: complaintsTable.querySelector('tbody'),
     searchInput: document.getElementById('complaintSearch'),
     filters: {
       role: document.getElementById('complaintRoleFilter'),
-      category: complaintCategoryFilter,
-      status: complaintStatusFilter
+      category: categoryFilter,
+      status: fillOptions(document.getElementById('complaintStatusFilter'), C.STATUSES),
+      priority: fillOptions(document.getElementById('complaintPriorityFilter'), C.PRIORITIES),
+      severity: fillOptions(document.getElementById('complaintSeverityFilter'), C.SEVERITIES)
     },
     pager: document.getElementById('complaintPager'),
     countLabel: document.getElementById('complaintCount'),
     perPage: 10,
-    columns: 10,
+    columns: 11,
     emptyMessage: 'No complaints match these filters.',
     renderItem: complaintRow
   });
   wireSortHeaders(complaintsTable, function () { return complaintList; });
 
+  function badgeCell(entry) {
+    var cell = el('td');
+    if (entry) cell.appendChild(badge(entry.tone, entry.label));
+    else cell.appendChild(el('span', 'cell-muted', 'Not assessed'));
+    return cell;
+  }
+
   function complaintRow(c) {
     var tr = document.createElement('tr');
     tr.appendChild(td(c.reference));
     tr.appendChild(twoLineCell(c.complainant_name));
-    tr.appendChild(td(C.ROLE_LABELS[c.complainant_role] || c.complainant_role));
+    tr.appendChild(td(C.ROLE_LABELS[c.complainant_role]));
     tr.appendChild(twoLineCell(c.against_name,
-      (C.ROLE_LABELS[c.against_role] || c.against_role) + (c.related_ref ? ' · ' + c.related_ref : '')));
+      C.ROLE_LABELS[c.against_role] + (c.related_ref ? ' · ' + c.related_ref : '')));
     tr.appendChild(td(C.categoryLabel(c.category)));
     tr.appendChild(td(c.subject));
-
-    var priority = el('td');
-    var p = C.PRIORITIES[c.priority] || C.PRIORITIES.medium;
-    priority.appendChild(badge(p.tone, p.label));
-    tr.appendChild(priority);
-
-    var status = el('td');
-    var s = C.STATUSES[c.status] || { tone: 'draft', label: c.status };
-    status.appendChild(badge(s.tone, s.label));
-    tr.appendChild(status);
-
+    tr.appendChild(badgeCell(C.PRIORITIES[c.priority]));
+    tr.appendChild(badgeCell(C.SEVERITIES[c.severity]));
+    tr.appendChild(badgeCell(C.STATUSES[c.status]));
     tr.appendChild(td(formatDate(c.submitted_at)));
 
     var action = el('td');
-    var open = c.status === 'submitted' || c.status === 'under_review';
-    var btn = el('button', 'btn-outline btn-sm', open ? 'Review' : 'View');
+    var closed = c.status === 'resolved' || c.status === 'dismissed';
+    var btn = el('button', 'btn-outline btn-sm', closed ? 'View' : 'Review');
     btn.type = 'button';
-    btn.addEventListener('click', function () { openComplaint(c); });
+    btn.addEventListener('click', function () { openCase(c.complaint_id); });
     action.appendChild(btn);
     tr.appendChild(action);
     return tr;
   }
 
-  // ---------- Complaint review modal ----------
+  // ---------- One case ----------
   var complaintModal = document.getElementById('complaintModal');
-  var modalError = document.getElementById('complaintModalError');
-  var priorityInput = document.getElementById('complaintPriority');
-  var noteInput = document.getElementById('complaintNote');
-  var current = null;
+  var assessForm = document.getElementById('assessForm');
+  var accountForm = document.getElementById('accountForm');
+  var priorityInput = fillOptions(document.getElementById('casePriority'), C.PRIORITIES);
+  var severityInput = fillOptions(document.getElementById('caseSeverity'), C.SEVERITIES);
+  var noteInput = document.getElementById('caseNote');
+  var accountStatusInput = document.getElementById('accountStatus');
+  var reasonInput = document.getElementById('accountReason');
+  var caseError = document.getElementById('caseError');
+  var currentId = null;
 
-  function setText(id, text) {
-    document.getElementById(id).textContent = text;
-  }
-
-  function openComplaint(c) {
-    current = c;
-    modalError.hidden = true;
-    setText('complaintModalMeta', c.reference + ' · ' + c.complainant_name + ' (' +
-      (C.ROLE_LABELS[c.complainant_role] || c.complainant_role) + ') · ' + formatDate(c.submitted_at));
-    setText('complaintModalSubject', c.subject + ' — ' + C.categoryLabel(c.category));
-    setText('complaintModalDetails', c.details);
-    setText('complaintModalAgainst', 'Against: ' + c.against_name + ' (' +
-      (C.ROLE_LABELS[c.against_role] || c.against_role) + ')' + (c.related_ref ? ' · ' + c.related_ref : ''));
-
-    var resolution = document.getElementById('complaintModalResolution');
-    resolution.hidden = !c.resolution;
-    resolution.textContent = c.resolution ? 'Resolution: ' + c.resolution : '';
-
-    priorityInput.value = c.priority;
-    document.getElementById('complaintStatusNow').value = (C.STATUSES[c.status] || {}).label || c.status;
-    noteInput.value = '';
-
-    // A closed complaint can still be re-prioritised or re-opened for review,
-    // but not closed a second time.
-    var closed = c.status === 'resolved' || c.status === 'dismissed';
-    complaintModal.querySelectorAll('[data-complaint-action]').forEach(function (btn) {
-      var action = btn.dataset.complaintAction;
-      btn.hidden = (closed && (action === 'resolved' || action === 'dismissed'))
-        || (action === 'under_review' && c.status === 'under_review');
-    });
-
-    complaintModal.classList.add('is-open');
-  }
-
-  var ACTION_MESSAGES = {
-    save: 'Priority saved.',
-    under_review: 'Complaint marked under review.',
-    resolved: 'Complaint resolved.',
-    dismissed: 'Complaint dismissed.'
+  // status -> [button, its style, the toast]
+  var DECISIONS = {
+    under_review: ['Mark under review', 'btn-solid', 'Complaint marked under review.'],
+    escalated: ['Escalate', 'btn-outline', 'Complaint escalated.'],
+    dismissed: ['Dismiss', 'btn-danger', 'Complaint dismissed.'],
+    resolved: ['Resolve', 'btn-primary', 'Complaint resolved.']
+  };
+  var ACTIONS = {
+    submitted: 'Complaint submitted',
+    assessed: 'Assessment changed',
+    note: 'Note added',
+    contacted: 'Parties contacted',
+    account_actioned: 'Account changed'
   };
 
-  complaintModal.querySelectorAll('[data-complaint-action]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      if (!current) return;
-      var action = btn.dataset.complaintAction;
-      var note = noteInput.value.trim();
-      if ((action === 'resolved' || action === 'dismissed') && !note) {
-        modalError.textContent = 'Add a resolution note so the complainant knows the outcome.';
-        modalError.hidden = false;
-        noteInput.focus();
+  function $(id) { return document.getElementById(id); }
+
+  function dateTime(value) {
+    var parsed = new Date(String(value).replace(' ', 'T'));
+    return formatDate(value) + ', ' + parsed.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function words(status) {
+    return status.replace(/_/g, ' ');
+  }
+
+  function showCaseError(text) {
+    caseError.textContent = text;
+    caseError.hidden = !text;
+    if (text) caseError.scrollIntoView({ block: 'nearest' });
+  }
+
+  function openCase(id) {
+    EquipifyApi.get('/admin/complaints/' + encodeURIComponent(id)).then(function (res) {
+      if (!res.ok) {
+        window.showToast(res.error);
         return;
       }
-
-      C.update(current.reference, {
-        status: action === 'save' ? '' : action,
-        priority: priorityInput.value,
-        resolution: note
-      }).then(function (res) {
-        if (!res.ok) {
-          modalError.textContent = res.error;
-          modalError.hidden = false;
-          return;
-        }
-        closeModal(complaintModal);
-        window.showToast(ACTION_MESSAGES[action]);
-        complaintList.reload();
-      });
+      noteInput.value = '';
+      reasonInput.value = '';
+      renderCase(res.data);
+      complaintModal.classList.add('is-open');
+      complaintModal.querySelector('.modal').scrollTop = 0;
     });
+  }
+
+  function renderCase(c) {
+    currentId = c.complaint_id;
+    showCaseError('');
+    $('complaintModalTitle').textContent = c.reference + ' · ' + C.STATUSES[c.status].label;
+    $('caseMeta').textContent = c.complainant_name + ' (' + C.ROLE_LABELS[c.complainant_role] + ') · ' +
+      c.complainant_email + ' · ' + dateTime(c.submitted_at) + (c.handled_by ? ' · Handled by ' + c.handled_by : '');
+    $('caseSubject').textContent = c.subject + ' · ' + C.categoryLabel(c.category);
+    $('caseDetails').textContent = c.details;
+    $('caseAgainst').textContent = 'Against: ' + c.against_name + ' (' + C.ROLE_LABELS[c.against_role] + ')' +
+      (c.related_ref ? ' · ' + c.related_ref : '');
+    $('caseEvidence').hidden = !c.has_evidence;
+    $('caseEvidence').firstElementChild.href = EquipifyApi.url('/admin/complaints/' + c.complaint_id + '/evidence');
+    $('caseResolution').hidden = !c.resolution;
+    $('caseResolution').textContent = c.resolution ? 'Outcome: ' + c.resolution : '';
+
+    $('caseRelatedSection').hidden = !c.related.length;
+    $('caseRelated').textContent = '';
+    c.related.forEach(function (work) {
+      var item = el('li');
+      item.appendChild(el('strong', null, work.reference));
+      item.appendChild(document.createTextNode(' ' + work.title + ' · ' + words(work.status)));
+      $('caseRelated').appendChild(item);
+    });
+
+    priorityInput.value = c.priority;
+    severityInput.value = c.severity || '';
+
+    $('caseActions').textContent = '';
+    Object.keys(DECISIONS).forEach(function (status) {
+      if (c.next_statuses.indexOf(status) === -1) return;
+      var closed = c.status === 'resolved' || c.status === 'dismissed';
+      var btn = el('button', DECISIONS[status][1], closed ? 'Open again' : DECISIONS[status][0]);
+      btn.type = 'button';
+      btn.addEventListener('click', function () { decide(status); });
+      $('caseActions').appendChild(btn);
+    });
+
+    renderAccount(c);
+
+    $('caseHistory').textContent = '';
+    c.history.forEach(function (entry) {
+      var item = el('li');
+      item.appendChild(el('strong', null, entry.action_type === 'status_changed'
+        ? C.STATUSES[entry.from_status].label + ' → ' + C.STATUSES[entry.to_status].label
+        : ACTIONS[entry.action_type]));
+      item.appendChild(el('span', 'cell-muted', entry.actor_name + ' · ' + dateTime(entry.created_at)));
+      if (entry.note) item.appendChild(el('p', 'case-text', entry.note));
+      $('caseHistory').appendChild(item);
+    });
+  }
+
+  function renderAccount(c) {
+    var line = $('caseAccount');
+    line.textContent = '';
+    accountForm.hidden = !c.sanctions.length;
+    if (!c.target) {
+      line.textContent = 'Not matched to an account, because the complaint has no reference that names one. ' +
+        'You can still look them up under Platform users on this page.';
+      return;
+    }
+    line.appendChild(el('strong', null, c.target.name));
+    line.appendChild(document.createTextNode(' ' + c.target.email + ' '));
+    line.appendChild(EquipifyAccountStatus.badge(c.target.account_status));
+    if (c.status === 'submitted') {
+      line.appendChild(el('span', 'case-hint', 'Mark the complaint under review first to change this account.'));
+    }
+    accountStatusInput.textContent = '';
+    c.sanctions.forEach(function (status) {
+      accountStatusInput.appendChild(option(status, EquipifyAccountStatus.label(status)));
+    });
+  }
+
+  /** Sends one change, then shows the case as it is now and refreshes the lists behind it. */
+  function saveCase(method, path, body, message, onSaved) {
+    var buttons = complaintModal.querySelectorAll('.modal-actions button, form button');
+    buttons.forEach(function (btn) { btn.disabled = true; });
+    showCaseError('');
+    EquipifyApi.request(method, '/admin/complaints/' + currentId + path, body).then(function (res) {
+      buttons.forEach(function (btn) { btn.disabled = false; });
+      if (!res.ok) {
+        var details = Object.keys(res.fields).map(function (key) { return res.fields[key]; });
+        showCaseError(details.length ? details.join(' ') : res.error);
+        return;
+      }
+      if (onSaved) onSaved();
+      renderCase(res.data);
+      window.showToast(message);
+      complaintList.reload();
+    });
+  }
+
+  function decide(status) {
+    var note = noteInput.value.trim();
+    if (status !== 'under_review' && !note) {
+      showCaseError('Write a note first.');
+      noteInput.focus();
+      return;
+    }
+    saveCase('POST', '/status', { status: status, note: note }, DECISIONS[status][2], function () { noteInput.value = ''; });
+  }
+
+  assessForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    saveCase('PUT', '/assessment', { priority: priorityInput.value, severity: severityInput.value || null }, 'Assessment saved.');
   });
 
+  accountForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    var status = accountStatusInput.value;
+    if (!reasonInput.value.trim()) {
+      showCaseError('Give a reason for changing this account.');
+      reasonInput.focus();
+      return;
+    }
+    saveCase('POST', '/account', { status: status, reason: reasonInput.value },
+      'The account is now ' + EquipifyAccountStatus.label(status).toLowerCase() + '.', function () {
+        reasonInput.value = '';
+        userList.reload();
+      });
+  });
+
+  var linked = new URLSearchParams(window.location.search).get('complaint') || '';
+  if (/^[1-9]\d*$/.test(linked)) openCase(linked);
   // ======================================================================
   // Platform users (real: GET /admin/users)
   // ======================================================================

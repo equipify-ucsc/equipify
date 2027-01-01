@@ -99,8 +99,19 @@
     return tr;
   }
 
+  /** The cards above the list. An account that is not active cannot be given work. */
+  function renderCounts(technicians) {
+    var available = technicians.filter(function (one) {
+      return one.account_status === 'active' && one.availability_status === 'available';
+    }).length;
+    document.getElementById('statAvailable').textContent = available;
+    document.getElementById('statUnavailable').textContent = technicians.length - available;
+    document.getElementById('statTotal').textContent = technicians.length;
+  }
+
   function renderTechnicians(technicians) {
     tableBody.textContent = '';
+    renderCounts(technicians);
     if (technicians.length === 0) {
       tableBody.appendChild(messageRow('No maintenance technicians registered yet.'));
       return;
@@ -130,13 +141,11 @@
       var actions = document.createElement('td');
       var wrap = document.createElement('div');
       wrap.className = 'row-actions';
-      var view = document.createElement('button');
+      var view = document.createElement('a');
       view.className = 'btn-outline btn-sm';
-      view.type = 'button';
+      view.href = '../Staff Profile/index.html?staff=' + t.user_id;
       view.textContent = 'View';
-      view.addEventListener('click', function () {
-        window.showToast(t.full_name + ' — profile view is coming soon.');
-      });
+      view.setAttribute('aria-label', 'View ' + t.full_name);
       wrap.appendChild(view);
       actions.appendChild(wrap);
       tr.appendChild(actions);

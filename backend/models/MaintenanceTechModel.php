@@ -10,8 +10,17 @@ require_once __DIR__ . '/../config/db_config.php';
 final class MaintenanceTechModel
 {
     /**
-     * Inserts the subtype row. Does not manage a transaction: the caller (a
-     * service) wraps this with the `users` insert.
+     * Whose staff a query may see (schema/065): everybody in the manager's area,
+     * and the ones they registered who are not in an area yet.
+     */
+    private const OF_MANAGER =
+        'JOIN area_managers am ON am.user_id = ?
+                              AND (mt.area_id = am.area_id OR (mt.area_id IS NULL AND mt.registered_by = am.user_id))';
+
+    /**
+     * Inserts the subtype row, in the area of the manager who registers them. Does
+     * not manage a transaction: the caller (a service) wraps this with the `users`
+     * insert.
      *
      * @param array{specialization:string,years_experience:?int} $t
      */
@@ -19,12 +28,14 @@ final class MaintenanceTechModel
     {
         $stmt = getDbConnection()->prepare(
             'INSERT INTO maintenance_techs
-                 (user_id, registered_by, specialization, years_experience)
-             VALUES (:user_id, :registered_by, :specialization, :years_experience)'
+                 (user_id, registered_by, area_id, specialization, years_experience)
+             VALUES (:user_id, :registered_by, (SELECT area_id FROM area_managers WHERE user_id = :manager_id),
+                     :specialization, :years_experience)'
         );
         $stmt->execute([
             ':user_id'          => $userId,
             ':registered_by'    => $registeredBy,
+            ':manager_id'       => $registeredBy,
             ':specialization'   => $t['specialization'],
             ':years_experience' => $t['years_experience'],
         ]);
@@ -48,8 +59,8 @@ final class MaintenanceTechModel
     }
 
     /**
-     * The roster of one area manager only — an area manager never sees another
-     * region's technicians.
+     * The roster of one area manager: an area manager never sees another area's
+     * technicians.
      *
      * @return array<int,array<string,mixed>>
      */
@@ -60,12 +71,61 @@ final class MaintenanceTechModel
                     mt.specialization, mt.years_experience, mt.availability_status,
                     u.account_status, u.created_at
                FROM maintenance_techs mt
+               ' . self::OF_MANAGER . '
                JOIN users u ON u.user_id = mt.user_id
-              WHERE mt.registered_by = :manager_id
               ORDER BY u.created_at DESC'
         );
-        $stmt->execute([':manager_id' => $areaManagerId]);
+        $stmt->execute([$areaManagerId]);
         return $stmt->fetchAll();
+    }
+
+    /**
+     * One technician of that roster, with their area and who registered them. The
+     * `users` part comes from UserModel::findAccount.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function findForManager(int $userId, int $areaManagerId): ?array
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT mt.bio, mt.years_experience, mt.availability_status,
+                    a.name AS area_name, r.full_name AS registered_by_name
+               FROM maintenance_techs mt
+               ' . self::OF_MANAGER . '
+               JOIN users r      ON r.user_id = mt.registered_by
+               LEFT JOIN areas a ON a.area_id = mt.area_id
+              WHERE mt.user_id = ?'
+        );
+        $stmt->execute([$areaManagerId, $userId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** The equipment categories the technician services. @return string[] */
+    public static function categoryNames(int $userId): array
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT c.name
+               FROM maintenance_tech_categories tc
+               JOIN equipment_categories c ON c.category_id = tc.category_id
+              WHERE tc.user_id = ?
+              ORDER BY c.name'
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /** Puts the technicians this manager registered before they had an area into this one. */
+    public static function placeInArea(int $areaManagerId, int $areaId): void
+    {
+        getDbConnection()->prepare('UPDATE maintenance_techs SET area_id = ? WHERE registered_by = ? AND area_id IS NULL')
+            ->execute([$areaId, $areaManagerId]);
+    }
+
+    public static function setAvailability(int $userId, string $status): void
+    {
+        getDbConnection()->prepare('UPDATE maintenance_techs SET availability_status = ? WHERE user_id = ?')
+            ->execute([$status, $userId]);
     }
 
     /** The subtype row for a profile page (the `users` part comes from UserModel::findAccount). */

@@ -59,7 +59,8 @@
     var state = {
       page: 1,
       perPage: options.perPage || 10,
-      q: '',
+      // What is already in the box: from a link, or kept by the browser on a reload.
+      q: options.searchInput ? options.searchInput.value.trim() : '',
       filters: {},
       extra: options.extraParams || {}
     };

@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
+<link rel="stylesheet" href="../../shared/charts.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-require-auth="area_manager" data-login-url="../Login/index.html">
@@ -141,7 +142,7 @@
       <div class="page-head">
         <div>
           <h1 class="type-headline-lg page-title">Area Manager Dashboard</h1>
-          <p class="type-body-md page-subtitle">Regional overview for <span data-user-district></span> Region — personnel, fleet, assignments, and complaints.</p>
+          <p class="type-body-md page-subtitle" id="areaName">Your area at a glance.</p>
         </div>
         <div class="page-head-actions">
           <button class="btn-outline" type="button" id="refreshBtn">
@@ -151,104 +152,91 @@
         </div>
       </div>
 
-      <!-- Stat cards -->
-      <div class="admin-grid admin-grid--4">
-        <div class="card stat-card">
+      <!-- Shown when an admin has not given this manager an area yet -->
+      <p class="area-note" id="areaNote" hidden>You do not have an area yet, so no deliveries reach you. Ask an admin to give you one.</p>
+
+      <p class="card" id="dashboardStatus" role="status">Loading…</p>
+
+      <div id="dashboardContent" hidden>
+      <h2 class="type-headline-sm dashboard-heading">Right now</h2>
+      <div class="admin-grid admin-grid--5">
+        <a class="card stat-card" href="../Delivery Assignments/index.html">
           <div class="stat-card-body">
-            <p class="stat-card-label">Active Deliveries</p>
-            <h3 class="stat-card-value">28</h3>
+            <p class="stat-card-label">Deliveries today</p>
+            <p class="stat-card-value" id="todayTrips"></p>
+            <p class="stat-card-trend">Planned for today</p>
+          </div>
+          <div class="stat-card-icon"><span class="icon" aria-hidden="true">today</span></div>
+        </a>
+        <a class="card stat-card" href="../Delivery Assignments/index.html">
+          <div class="stat-card-body">
+            <p class="stat-card-label">Active</p>
+            <p class="stat-card-value" id="activeTrips"></p>
+            <p class="stat-card-trend">Assigned or on the way</p>
           </div>
           <div class="stat-card-icon"><span class="icon" aria-hidden="true">local_shipping</span></div>
-        </div>
-        <div class="card stat-card">
+        </a>
+        <a class="card stat-card" href="../Delivery Assignments/index.html">
           <div class="stat-card-body">
-            <p class="stat-card-label">Pending Delivery Requests</p>
-            <h3 class="stat-card-value">12</h3>
+            <p class="stat-card-label">Late</p>
+            <p class="stat-card-value" id="lateTrips"></p>
+            <p class="stat-card-trend">Past their planned time</p>
+          </div>
+          <div class="stat-card-icon"><span class="icon" aria-hidden="true">schedule</span></div>
+        </a>
+        <a class="card stat-card" href="../Delivery Assignments/index.html?status=pending">
+          <div class="stat-card-body">
+            <p class="stat-card-label">To assign</p>
+            <p class="stat-card-value" id="pendingTrips"></p>
+            <p class="stat-card-trend">Waiting for a driver</p>
           </div>
           <div class="stat-card-icon"><span class="icon" aria-hidden="true">assignment_ind</span></div>
-        </div>
-        <div class="card stat-card">
+        </a>
+        <a class="card stat-card" href="../Delivery Assignments/index.html?status=failed">
           <div class="stat-card-body">
-            <p class="stat-card-label">Pending Maintenance Requests</p>
-            <h3 class="stat-card-value">7</h3>
+            <p class="stat-card-label">Failed</p>
+            <p class="stat-card-value" id="failedTrips"></p>
+            <p class="stat-card-trend">To plan again</p>
           </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">engineering</span></div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Delivery Personnel</p>
-            <h3 class="stat-card-value">34</h3>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">local_shipping</span></div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Maintenance Technicians</p>
-            <h3 class="stat-card-value">19</h3>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">build</span></div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Vehicles</p>
-            <h3 class="stat-card-value">21</h3>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">directions_car</span></div>
-        </div>
-        <div class="card stat-card">
-          <div class="stat-card-body">
-            <p class="stat-card-label">Open Complaints</p>
-            <h3 class="stat-card-value">5</h3>
-          </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">flag</span></div>
-        </div>
+          <div class="stat-card-icon"><span class="icon" aria-hidden="true">error</span></div>
+        </a>
       </div>
 
-      <!-- Summary widgets -->
-      <div class="admin-grid admin-grid--2" style="margin-top: 18px;">
-        <div class="card">
-          <div class="section-title">
-            <h3 class="type-headline-sm">Delivery activity</h3>
-            <select class="filter-select" id="deliveryActivityFilter" aria-label="Delivery activity period">
-              <option value="this-week" selected>This week</option>
-              <option value="last-week">Last week</option>
-              <option value="this-month">This month</option>
-              <option value="last-month">Last month</option>
-              <option value="last-year">Last year</option>
-            </select>
-          </div>
-          <div class="chart">
-            <div class="bar-wrap"><span class="bar-value">18</span><div class="bar" style="height:38%"></div><span class="bar-label">Mon</span></div>
-            <div class="bar-wrap"><span class="bar-value">24</span><div class="bar" style="height:50%"></div><span class="bar-label">Tue</span></div>
-            <div class="bar-wrap"><span class="bar-value">21</span><div class="bar" style="height:44%"></div><span class="bar-label">Wed</span></div>
-            <div class="bar-wrap"><span class="bar-value">29</span><div class="bar" style="height:60%"></div><span class="bar-label">Thu</span></div>
-            <div class="bar-wrap"><span class="bar-value">34</span><div class="bar" style="height:71%"></div><span class="bar-label">Fri</span></div>
-            <div class="bar-wrap"><span class="bar-value">40</span><div class="bar" style="height:83%"></div><span class="bar-label">Sat</span></div>
-            <div class="bar-wrap"><span class="bar-value">30</span><div class="bar" style="height:63%"></div><span class="bar-label">Sun</span></div>
-          </div>
-        </div>
-        <div class="card">
-          <div class="section-title">
-            <h3 class="type-headline-sm">Fleet &amp; personnel status</h3>
-            <span class="badge-status badge-status--completed">Live</span>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Delivery personnel on duty</span><strong>30 / 34</strong></div>
-            <div class="progress"><span style="width:88%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Technicians on duty</span><strong>16 / 19</strong></div>
-            <div class="progress"><span style="width:84%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Vehicles available</span><strong>18 / 21</strong></div>
-            <div class="progress"><span style="width:86%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Complaints resolved this week</span><strong>9 / 14</strong></div>
-            <div class="progress"><span style="width:64%"></span></div>
-          </div>
-        </div>
+      <section class="card dashboard-row" aria-labelledby="availabilityTitle">
+        <h3 class="type-headline-sm dashboard-heading" id="availabilityTitle">Available for work</h3>
+          <ul class="dashboard-bars">
+            <li class="progress-row">
+              <div class="progress-row-head"><span>Delivery personnel</span><strong id="peopleCount"></strong></div>
+              <div class="progress"><span id="peopleBar"></span></div>
+              <p class="stat-card-trend" id="peopleNote"></p>
+            </li>
+            <li class="progress-row">
+              <div class="progress-row-head"><span>Maintenance technicians</span><strong id="techniciansCount"></strong></div>
+              <div class="progress"><span id="techniciansBar"></span></div>
+            </li>
+            <li class="progress-row">
+              <div class="progress-row-head"><span>Vehicles</span><strong id="vehiclesCount"></strong></div>
+              <div class="progress"><span id="vehiclesBar"></span></div>
+              <p class="stat-card-trend" id="vehiclesNote"></p>
+            </li>
+          </ul>
+      </section>
+
+      <div class="period-bar">
+        <h2 class="type-headline-sm">Over time</h2>
+        <label class="period-pick">Period
+          <select class="filter-select" id="periodSelect">
+            <option value="7d">Last 7 days</option>
+            <option value="30d" selected>Last 30 days</option>
+            <option value="12m">Last 12 months</option>
+          </select>
+        </label>
+      </div>
+        <section class="card" aria-labelledby="chartDeliveredTitle">
+          <h3 class="type-headline-sm" id="chartDeliveredTitle">Deliveries completed</h3>
+          <p class="stat-card-trend">By the day they were handed over, returns included</p>
+          <div class="dashboard-chart" id="chartDelivered"></div>
+        </section>
       </div>
 
     </div>
@@ -261,6 +249,7 @@
 <script src="../../shared/script.js"></script>
 <script src="../../shared/inbox-mock.js"></script>
 <script src="../../shared/inbox-badges.js"></script>
-  <script src="script.js"></script>
+  <script src="../../shared/charts.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>

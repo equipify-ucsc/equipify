@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
+<link rel="stylesheet" href="../../shared/charts.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-require-auth="admin" data-login-url="../Login/index.html">
@@ -142,103 +143,131 @@
           <button class="btn-outline" type="button" id="refreshBtn">
             <span class="icon icon-sm" aria-hidden="true">refresh</span> Refresh
           </button>
-          <a class="btn-primary" href="../Complaints &amp; Users/index.html">Review Reports</a>
+          <a class="btn-primary" href="../Complaints &amp; Users/index.html">Review Complaints</a>
         </div>
       </div>
 
+      <p class="card" id="dashboardStatus" role="status">Loading…</p>
+
+      <div id="dashboardContent" hidden>
+      <h2 class="type-headline-sm dashboard-heading">Right now</h2>
       <div class="admin-grid admin-grid--4">
-        <div class="card stat-card">
+        <a class="card stat-card" href="../Complaints &amp; Users/index.html">
           <div class="stat-card-body">
-            <p class="stat-card-label">Total Users</p>
-            <h3 class="stat-card-value">2,486</h3>
-            <p class="stat-card-trend">+8.4% this month</p>
+            <p class="stat-card-label">Total users</p>
+            <p class="stat-card-value" id="statUsers"></p>
+            <p class="stat-card-trend">Every account, all roles</p>
           </div>
           <div class="stat-card-icon"><span class="icon" aria-hidden="true">group</span></div>
-        </div>
+        </a>
         <div class="card stat-card">
           <div class="stat-card-body">
-            <p class="stat-card-label">Active Rentals</p>
-            <h3 class="stat-card-value">318</h3>
-            <p class="stat-card-trend">Across Sri Lanka</p>
+            <p class="stat-card-label">Active rentals</p>
+            <p class="stat-card-value" id="statRentals"></p>
+            <p class="stat-card-trend" id="noteRentals"></p>
           </div>
           <div class="stat-card-icon"><span class="icon" aria-hidden="true">inventory_2</span></div>
         </div>
-        <div class="card stat-card">
+        <a class="card stat-card" href="../Document Verification/index.html">
           <div class="stat-card-body">
-            <p class="stat-card-label">Pending Verification</p>
-            <h3 class="stat-card-value">42</h3>
-            <p class="stat-card-trend">Requires review</p>
+            <p class="stat-card-label">Pending verification</p>
+            <p class="stat-card-value" id="statDocuments"></p>
+            <p class="stat-card-trend">Documents to review</p>
           </div>
           <div class="stat-card-icon"><span class="icon" aria-hidden="true">fact_check</span></div>
+        </a>
+        <a class="card stat-card" href="../Complaints &amp; Users/index.html">
+          <div class="stat-card-body">
+            <p class="stat-card-label">Open complaints</p>
+            <p class="stat-card-value" id="statComplaints"></p>
+            <p class="stat-card-trend" id="noteComplaints"></p>
+          </div>
+          <div class="stat-card-icon"><span class="icon" aria-hidden="true">flag</span></div>
+        </a>
+      </div>
+
+      <div class="admin-grid admin-grid--2 dashboard-row">
+        <section class="card" aria-labelledby="usersTitle">
+          <h3 class="type-headline-sm dashboard-heading" id="usersTitle">Users by role</h3>
+          <ul class="dashboard-bars" id="usersByRole"></ul>
+        </section>
+        <section class="card" aria-labelledby="rentalsTitle">
+          <h3 class="type-headline-sm dashboard-heading" id="rentalsTitle">Rentals by status</h3>
+          <ul class="dashboard-bars" id="rentalsByStatus"></ul>
+        </section>
+      </div>
+
+      <div class="period-bar">
+        <h2 class="type-headline-sm">Over time</h2>
+        <label class="period-pick">Period
+          <select class="filter-select" id="periodSelect">
+            <option value="7d">Last 7 days</option>
+            <option value="30d" selected>Last 30 days</option>
+            <option value="12m">Last 12 months</option>
+          </select>
+        </label>
+      </div>
+      <div class="admin-grid admin-grid--3">
+        <div class="card stat-card">
+          <div class="stat-card-body">
+            <p class="stat-card-label">Rental fees paid</p>
+            <p class="stat-card-value stat-card-value--money" id="moneyFees"></p>
+            <p class="stat-card-trend">Without deposits, less early returns</p>
+          </div>
+          <div class="stat-card-icon"><span class="icon" aria-hidden="true">payments</span></div>
         </div>
         <div class="card stat-card">
           <div class="stat-card-body">
-            <p class="stat-card-label">Open Complaints</p>
-            <h3 class="stat-card-value">17</h3>
-            <p class="stat-card-trend">5 high priority</p>
+            <p class="stat-card-label">Commission</p>
+            <p class="stat-card-value stat-card-value--money" id="moneyCommission"></p>
+            <p class="stat-card-trend">Kept from the rental fees</p>
           </div>
-          <div class="stat-card-icon"><span class="icon" aria-hidden="true">flag</span></div>
+          <div class="stat-card-icon"><span class="icon" aria-hidden="true">percent</span></div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-card-body">
+            <p class="stat-card-label">Delivery fees</p>
+            <p class="stat-card-value stat-card-value--money" id="moneyDelivery"></p>
+            <p class="stat-card-trend">Equipify's own income</p>
+          </div>
+          <div class="stat-card-icon"><span class="icon" aria-hidden="true">local_shipping</span></div>
         </div>
       </div>
 
-      <div class="admin-grid admin-grid--2" style="margin-top: 18px;">
-        <div class="card">
-          <div class="section-title">
-            <h3 class="type-headline-sm">Rental activity</h3>
-            <span class="badge-status badge-status--active">Last 7 days</span>
-          </div>
-          <div class="chart">
-            <div class="bar-wrap"><span class="bar-value">42</span><div class="bar" style="height:35%"></div><span class="bar-label">Mon</span></div>
-            <div class="bar-wrap"><span class="bar-value">58</span><div class="bar" style="height:48%"></div><span class="bar-label">Tue</span></div>
-            <div class="bar-wrap"><span class="bar-value">51</span><div class="bar" style="height:43%"></div><span class="bar-label">Wed</span></div>
-            <div class="bar-wrap"><span class="bar-value">76</span><div class="bar" style="height:64%"></div><span class="bar-label">Thu</span></div>
-            <div class="bar-wrap"><span class="bar-value">88</span><div class="bar" style="height:74%"></div><span class="bar-label">Fri</span></div>
-            <div class="bar-wrap"><span class="bar-value">96</span><div class="bar" style="height:82%"></div><span class="bar-label">Sat</span></div>
-            <div class="bar-wrap"><span class="bar-value">73</span><div class="bar" style="height:61%"></div><span class="bar-label">Sun</span></div>
-          </div>
-        </div>
-        <div class="card">
-          <div class="section-title">
-            <h3 class="type-headline-sm">Verification progress</h3>
-            <span class="badge-status badge-status--completed">42 pending</span>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Business owners</span><strong>78%</strong></div>
-            <div class="progress"><span style="width:78%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Operators</span><strong>64%</strong></div>
-            <div class="progress"><span style="width:64%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Delivery personnel</span><strong>86%</strong></div>
-            <div class="progress"><span style="width:86%"></span></div>
-          </div>
-          <div class="progress-row">
-            <div class="progress-row-head"><span>Maintenance technicians</span><strong>71%</strong></div>
-            <div class="progress"><span style="width:71%"></span></div>
-          </div>
-        </div>
+      <div class="admin-grid admin-grid--2 dashboard-row">
+        <section class="card" aria-labelledby="chartIncomeTitle">
+          <h3 class="type-headline-sm" id="chartIncomeTitle">Equipify income</h3>
+          <p class="stat-card-trend">Commission and delivery fees, in LKR</p>
+          <div class="dashboard-chart" id="chartIncome"></div>
+        </section>
+        <section class="card" aria-labelledby="chartRentalsTitle">
+          <h3 class="type-headline-sm" id="chartRentalsTitle">New rental requests</h3>
+          <p class="stat-card-trend">Whatever became of them</p>
+          <div class="dashboard-chart" id="chartRentals"></div>
+        </section>
+        <section class="card" aria-labelledby="chartUsersTitle">
+          <h3 class="type-headline-sm" id="chartUsersTitle">New accounts</h3>
+          <p class="stat-card-trend">All roles</p>
+          <div class="dashboard-chart" id="chartUsers"></div>
+        </section>
+        <section class="card" aria-labelledby="chartComplaintsTitle">
+          <h3 class="type-headline-sm" id="chartComplaintsTitle">New complaints</h3>
+          <p class="stat-card-trend">By the day they were filed</p>
+          <div class="dashboard-chart" id="chartComplaints"></div>
+        </section>
       </div>
 
-      <div class="card" style="margin-top: 18px;">
-        <div class="section-title">
-          <h3 class="type-headline-sm">Recent platform activity</h3>
-          <a class="link-action" href="../Complaints &amp; Users/index.html">View all</a>
-        </div>
+      <section class="card dashboard-row" aria-labelledby="activityTitle">
+        <h2 class="type-headline-sm dashboard-heading" id="activityTitle">Latest activity</h2>
         <div class="table-wrap">
           <table class="table">
             <thead>
               <tr><th>Activity</th><th>User</th><th>Time</th><th>Status</th></tr>
             </thead>
-            <tbody>
-              <tr><td>Document submitted</td><td>Nimal Construction</td><td>8 min ago</td><td><span class="badge-status badge-status--pending">Pending</span></td></tr>
-              <tr><td>Complaint raised</td><td>BuildPro Lanka</td><td>22 min ago</td><td><span class="badge-status badge-status--rejected">High</span></td></tr>
-              <tr><td>Area manager registered</td><td>Kandy Region</td><td>1 hr ago</td><td><span class="badge-status badge-status--active">Active</span></td></tr>
-              <tr><td>Rental completed</td><td>MediaWorks</td><td>2 hrs ago</td><td><span class="badge-status badge-status--active">Completed</span></td></tr>
-            </tbody>
+            <tbody id="activityRows"></tbody>
           </table>
         </div>
+      </section>
       </div>
 
     </div>
@@ -251,6 +280,7 @@
   <script src="../../shared/script.js"></script>
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
-  <script src="script.js"></script>
+  <script src="../../shared/charts.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>

@@ -30,12 +30,13 @@ require_once __DIR__ . '/NotificationService.php';
 
 final class DeliveryService
 {
-    /** Results of assign(), cancel() and advance(). advance() can also return a HandoverService::CODE_ one. */
+    /** Results of assign(), cancel(), advance() and setAvailability(). advance() can also return a HandoverService::CODE_ one. */
     public const DONE          = 'done';
     public const MOVED_ON      = 'moved_on';
     public const VEHICLE_TAKEN = 'vehicle_taken';
     public const PERSON_TAKEN  = 'person_taken';
     public const NOT_INSPECTED = 'not_inspected';
+    public const HAS_TRIPS     = 'has_trips';
 
     /** Statuses an area manager can plan a trip from. */
     public const ASSIGNABLE = ['pending', 'assigned', 'failed', 'cancelled'];
@@ -184,7 +185,70 @@ final class DeliveryService
         }
     }
 
+    // ---------------------------------------------------------- late trips
+
+    /**
+     * Tells the managers of an area, once, about each trip that was not finished
+     * in its time window. Runs when somebody who works on deliveries opens or keeps
+     * open one of their pages, as RentalService::expireOverdueDeadlines() does for
+     * rentals.
+     */
+    public static function alertLate(): void
+    {
+        foreach (DeliveryModel::lateUntold() as $deliveryId) {
+            self::inTransaction(static function () use ($deliveryId): string {
+                if (!DeliveryModel::markLateTold($deliveryId)) {
+                    return self::MOVED_ON;
+                }
+                $trip     = (array) DeliveryModel::find($deliveryId);
+                $managers = $trip['area_id'] === null ? [] : AreaManagerModel::activeInArea((int) $trip['area_id']);
+                $title    = self::isReturn($trip) ? 'Return is late' : 'Delivery is late';
+                $body     = $trip['delivery_ref'] . ': ' . $trip['equipment_title'] . ' was planned for ' . self::window($trip)
+                    . ', and ' . $trip['delivery_person_name'] . ' has not finished it. '
+                    . ($trip['status'] === 'assigned' ? 'It is not picked up yet.' : 'It is already picked up.');
+                foreach ($managers as $managerId) {
+                    NotificationService::notify(
+                        $managerId,
+                        'delivery',
+                        $title,
+                        $body,
+                        '../Delivery Assignments/index.html?q=' . $trip['delivery_ref']
+                    );
+                }
+                if ($managers === []) {
+                    NotificationService::notifyAdmins(
+                        'system',
+                        $title,
+                        $body . ' Its area has no active manager.',
+                        '../Area Managers/index.html'
+                    );
+                }
+                return self::DONE;
+            });
+        }
+    }
+
     // -------------------------------------------------------- area manager
+
+    /**
+     * Whether a delivery person can be given trips. They cannot become unavailable
+     * while they still have one to make.
+     *
+     * @param string $status available or unavailable
+     * @return string DONE or HAS_TRIPS
+     */
+    public static function setAvailability(int $personId, string $status): string
+    {
+        return self::inTransaction(static function () use ($personId, $status): string {
+            // assign() holds the same row, so a trip cannot slip in between.
+            DeliveryPersonnelModel::lock($personId);
+            if ($status === 'unavailable' && DeliveryModel::personHasActiveTrip($personId)) {
+                return self::HAS_TRIPS;
+            }
+            DeliveryPersonnelModel::setAvailability($personId, $status);
+            return self::DONE;
+        });
+    }
 
     /**
      * The manager's vehicles and delivery people, each with why it cannot take a

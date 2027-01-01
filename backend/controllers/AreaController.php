@@ -52,7 +52,7 @@ final class AreaController
                 Response::error('Please fix the highlighted fields.', 422, ['area_id' => 'Select an active area.']);
             }
         }
-        AreaManagerModel::setArea($managerId, $areaId);
+        AreaService::assignManager($managerId, $areaId);
         Response::ok(['user_id' => $managerId, 'area_id' => $areaId]);
     }
 

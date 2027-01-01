@@ -141,7 +141,7 @@
       <div class="page-head">
         <div>
           <h1 class="type-headline-lg page-title">Delivery Assignments</h1>
-          <p class="type-body-md page-subtitle">Assign a delivery person and a vehicle to each pending delivery request.</p>
+          <p class="type-body-md page-subtitle">Assign a delivery person and a vehicle to each request, and look up the ones that are done.</p>
         </div>
         <div class="page-head-actions">
           <button class="btn-outline" type="button" id="refreshBtn">
@@ -155,6 +155,40 @@
         <span class="icon icon-sm" aria-hidden="true">info</span>
         <span>You do not have an area yet, so no deliveries reach you. Ask an admin to give you one.</span>
       </p>
+
+      <!-- Filters: they narrow every status tab. The two lists are filled by script.js -->
+      <form class="filter-bar" id="filterBar" role="search" aria-label="Filter deliveries">
+        <div class="form-field filter-bar__search">
+          <label for="filterSearch">Search</label>
+          <input class="select-field" type="search" id="filterSearch" placeholder="Reference, equipment, customer or address">
+        </div>
+        <div class="form-field">
+          <label for="filterPerson">Delivery person</label>
+          <select class="select-field" id="filterPerson"><option value="">Anybody</option></select>
+        </div>
+        <div class="form-field">
+          <label for="filterVehicle">Vehicle</label>
+          <select class="select-field" id="filterVehicle"><option value="">Any vehicle</option></select>
+        </div>
+        <div class="form-field">
+          <label for="filterTrip">Trip</label>
+          <select class="select-field" id="filterTrip">
+            <option value="">All trips</option>
+            <option value="outbound">Deliveries</option>
+            <option value="return">Returns</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="filterFrom">From</label>
+          <input class="select-field" type="date" id="filterFrom" aria-describedby="filterHint">
+        </div>
+        <div class="form-field">
+          <label for="filterTo">To</label>
+          <input class="select-field" type="date" id="filterTo" aria-describedby="filterHint">
+        </div>
+        <button class="btn-outline filter-bar__clear" type="reset">Clear</button>
+        <p class="filter-bar__hint" id="filterHint">The dates are when a delivery ended, or when it is planned or due.</p>
+      </form>
 
       <!-- Status filter -->
       <div class="filter-tabs" role="tablist" aria-label="Filter deliveries by status">
@@ -183,8 +217,8 @@
   <script src="../../shared/script.js"></script>
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
-  <script src="../../shared/list.js"></script>
+  <script src="../../shared/list.js?v=2"></script>
   <script src="../../shared/rental-timing.js"></script>
-  <script src="script.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>

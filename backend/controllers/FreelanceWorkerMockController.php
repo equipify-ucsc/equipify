@@ -1,8 +1,7 @@
 <?php
 /**
  * Placeholder data for the parts of the freelance-worker portal whose tables
- * the schema does not have yet (job history, payments, messages). Complaints moved to the shared UI-only form
- * (frontend/shared/complaints-mock.js). Job offers, bids and declines are real
+ * the schema does not have yet (job history, payments, messages). Job offers, bids and declines are real
  * now (JobOfferController), and the dashboard's "Open offers", "Pending bids"
  * and "Latest offers" come from it, so they agree with the Job Offers page. The
  * unread count and the activity feed are the worker's real notifications.

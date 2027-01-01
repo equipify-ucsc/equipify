@@ -1,0 +1,88 @@
+/* ==========================================================================
+   Equipify — shared column chart, drawn by charts.js
+   ========================================================================== */
+
+.chart-plot {
+  position: relative;
+  min-height: 200px;
+}
+.chart-plot svg {
+  display: block;
+}
+
+.chart-column {
+  fill: var(--color-teal);
+}
+.chart-column.is-active {
+  fill: var(--color-navy);
+}
+.chart-target {
+  fill: transparent;
+  outline: none;
+}
+.chart-target:focus-visible {
+  stroke: var(--color-navy);
+  stroke-width: 1.5;
+}
+.chart-grid {
+  stroke: var(--color-surface-container-high);
+}
+.chart-base {
+  stroke: var(--color-outline-variant);
+}
+.chart-tick {
+  fill: var(--color-on-surface-variant);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+}
+.chart-tick--y,
+.chart-tick--end {
+  text-anchor: end;
+}
+
+.chart-tip {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-deep-navy);
+  color: #ffffff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.chart-tip[hidden] {
+  display: none;
+}
+.chart-tip strong {
+  font-size: 14px;
+}
+
+.chart-table {
+  margin-top: var(--space-sm);
+  font-size: 13px;
+}
+.chart-table summary {
+  color: var(--color-teal);
+  font-weight: 600;
+  cursor: pointer;
+}
+.chart-table table {
+  display: block;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: var(--space-sm);
+}
+.chart-table th,
+.chart-table td {
+  padding: 4px var(--space-lg) 4px 0;
+  font-weight: 400;
+  text-align: left;
+}
+.chart-table td {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

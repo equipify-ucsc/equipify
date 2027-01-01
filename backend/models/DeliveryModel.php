@@ -34,6 +34,12 @@ final class DeliveryModel
     private const ENDED_AT =
         "CASE d.status WHEN 'delivered' THEN d.delivered_at WHEN 'failed' THEN d.failed_at ELSE d.cancelled_at END";
 
+    /** The day the area manager looks a trip up by: when it ended, else when it is planned, else when it is due. */
+    private const AREA_DAY =
+        "CASE WHEN d.status IN ('delivered', 'failed', 'cancelled') THEN " . self::ENDED_AT . "
+              WHEN d.status = 'pending' THEN IF(d.trip_type = 'return', r.end_date, r.start_date - INTERVAL 1 DAY)
+              ELSE d.scheduled_at END";
+
     /** Sort key of the delivery person's list => ORDER BY. */
     public const PERSON_SORTS = [
         'scheduled_asc'  => 'd.scheduled_at, d.delivery_id',
@@ -221,7 +227,7 @@ final class DeliveryModel
             "UPDATE deliveries
                 SET status = 'assigned', vehicle_id = :vehicle_id, delivery_personnel_id = :person_id,
                     scheduled_at = :scheduled_at, scheduled_end_at = :scheduled_end_at,
-                    assigned_by = :assigned_by, assigned_at = CURRENT_TIMESTAMP,
+                    assigned_by = :assigned_by, assigned_at = CURRENT_TIMESTAMP, late_alerted_at = NULL,
                     picked_up_at = NULL, in_transit_at = NULL, failed_at = NULL, cancelled_at = NULL,
                     failure_reason = NULL, cancel_reason = NULL
               WHERE delivery_id = :id"
@@ -275,6 +281,17 @@ final class DeliveryModel
         ];
     }
 
+    /** Whether somebody still has a trip to make. */
+    public static function personHasActiveTrip(int $userId): bool
+    {
+        $stmt = getDbConnection()->prepare(
+            "SELECT 1 FROM deliveries
+              WHERE delivery_personnel_id = ? AND status IN ('" . implode("', '", self::ACTIVE) . "') LIMIT 1"
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
      * @param string[]             $statuses only trips in one of these
      * @param array<string,string> $filters  see personFilter()
@@ -320,26 +337,61 @@ final class DeliveryModel
      */
     private static function personFilter(int $userId, array $statuses, array $filters): array
     {
-        $where = 'd.delivery_personnel_id = ? AND d.status IN (' . implode(', ', array_fill(0, count($statuses), '?')) . ')';
-        $bind  = array_merge([$userId], array_values($statuses));
+        [$where, $bind] = self::tripFilter($filters, self::ENDED_AT);
+        return [
+            'd.delivery_personnel_id = ? AND d.status IN (' . implode(', ', array_fill(0, count($statuses), '?')) . ')' . $where,
+            array_merge([$userId], array_values($statuses), $bind),
+        ];
+    }
+
+    /**
+     * personFilter()'s filters, plus 'person' and 'vehicle' (0 = any). The dates
+     * are AREA_DAY's, and q also finds the delivery person and the plate.
+     *
+     * @param array{q:string,trip_type:string,from:string,to:string,person:int,vehicle:int} $filters
+     * @return array{0:string,1:array<int,int|string>} WHERE and its values
+     */
+    private static function areaFilter(int $areaId, array $filters): array
+    {
+        [$where, $bind] = self::tripFilter($filters, self::AREA_DAY, 'dp.full_name, v.plate_number');
+        foreach (['person' => 'd.delivery_personnel_id', 'vehicle' => 'd.vehicle_id'] as $key => $column) {
+            if ($filters[$key] !== 0) {
+                $where .= ' AND ' . $column . ' = ?';
+                $bind[] = $filters[$key];
+            }
+        }
+        return ['d.area_id = ?' . $where, array_merge([$areaId], $bind)];
+    }
+
+    /**
+     * What both lists filter by, to put behind their own first condition.
+     *
+     * @param array<string,mixed> $filters
+     * @param string              $day     the SQL date 'from' and 'to' are about
+     * @param string              $alsoIn  more columns for q to search
+     * @return array{0:string,1:array<int,string>}
+     */
+    private static function tripFilter(array $filters, string $day, string $alsoIn = "''"): array
+    {
+        $where = '';
+        $bind  = [];
         if ($filters['trip_type'] !== '') {
             $where .= ' AND d.trip_type = ?';
             $bind[] = $filters['trip_type'];
         }
         if ($filters['from'] !== '') {
-            $where .= ' AND ' . self::ENDED_AT . ' >= ?';
+            $where .= ' AND ' . $day . ' >= ?';
             $bind[] = $filters['from'];
         }
         if ($filters['to'] !== '') {
-            $where .= ' AND ' . self::ENDED_AT . ' < ? + INTERVAL 1 DAY';
+            $where .= ' AND ' . $day . ' < ? + INTERVAL 1 DAY';
             $bind[] = $filters['to'];
         }
-        $q = $filters['q'];
-        if ($q !== '') {
+        if ($filters['q'] !== '') {
             $where .= " AND CONCAT_WS(' ', d.delivery_ref, r.rental_ref, e.title, cu.company_name, u.full_name,
                                       d.pickup_address, d.pickup_district,
-                                      d.dropoff_address, d.dropoff_district) LIKE ?";
-            $bind[] = '%' . addcslashes($q, '%_\\') . '%';
+                                      d.dropoff_address, d.dropoff_district, " . $alsoIn . ") LIKE ?";
+            $bind[] = '%' . addcslashes($filters['q'], '%_\\') . '%';
         }
         return [$where, $bind];
     }
@@ -363,28 +415,65 @@ final class DeliveryModel
     }
 
     /**
-     * @param string $status '' = every status
-     * @return array<int,array<string,mixed>> open trips first, the soonest due first
+     * @param string              $status  '' = every status
+     * @param array<string,mixed> $filters see areaFilter()
+     * @return array<int,array<string,mixed>> open trips first, the soonest due
+     *         first; then the ones that are over, the latest first
      */
-    public static function pageForArea(int $areaId, string $status, int $limit, int $offset): array
+    public static function pageForArea(int $areaId, string $status, array $filters, int $limit, int $offset): array
     {
+        [$where, $bind] = self::areaFilter($areaId, $filters);
+        if ($status !== '') {
+            $where .= ' AND d.status = ?';
+            $bind[] = $status;
+        }
         $stmt = getDbConnection()->prepare(
-            self::SELECT . ' WHERE d.area_id = ?' . ($status === '' ? '' : ' AND d.status = ?') . "
+            self::SELECT . ' WHERE ' . $where . "
               ORDER BY d.status IN ('delivered', 'cancelled'),
+                       IF(d.status IN ('delivered', 'cancelled'), " . self::ENDED_AT . ", NULL) DESC,
                        IF(d.trip_type = 'return', r.end_date, r.start_date), d.delivery_id
               LIMIT " . $limit . ' OFFSET ' . $offset
         );
-        $stmt->execute($status === '' ? [$areaId] : [$areaId, $status]);
+        $stmt->execute($bind);
         return $stmt->fetchAll();
     }
 
-    /** @return array<string,int> status => count, only for statuses that have trips */
-    public static function statusCountsForArea(int $areaId): array
+    /**
+     * @param array<string,mixed> $filters see areaFilter()
+     * @return array<string,int> status => count, only for statuses that have trips
+     */
+    public static function statusCountsForArea(int $areaId, array $filters): array
+    {
+        [$where, $bind] = self::areaFilter($areaId, $filters);
+        $stmt = getDbConnection()->prepare(
+            'SELECT status, COUNT(*) AS n FROM (' . self::SELECT . ' WHERE ' . $where . ') AS trips GROUP BY status'
+        );
+        $stmt->execute($bind);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
+    }
+
+    // ---------------------------------------------------------- late trips
+
+    /** Unfinished trips whose window has passed and whose managers have not been told. */
+    private const LATE_UNTOLD =
+        "late_alerted_at IS NULL AND scheduled_end_at < NOW()
+         AND status IN ('assigned', 'picked_up', 'in_transit')";
+
+    /** @return int[] delivery ids */
+    public static function lateUntold(): array
+    {
+        return array_map('intval', getDbConnection()->query(
+            'SELECT delivery_id FROM deliveries WHERE ' . self::LATE_UNTOLD . ' ORDER BY delivery_id'
+        )->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /** @return bool false when another request got there first, or it is not late any more */
+    public static function markLateTold(int $deliveryId): bool
     {
         $stmt = getDbConnection()->prepare(
-            'SELECT status, COUNT(*) AS n FROM deliveries WHERE area_id = :area_id GROUP BY status'
+            'UPDATE deliveries SET late_alerted_at = CURRENT_TIMESTAMP WHERE delivery_id = ? AND ' . self::LATE_UNTOLD
         );
-        $stmt->execute([':area_id' => $areaId]);
-        return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
+        $stmt->execute([$deliveryId]);
+        return $stmt->rowCount() === 1;
     }
 }
