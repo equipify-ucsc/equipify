@@ -299,6 +299,11 @@
   color: var(--color-on-surface);
 }
 
+/* An amount is longer than a count, and has to fit half a phone's width. */
+.summary-stat-value--money {
+  font-size: clamp(18px, 2vw, 24px);
+}
+
 /* ---------- Entity cards (rentals / jobs) ---------- */
 .entity-card {
   padding: var(--card-padding);

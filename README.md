@@ -185,8 +185,8 @@ The database is built step by step from numbered migration files in `schema/`, n
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
-- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads.
-- **Current:** `001`–`062`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads. `063_drop_equipment_on_rent_status.sql` makes listings that were marked On Rent by hand bookable again.
+- **Current:** `001`–`063`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -256,7 +256,16 @@ request waits until one is given that district.
 
 The area manager then picks a vehicle, a delivery person and a time window on the
 Delivery Assignments page. The delivery person moves the trip on from their
-Dashboard: picked up, in transit, then delivered or failed.
+Dashboard: picked up, in transit, then delivered or failed. A trip that is over moves
+to their Delivery History, which can be searched and filtered by dates.
+
+### Availability
+
+A renting party only sets a listing to Available or Maintenance. Whether it is on rent
+is worked out from its rentals by `AvailabilityService`, the one place that knows the
+rule ([availability-rules.md](docs/availability-rules.md)). On the Browsing page,
+customers can choose a start and an end date to see only what is free for all of them;
+"Available now" means free today.
 
 ### Handover
 
@@ -313,7 +322,7 @@ the end date stays as it was.
 
 Both sides of finished work can rate each other once, with 1 to 5 stars: a closed
 rental, a completed job, a delivered trip. The button is on the card of the rental,
-job or delivery. Every rating updates the average on the other person's profile.
+job or delivery (for a delivery person, in their Delivery History). Every rating updates the average on the other person's profile.
 See [the contract](docs/rental-api-contract.md), B.8.
 
 ### Demo data

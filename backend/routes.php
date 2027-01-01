@@ -278,8 +278,9 @@ $router->add('GET',  '/messaging/contacts',   [MessageController::class, 'contac
 $router->add('GET',  '/complaints',           [ComplaintController::class, 'index'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
 $router->add('POST', '/complaints',           [ComplaintController::class, 'store'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
 
-// Delivery personnel: the trips assigned to them (Vidmantha)
+// Delivery personnel: the trips assigned to them, and the ones they have finished (Vidmantha)
 $router->add('GET',  '/delivery-personnel/deliveries',             [DeliveryController::class, 'index'],        ['delivery_personnel']);
+$router->add('GET',  '/delivery-personnel/deliveries/history',     [DeliveryController::class, 'history'],      ['delivery_personnel']);
 $router->add('POST', '/delivery-personnel/deliveries/{id}/status', [DeliveryController::class, 'updateStatus'], ['delivery_personnel']);
 
 // Maintenance technician: booked appointments.

@@ -1,10 +1,11 @@
 /* ==========================================================================
    Equipify — Delivery Personnel / Dashboard
-   The trips an area manager has given this person, and moving one on:
-   picked up, in transit, delivered or failed (needs a reason). The customer's
-   code is asked for where the customer is: their handover code to complete a
-   delivery, their return code to collect equipment that goes back. A delivered
-   trip can be rated: how it went at the customer (shared/reviews.js).
+   The trips an area manager has given this person and that are still to make,
+   and moving one on: picked up, in transit, delivered or failed (needs a
+   reason). The customer's code is asked for where the customer is: their
+   handover code to complete a delivery, their return code to collect equipment
+   that goes back. A trip that is over moves to ../Delivery History, where the
+   customer can be rated.
 
    GET  /delivery-personnel/deliveries?status=&q=&sort=&page=
    POST /delivery-personnel/deliveries/{id}/status
@@ -24,10 +25,7 @@
   var STATUSES = {
     assigned: ['To Pick Up', 'pending'],
     picked_up: ['Picked Up', 'active'],
-    in_transit: ['In Transit', 'active'],
-    delivered: ['Delivered', 'completed'],
-    failed: ['Failed', 'rejected'],
-    cancelled: ['Cancelled', 'draft']
+    in_transit: ['In Transit', 'active']
   };
   // trip type -> next status -> [button, what to say once it is saved]
   var STEPS = {
@@ -139,23 +137,14 @@
     details.appendChild(detail('From', dateTime(delivery.scheduled_at)));
     details.appendChild(detail('To', dateTime(delivery.scheduled_end_at)));
     details.appendChild(detail('Vehicle', delivery.vehicle.plate_number));
-    if (delivery.delivered_at) details.appendChild(detail('Delivered', dateTime(delivery.delivered_at)));
     card.appendChild(details);
 
     card.appendChild(stop('upload', 'Pick up', delivery.pickup));
     card.appendChild(stop('location_on', 'Drop off', delivery.dropoff));
 
-    var outcome = delivery.failure_reason || delivery.cancel_reason;
-    if (outcome) card.appendChild(el('p', 'delivery-outcome', status[0] + ': ' + outcome));
-
-    var ratings = EquipifyReviews.prompts(delivery.reviews, delivery.equipment + ' · ' + delivery.delivery_ref, function () { list.reload(); });
-    if (ratings) card.appendChild(ratings);
-
-    if (delivery.actions.next || delivery.actions.can_fail) {
-      var footer = el('div', 'delivery-footer');
-      showButtons(delivery, footer);
-      card.appendChild(footer);
-    }
+    var footer = el('div', 'delivery-footer');
+    showButtons(delivery, footer);
+    card.appendChild(footer);
     return card;
   }
 
@@ -174,11 +163,9 @@
       });
     });
     footer.replaceChildren(step);
-    if (delivery.actions.can_fail) {
-      footer.appendChild(button('btn-outline', 'Report a Problem', function () {
-        showForm(delivery, footer, failForm);
-      }));
-    }
+    footer.appendChild(button('btn-outline', 'Report a Problem', function () {
+      showForm(delivery, footer, failForm);
+    }));
     footer.appendChild(error);
   }
 
@@ -271,7 +258,7 @@
     searchInput: document.getElementById('deliverySearch'),
     filters: { sort: document.getElementById('deliverySort') },
     perPage: 8,
-    emptyMessage: 'No deliveries here. Your area manager assigns them to you.',
+    emptyMessage: 'No deliveries to make. Your area manager assigns them to you.',
     renderItem: renderCard,
     onLoad: function (data) {
       tabs.forEach(function (tab) {

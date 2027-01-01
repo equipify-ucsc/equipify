@@ -64,7 +64,9 @@
       placeholder.appendChild(el('span', null, 'No photo yet'));
       imageWrap.appendChild(placeholder);
     }
-    imageWrap.appendChild(el('span', 'status-badge ' + (BADGES[item.status] || ''), item.status_label));
+    // "On Rent" is worked out from the rentals: every unit is in use today.
+    var onRent = item.status === 'available' && !item.free_today;
+    imageWrap.appendChild(el('span', 'status-badge ' + BADGES[onRent ? 'on_rent' : item.status], onRent ? 'On Rent' : item.status_label));
     card.appendChild(imageWrap);
 
     var body = el('div', 'card-body');

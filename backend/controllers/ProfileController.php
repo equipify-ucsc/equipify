@@ -25,7 +25,11 @@ require_once __DIR__ . '/../models/CustomerModel.php';
 require_once __DIR__ . '/../models/RentingPartyModel.php';
 require_once __DIR__ . '/../models/MaintenanceTechModel.php';
 require_once __DIR__ . '/../models/DeliveryPersonnelModel.php';
+require_once __DIR__ . '/../models/PaymentModel.php';
+require_once __DIR__ . '/../models/RentalModel.php';
+require_once __DIR__ . '/../models/WishlistModel.php';
 require_once __DIR__ . '/../core/Upload.php';
+require_once __DIR__ . '/RentalController.php';
 
 final class ProfileController
 {
@@ -305,6 +309,7 @@ final class ProfileController
                     ? 0.0
                     : round(($fwAvg * $fwCount + $rpAvg * $rpCount + $dpAvg * $dpCount) / $count, 2),
                 'rating_count'               => $count,
+                'stats'                      => self::customerStats($userId),
             ];
             // Older customer rows may only have the billing address.
             $profile['address_line'] = $account['address_line'] ?? ($d['billing_address'] ?? null);
@@ -344,6 +349,24 @@ final class ProfileController
         }
 
         return $profile;
+    }
+
+    /**
+     * The numbers on the Customer Profile. A request only counts as a rental once
+     * it is paid, and as on rent while the customer has the equipment.
+     *
+     * @return array{rentals:int,on_rent:int,total_spent_lkr:float,saved_items:int}
+     */
+    private static function customerStats(int $customerId): array
+    {
+        $byStatus = RentalModel::statusCountsForCustomer($customerId);
+        $count    = static fn (array $statuses): int => array_sum(array_intersect_key($byStatus, array_flip($statuses)));
+        return [
+            'rentals'         => $count(RentalController::PAID_STATUSES),
+            'on_rent'         => $count(['active', 'overdue']),
+            'total_spent_lkr' => PaymentModel::totalSpent($customerId),
+            'saved_items'     => WishlistModel::countForCustomer($customerId),
+        ];
     }
 
     /** Trimmed string input, or '' when missing / not a string. */

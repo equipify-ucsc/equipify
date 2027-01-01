@@ -143,6 +143,19 @@ final class RentalModel
         return self::statusCounts(self::OF_OWNER, $ownerId);
     }
 
+    /** Has somebody booked this listing, or not finished with it? The statuses that hold stock. */
+    public static function listingHasOpen(int $equipmentId): bool
+    {
+        $stmt = getDbConnection()->prepare(
+            "SELECT 1 FROM rentals
+              WHERE equipment_id = ?
+                AND status IN ('accepted', 'agreement_signed', 'paid', 'active', 'overdue', 'returned')
+              LIMIT 1"
+        );
+        $stmt->execute([$equipmentId]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
      * What the rental agreement states about the parties and the equipment, on
      * top of the rental's own columns.

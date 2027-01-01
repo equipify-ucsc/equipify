@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body data-inbox-role="customer">
 
@@ -158,6 +158,17 @@
           <span class="filter-option__label">Available now</span>
         </label>
       </div>
+      <div class="date-filter" role="group" aria-label="Free on your dates">
+        <label class="date-filter__field" for="start-date">
+          <span class="spec-filter__label">Start date</span>
+          <input type="date" id="start-date" class="select-field" aria-describedby="date-filter-note">
+        </label>
+        <label class="date-filter__field" for="end-date">
+          <span class="spec-filter__label">End date</span>
+          <input type="date" id="end-date" class="select-field" aria-describedby="date-filter-note">
+        </label>
+        <p class="filter-note" id="date-filter-note" aria-live="polite"></p>
+      </div>
     </div>
 
     <hr class="filter-divider">
@@ -250,8 +261,9 @@
 <script src="../../shared/inbox-mock.js"></script>
 <script src="../../shared/inbox-badges.js"></script>
 <script src="../../shared/list.js"></script>
+<script src="../../shared/rental-timing.js"></script>
 <script src="../../shared/catalogue.js"></script>
 <script src="../../shared/wishlist.js"></script>
-<script src="script.js"></script>
+<script src="script.js?v=2"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="../../shared/profile.css">
 <link rel="stylesheet" href="../../shared/reviews.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body data-require-auth="customer">
 
@@ -175,12 +175,12 @@
             <div class="stat-tiles">
               <div class="stat-tile">
                 <span class="icon" aria-hidden="true">history</span>
-                <div class="stat-tile-value" data-rental-count="all">–</div>
+                <div class="stat-tile-value" data-stat="rentals">–</div>
                 <div class="stat-tile-label">Total Rentals</div>
               </div>
               <div class="stat-tile stat-tile--secondary">
                 <span class="icon" aria-hidden="true">local_shipping</span>
-                <div class="stat-tile-value" data-rental-count="active">–</div>
+                <div class="stat-tile-value" data-stat="on_rent">–</div>
                 <div class="stat-tile-label">Active Now</div>
               </div>
               <div class="stat-tile">
@@ -266,15 +266,15 @@
       <div class="stats-row">
         <div class="summary-stat">
           <div class="summary-stat-label">Active Rentals</div>
-          <div class="summary-stat-value" data-rental-count="active">–</div>
+          <div class="summary-stat-value" data-stat="on_rent">–</div>
         </div>
         <div class="summary-stat">
           <div class="summary-stat-label">Total Spend</div>
-          <div class="summary-stat-value">Rs. 142K</div>
+          <div class="summary-stat-value summary-stat-value--money" data-stat="total_spent_lkr">–</div>
         </div>
         <div class="summary-stat">
           <div class="summary-stat-label">Saved Items</div>
-          <div class="summary-stat-value">12</div>
+          <div class="summary-stat-value" data-stat="saved_items">–</div>
         </div>
         <div class="summary-stat">
           <div class="summary-stat-label">Open Jobs</div>
@@ -285,7 +285,7 @@
       <!-- Active Rentals Overview -->
       <section class="section">
         <div class="section-header">
-          <h2 class="type-headline-md">Active Rentals Overview</h2>
+          <h2 class="type-headline-md">Upcoming &amp; Active Rentals</h2>
           <a class="link-action" href="../Rental History/index.html">
             View All Rentals <span class="icon icon-sm" aria-hidden="true">arrow_forward</span>
           </a>
@@ -345,6 +345,6 @@
   <script src="../../shared/list.js"></script>
   <script src="../../shared/rental-timing.js"></script>
   <script src="../../shared/reviews.js"></script>
-  <script src="script.js?v=5"></script>
+  <script src="script.js?v=6"></script>
 </body>
 </html>

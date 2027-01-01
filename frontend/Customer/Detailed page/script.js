@@ -3,7 +3,8 @@
 
   /* ==========================================================================
      Equipify — equipment detail page. Loads one listing from
-     GET /equipment/{id} (?id= in the URL) and renders its gallery, the type's
+     GET /equipment/{id} (?id= in the URL, and the dates chosen on the Browsing
+     page as &start=&end=) and renders its gallery, the type's
      spec values, the renting party, and a booking estimate. Signed-in
      customers get the server's own price for their dates (POST
      /customer/rentals/quote); other visitors see the part that needs no quote.
@@ -167,9 +168,10 @@
     // Price + availability
     document.getElementById('dailyPrice').textContent = formatLKR(item.daily_rate_lkr);
     var availability = document.getElementById('availabilityText');
-    var labels = { available: 'Available Now', on_rent: 'Currently on rent', maintenance: 'In maintenance' };
-    availability.textContent = labels[item.status] || item.status_label;
-    availability.classList.toggle('pricing-header__status--muted', item.status !== 'available');
+    // Booked today still leaves later dates: the quote below says whether those are free.
+    availability.textContent = item.free_today ? 'Available Now'
+      : (item.status === 'available' ? 'Booked today, choose later dates' : 'In maintenance');
+    availability.classList.toggle('pricing-header__status--muted', !item.free_today);
   }
 
   function renderSpecs(item) {
@@ -356,9 +358,13 @@
   function initBooking() {
     var earliest = Timing.earliestStartISO();
     startDateInput.min = earliest;
-    endDateInput.min = Timing.addDaysISO(earliest, 1);
-    startDateInput.value = earliest;
-    endDateInput.value = Timing.addDaysISO(earliest, 3);
+    var chosen = new URLSearchParams(window.location.search);
+    var start = Timing.parseISODate(chosen.get('start')) ? chosen.get('start') : '';
+    if (start < earliest) start = earliest;
+    var end = Timing.parseISODate(chosen.get('end')) ? chosen.get('end') : '';
+    startDateInput.value = start;
+    endDateInput.value = end > start ? end : Timing.addDaysISO(start, 3);
+    endDateInput.min = Timing.addDaysISO(start, 1);
     document.getElementById('dateHint').textContent =
       'Earliest start: ' + Timing.formatDate(earliest) + '. This leaves time for the renting party to respond ' +
       '(by the end of the next day), for payment (by the end of the day after acceptance), and for delivery the day before.';

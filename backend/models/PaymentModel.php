@@ -168,6 +168,32 @@ final class PaymentModel
         return $stmt->fetchAll();
     }
 
+    /**
+     * What a customer's rentals and jobs have cost them. A deposit is their own
+     * money, so it only counts once it is paid to the owner for damage. Left out:
+     * money that arrived too late to be used and has no invoice
+     * (PaymentService::paidForNothing()). An early return gives the unused days back.
+     */
+    public static function totalSpent(int $payerId): float
+    {
+        $stmt = getDbConnection()->prepare(
+            "SELECT (SELECT COALESCE(SUM(p.base_amount_lkr + p.delivery_fee_lkr), 0)
+                       FROM payments p
+                       JOIN invoices i ON i.payment_id = p.payment_id AND i.audience = 'payer'
+                      WHERE p.payer_id = ? AND p.status = 'paid')
+                  + (SELECT COALESCE(SUM(c.amount_difference_lkr), 0)
+                       FROM rental_change_requests c
+                       JOIN rentals r ON r.rental_id = c.rental_id
+                      WHERE r.customer_id = ? AND c.request_type = 'early_return' AND c.applied_at IS NOT NULL)
+                  + (SELECT COALESCE(SUM(l.amount_lkr), 0)
+                       FROM deposit_ledger l
+                       JOIN rentals r ON r.rental_id = l.rental_id
+                      WHERE r.customer_id = ? AND l.entry_type = 'capture')"
+        );
+        $stmt->execute([$payerId, $payerId, $payerId]);
+        return (float) $stmt->fetchColumn();
+    }
+
     public static function countForPayer(int $payerId): int
     {
         $stmt = getDbConnection()->prepare(

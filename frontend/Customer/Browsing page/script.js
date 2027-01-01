@@ -2,7 +2,8 @@
 //
 // Search first, then filters in steps, so a customer never faces more than a
 // handful of choices at once:
-//   always   daily rate, district, available now, provider rating
+//   always   daily rate, district, available now, free on chosen dates,
+//            provider rating
 //   step 1   category (only categories that have listings, with counts)
 //   step 2   equipment type of that category (shown once a category is picked)
 //   step 3   up to 3 spec filters of that type (shown once a type is picked;
@@ -14,7 +15,8 @@
 (function () {
   'use strict';
 
-  const FIXED_KEYS = ['q', 'category', 'type', 'district', 'min_price', 'max_price', 'available', 'min_rating', 'sort'];
+  const FIXED_KEYS = ['q', 'category', 'type', 'district', 'min_price', 'max_price', 'available', 'start_date', 'end_date', 'min_rating', 'sort'];
+  const Timing = window.EquipifyRentalTiming;
 
   const grid = document.getElementById('equipment-grid');
   if (!grid) return;
@@ -28,6 +30,9 @@
     minPrice: document.getElementById('min-price'),
     maxPrice: document.getElementById('max-price'),
     available: document.getElementById('available-only'),
+    startDate: document.getElementById('start-date'),
+    endDate: document.getElementById('end-date'),
+    dateNote: document.getElementById('date-filter-note'),
     district: document.getElementById('location-select'),
     ratingFilter: document.getElementById('rating-filter'),
     sort: document.getElementById('sort'),
@@ -77,6 +82,11 @@
     new URLSearchParams(window.location.search).forEach((value, key) => {
       if (value !== '' && (FIXED_KEYS.includes(key) || key.indexOf('spec_') === 0)) out[key] = value;
     });
+    // A bookmark's dates may have passed since.
+    if (dateProblem(out.start_date || '', out.end_date || '') !== '') {
+      delete out.start_date;
+      delete out.end_date;
+    }
     return out;
   }
   function writeUrl() {
@@ -94,6 +104,15 @@
     } else {
       params[key] = String(value);
     }
+  }
+
+  /** Why these dates cannot be rented, or ''. The server checks them again. */
+  function dateProblem(start, end) {
+    const earliest = Timing.earliestStartISO();
+    if (start && start < earliest) return 'The earliest start date is ' + Timing.formatDate(earliest) + '.';
+    if (start && end && end <= start) return 'The end date must be after the start date.';
+    if (!start !== !end) return start ? 'Now choose the end date.' : 'Now choose the start date.';
+    return '';
   }
 
   /** Sends the current params to the list (page 1) and redraws the filter UI. */
@@ -186,6 +205,13 @@
     if (params.q) crumbs.push(['“' + params.q + '”', () => { delete params.q; els.searchInputs.forEach((i) => { if (i) i.value = ''; }); refresh(); }]);
     if (category) crumbs.push([category.name, () => pickCategory('')]);
     if (type) crumbs.push([type.name, () => pickType('')]);
+    if (params.start_date) {
+      crumbs.push(['Free ' + Timing.formatShortDate(params.start_date) + ' – ' + Timing.formatShortDate(params.end_date), () => {
+        els.startDate.value = '';
+        els.endDate.value = '';
+        applyDates();
+      }]);
+    }
     crumbs.forEach(([label, clear], i) => {
       if (i > 0) els.crumbs.appendChild(el('span', 'filter-crumbs__sep', '›'));
       const crumb = el('span', 'filter-crumb', label);
@@ -285,14 +311,15 @@
   }
 
   function renderCard(item) {
-    const detailUrl = '../Detailed page/index.html?id=' + encodeURIComponent(item.equipment_id);
+    // The chosen dates go along, so the price there is for them.
+    const detailUrl = '../Detailed page/index.html?id=' + encodeURIComponent(item.equipment_id) +
+      (params.start_date ? '&start=' + params.start_date + '&end=' + params.end_date : '');
     const card = el('article', 'card');
 
-    if (item.status === 'available') {
-      card.appendChild(el('div', 'card__badge', 'Available Now'));
-    } else {
-      card.appendChild(el('div', 'card__badge card__badge--muted', item.status === 'on_rent' ? 'On Rent' : 'In Maintenance'));
-    }
+    const isFree = params.start_date !== undefined || item.free_today;
+    let badge = params.start_date ? 'Free on Your Dates' : 'Available Now';
+    if (!isFree) badge = item.status === 'available' ? 'Booked Today' : 'In Maintenance';
+    card.appendChild(el('div', 'card__badge' + (isFree ? '' : ' card__badge--muted'), badge));
     card.appendChild(heartButton(item));
 
     const imageWrap = el('div', 'card__image-wrap');
@@ -334,7 +361,7 @@
     const footer = el('div', 'card__footer');
     const row = el('div', 'card__location-row');
     const chip = el('span', 'location-chip');
-    chip.appendChild(el('span', 'location-chip__dot location-chip__dot--' + (item.status === 'available' ? 'green' : 'amber')));
+    chip.appendChild(el('span', 'location-chip__dot location-chip__dot--' + (isFree ? 'green' : 'amber')));
     chip.appendChild(document.createTextNode(' ' + item.district));
     row.appendChild(chip);
     footer.appendChild(row);
@@ -365,11 +392,33 @@
     refresh();
   }
 
+  // ---------- dates ----------
+  /** Filters by the two dates once they make a period that can be rented, and never by half of one. */
+  function applyDates() {
+    const start = els.startDate.value;
+    const end = els.endDate.value;
+    const problem = dateProblem(start, end);
+    const before = [params.start_date, params.end_date].join();
+
+    els.endDate.min = Timing.addDaysISO(start || Timing.earliestStartISO(), 1);
+    els.dateNote.textContent = problem ||
+      (start ? 'Showing what is free for the whole period.' : 'Earliest start: ' + Timing.formatDate(Timing.earliestStartISO()) + '.');
+    els.dateNote.classList.toggle('is-error', problem !== '' && start !== '' && (end !== '' || start < Timing.earliestStartISO()));
+
+    set('start_date', problem ? '' : start);
+    set('end_date', problem ? '' : end);
+    if (list && [params.start_date, params.end_date].join() !== before) refresh();
+  }
+
   // ---------- always-shown filters ----------
   function bindFixed() {
     els.minPrice.value = params.min_price || '';
     els.maxPrice.value = params.max_price || '';
     els.available.checked = params.available === '1';
+    els.startDate.min = Timing.earliestStartISO();
+    els.startDate.value = params.start_date || '';
+    els.endDate.value = params.end_date || '';
+    applyDates();
     els.district.value = params.district || '';
     els.sort.value = params.sort || 'recent';
     els.searchInputs.forEach((i) => { if (i) i.value = params.q || ''; });
@@ -378,6 +427,8 @@
     els.minPrice.addEventListener('change', () => { set('min_price', els.minPrice.value.trim()); refresh(); });
     els.maxPrice.addEventListener('change', () => { set('max_price', els.maxPrice.value.trim()); refresh(); });
     els.available.addEventListener('change', () => { set('available', els.available.checked ? '1' : ''); refresh(); });
+    els.startDate.addEventListener('change', applyDates);
+    els.endDate.addEventListener('change', applyDates);
     els.district.addEventListener('change', () => { set('district', els.district.value); refresh(); });
     els.sort.addEventListener('change', () => { set('sort', els.sort.value === 'recent' ? '' : els.sort.value); refresh(); });
 
@@ -409,6 +460,9 @@
     els.minPrice.value = '';
     els.maxPrice.value = '';
     els.available.checked = false;
+    els.startDate.value = '';
+    els.endDate.value = '';
+    applyDates();
     els.district.value = '';
     els.sort.value = 'recent';
     els.searchInputs.forEach((i) => { if (i) i.value = ''; });

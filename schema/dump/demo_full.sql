@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 062_add_delivery_ratings.sql applied.
+-- It needs every migration up to 063_drop_equipment_on_rent_status.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --

@@ -41,7 +41,7 @@ final class RentalController
     ];
 
     /** Once paid, the parties see each other's phone and the pickup address. */
-    private const PAID_STATUSES = ['paid', 'active', 'overdue', 'returned', 'closed'];
+    public const PAID_STATUSES = ['paid', 'active', 'overdue', 'returned', 'closed'];
 
     /** POST /customer/rentals/quote. Saves nothing. */
     public static function quote(array $params = []): void
@@ -482,19 +482,8 @@ final class RentalController
         $logistics = self::str($in, 'logistics');
         $units     = filter_var($in['units'] ?? null, FILTER_VALIDATE_INT);
         $quantity  = (int) $listing['quantity'];
-        $earliest  = RentalService::earliestStart();
+        $errors   += self::checkDates($start, $end);
 
-        if ($m = Validator::date($start, 'Start date')) {
-            $errors['start_date'] = $m;
-        } elseif ($start < $earliest) {
-            $errors['start_date'] = 'The earliest start date is '
-                . (new DateTimeImmutable($earliest))->format('j M Y') . '.';
-        }
-        if ($m = Validator::date($end, 'End date')) {
-            $errors['end_date'] = $m;
-        } elseif (!isset($errors['start_date']) && $end <= $start) {
-            $errors['end_date'] = 'The end date must be after the start date.';
-        }
         if ($units === false || $units < 1 || $units > $quantity) {
             $errors['units'] = $quantity === 1
                 ? 'Only 1 unit of this equipment can be rented.'
@@ -556,6 +545,25 @@ final class RentalController
             Response::error('Rental not found.', 404);
         }
         return $row;
+    }
+
+    /** What is wrong with the dates of a rental, by field. @return array<string,string> */
+    public static function checkDates(string $start, string $end): array
+    {
+        $errors   = [];
+        $earliest = RentalService::earliestStart();
+        if ($m = Validator::date($start, 'Start date')) {
+            $errors['start_date'] = $m;
+        } elseif ($start < $earliest) {
+            $errors['start_date'] = 'The earliest start date is '
+                . (new DateTimeImmutable($earliest))->format('j M Y') . '.';
+        }
+        if ($m = Validator::date($end, 'End date')) {
+            $errors['end_date'] = $m;
+        } elseif (!isset($errors['start_date']) && $end <= $start) {
+            $errors['end_date'] = 'The end date must be after the start date.';
+        }
+        return $errors;
     }
 
     public static function checkDistrict(string $district): ?string

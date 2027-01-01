@@ -38,8 +38,8 @@
   });
 
   // ---------- Profile header + edit form (GET/PUT /profile) ----------
-  // Total Spend and Saved Items are still sample content (Week 8). The contact
-  // name and photo are drawn by session.js ([data-user-name], [data-user-avatar]).
+  // The profile also carries the numbers of every [data-stat]. The contact name
+  // and photo are drawn by session.js ([data-user-name], [data-user-avatar]).
   var editCard = document.getElementById('editCard');
   var editBtn = document.getElementById('editProfileBtn');
   var form = document.getElementById('profileForm');
@@ -66,6 +66,12 @@
     setText('profileEmail', p.email);
     setText('profilePhone', p.phone);
     setText('profileAddress', address);
+    document.querySelectorAll('[data-stat]').forEach(function (node) {
+      var stat = node.getAttribute('data-stat');
+      node.textContent = stat === 'total_spent_lkr'
+        ? 'LKR ' + Math.round(p.stats[stat]).toLocaleString('en-LK')
+        : p.stats[stat];
+    });
     setText('ratingTile', p.rating_count ? p.avg_rating.toFixed(1) : '');
     setText('ratingChip', p.rating_count
       ? p.avg_rating.toFixed(1) + ' average (' + p.rating_count + (p.rating_count === 1 ? ' review)' : ' reviews)')
@@ -148,6 +154,25 @@
   };
   var Timing = window.EquipifyRentalTiming;
 
+  function inDays(n, text) {
+    return n === 1 ? '1 day' + text : n + ' days' + text;
+  }
+
+  /** How long there is to go, or how late it is. */
+  function timeLeft(rental) {
+    var today = Timing.toISODate(new Date());
+    if (rental.status === 'paid') {
+      var toStart = Timing.daysBetween(today, rental.start_date);
+      return toStart > 0 ? 'Starts in ' + inDays(toStart, '') : 'Waiting for the handover';
+    }
+    if (rental.status === 'returned') {
+      return rental.return_check ? 'Your deposit is being settled' : 'Waiting for the inspection';
+    }
+    var left = Timing.daysBetween(today, rental.end_date);
+    if (left > 0) return inDays(left, ' left');
+    return left === 0 ? 'Due back today' : inDays(-left, ' late');
+  }
+
   function detailCell(label, value) {
     var cell = el('div', 'detail-cell');
     cell.appendChild(el('div', 'detail-cell-label', label));
@@ -176,7 +201,9 @@
     names.appendChild(el('p', 'type-body-sm entity-subtitle', rental.counterparty.name + ' · ' + rental.rental_ref));
     main.appendChild(names);
     head.appendChild(main);
-    var status = RENTAL_STATUSES[rental.status];
+    // Return due is not a status: docs/rental-api-contract.md, A.1.
+    var isDue = rental.status === 'active' && rental.end_date <= Timing.toISODate(new Date());
+    var status = isDue ? ['Return Due', 'pending'] : RENTAL_STATUSES[rental.status];
     var badge = el('span', 'badge-status badge-status--' + status[1]);
     var dot = el('span', 'badge-status__dot');
     dot.setAttribute('aria-hidden', 'true');
@@ -189,6 +216,7 @@
     dates.appendChild(detailCell('Start Date', Timing.formatDate(rental.start_date)));
     dates.appendChild(detailCell('End Date', Timing.formatDate(rental.end_date)));
     card.appendChild(dates);
+    card.appendChild(metaRow(isDue || rental.status === 'overdue' ? 'event_busy' : 'schedule', timeLeft(rental)));
 
     var footer = el('div', 'entity-footer');
     var change = rental.change_request;
@@ -218,11 +246,8 @@
       grid.appendChild(el('p', 'open-jobs-state', res.error));
       return;
     }
-    document.querySelectorAll('[data-rental-count]').forEach(function (node) {
-      node.textContent = res.data.counts[node.getAttribute('data-rental-count')];
-    });
     if (res.data.items.length === 0) {
-      grid.appendChild(el('p', 'open-jobs-state', 'Nothing on rent right now.'));
+      grid.appendChild(el('p', 'open-jobs-state', 'No upcoming or active rentals right now.'));
       return;
     }
     res.data.items.forEach(function (rental) { grid.appendChild(rentalCard(rental)); });

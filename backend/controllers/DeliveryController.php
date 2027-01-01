@@ -1,7 +1,7 @@
 <?php
 /**
- * The trips assigned to the signed-in delivery person, and moving one on. The
- * area manager's side is AreaDeliveryController.
+ * The trips assigned to the signed-in delivery person, their history, and moving
+ * a trip on. The area manager's side is AreaDeliveryController.
  */
 
 declare(strict_types=1);
@@ -12,25 +12,49 @@ require_once __DIR__ . '/../services/HandoverService.php';
 
 final class DeliveryController
 {
-    /** Every status a trip can have once somebody has been given it. */
-    private const STATUSES = ['assigned', 'picked_up', 'in_transit', 'delivered', 'failed', 'cancelled'];
-
     /** The ones a delivery person sets. */
     private const SETTABLE = ['picked_up', 'in_transit', 'delivered', 'failed'];
 
-    /** GET /delivery-personnel/deliveries?status=&q=&sort=&page=&per_page= */
+    /** GET /delivery-personnel/deliveries?status=&q=&trip_type=&sort=&page=&per_page=, the trips still to make */
     public static function index(array $params = []): void
     {
+        self::listTrips(DeliveryModel::ACTIVE, 'scheduled_asc', '', '');
+    }
+
+    /** GET /delivery-personnel/deliveries/history, the same plus &from=&to=, for the trips that are over */
+    public static function history(array $params = []): void
+    {
+        self::listTrips(DeliveryModel::FINISHED, 'ended_desc', ListQuery::date('from'), ListQuery::date('to'));
+    }
+
+    /** @param string[] $statuses */
+    private static function listTrips(array $statuses, string $defaultSort, string $from, string $to): void
+    {
         $userId  = (int) Auth::userId();
-        $status  = ListQuery::enum('status', self::STATUSES);
-        $q       = ListQuery::search();
-        $sort    = ListQuery::enum('sort', array_keys(DeliveryModel::PERSON_SORTS)) ?: 'scheduled_asc';
+        $status  = ListQuery::enum('status', $statuses);
+        $sort    = ListQuery::enum('sort', array_keys(DeliveryModel::PERSON_SORTS)) ?: $defaultSort;
         $page    = ListQuery::page();
         $perPage = ListQuery::perPage(8);
+        $filters = [
+            'q'         => ListQuery::search(),
+            'trip_type' => ListQuery::enum('trip_type', ['outbound', 'return']),
+            'from'      => $from,
+            'to'        => $to,
+        ];
 
-        $counts = array_merge(array_fill_keys(self::STATUSES, 0), DeliveryModel::statusCountsForPerson($userId, $q));
+        $counts = array_merge(
+            array_fill_keys($statuses, 0),
+            DeliveryModel::statusCountsForPerson($userId, $statuses, $filters)
+        );
         $all    = array_sum($counts);
-        $rows   = DeliveryModel::pageForPerson($userId, $status, $q, $sort, $perPage, ($page - 1) * $perPage);
+        $rows   = DeliveryModel::pageForPerson(
+            $userId,
+            $status === '' ? $statuses : [$status],
+            $filters,
+            $sort,
+            $perPage,
+            ($page - 1) * $perPage
+        );
 
         $data = ListQuery::envelope(
             array_map([self::class, 'present'], $rows),
@@ -155,7 +179,12 @@ final class DeliveryController
             ],
             'failure_reason'   => $row['failure_reason'],
             'cancel_reason'    => $row['cancel_reason'],
+            // When it got to each step; null for a step it never reached.
+            'picked_up_at'     => $row['picked_up_at'],
+            'in_transit_at'    => $row['in_transit_at'],
             'delivered_at'     => $row['delivered_at'],
+            'failed_at'        => $row['failed_at'],
+            'cancelled_at'     => $row['cancelled_at'],
             // Who this person can rate for it, as in the rental object.
             'reviews'          => $status !== 'delivered' ? [] : [[
                 'context' => 'delivery',

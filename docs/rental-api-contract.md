@@ -726,9 +726,14 @@ Delivery person (role `delivery_personnel`): only the trips assigned to them.
 
 | Method and path | Request | Errors |
 |---|---|---|
-| `GET /delivery-personnel/deliveries?status=&q=&sort=` | — | — |
+| `GET /delivery-personnel/deliveries?status=&trip_type=&q=&sort=` | — | — |
+| `GET /delivery-personnel/deliveries/history?status=&trip_type=&from=&to=&q=&sort=` | — | — |
 | `POST /delivery-personnel/deliveries/{id}/status` | `{ "status": "picked_up" \| "in_transit" \| "delivered", "code": "482913" }` or `{ "status": "failed", "reason": "…" }` | 404, 422 `fields.status`, `code`, `reason`, 409 |
 
+- The first list has the trips still to make (`assigned`, `picked_up`, `in_transit`),
+  the history those that are over (`delivered`, `failed`, `cancelled`), newest first.
+  `from` and `to` are the days a trip ended between, both included. A failed trip that
+  is given to somebody else moves to their list.
 - The order is fixed: `assigned` → `picked_up` → `in_transit` → `delivered`.
   `failed` is possible from the first three. `actions.next` says which one is
   next, and `actions.needs_code` whether it needs the customer's code.
@@ -812,3 +817,22 @@ renting party, a `release` of the rest to the customer, and the rental is `close
 - **Strict mode:** the app connects with strict SQL mode (`db_config.php`),
   so a bad ENUM value is an error there. The `mysql` CLI is not strict by
   default, and quietly stores `''` instead.
+
+### B.10 Browsing by date, and the Customer Profile (W8)
+
+`GET /equipment` (public) also takes `start_date` and `end_date`: only listings with at
+least one unit free for a rental on those dates, by the same rule as the quote. They
+need each other and follow A.3, else 422 with `fields.start_date` or `end_date`.
+`available=1` leaves only what is free today. Every listing has `"free_today"`.
+
+`GET /profile` for a customer also has
+
+```json
+"stats": { "rentals": 4, "on_rent": 2, "total_spent_lkr": 462500, "saved_items": 2 }
+```
+
+- **`rentals`:** those that were paid, so no requests that came to nothing.
+- **`on_rent`:** `active` or `overdue`.
+- **`total_spent_lkr`:** rental and delivery fees paid, and any other payment with an
+  invoice, less what early returns gave back. A deposit only counts as far as it was paid
+  to the owner for damage.

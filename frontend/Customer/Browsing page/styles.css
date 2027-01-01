@@ -1292,6 +1292,18 @@ body {
 .range-pair__dash {
   color: var(--color-outline);
 }
+.date-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+.date-filter .select-field {
+  padding-right: 8px;
+}
+.filter-note.is-error {
+  color: #b3261e;
+}
 .spec-filters {
   display: flex;
   flex-direction: column;

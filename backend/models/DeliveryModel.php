@@ -27,13 +27,19 @@ final class DeliveryModel
         'cancelled'  => 'cancelled_at',
     ];
 
-    /** Puts finished trips after the ones that still need somebody. */
-    private const FINISHED = "d.status IN ('delivered', 'failed', 'cancelled')";
+    /** Statuses in which a delivery person has nothing left to do: their history. */
+    public const FINISHED = ['delivered', 'failed', 'cancelled'];
+
+    /** When a finished trip ended. */
+    private const ENDED_AT =
+        "CASE d.status WHEN 'delivered' THEN d.delivered_at WHEN 'failed' THEN d.failed_at ELSE d.cancelled_at END";
 
     /** Sort key of the delivery person's list => ORDER BY. */
     public const PERSON_SORTS = [
-        'scheduled_asc'  => self::FINISHED . ', d.scheduled_at, d.delivery_id',
+        'scheduled_asc'  => 'd.scheduled_at, d.delivery_id',
         'scheduled_desc' => 'd.scheduled_at DESC, d.delivery_id DESC',
+        'ended_desc'     => self::ENDED_AT . ' DESC, d.delivery_id DESC',
+        'ended_asc'      => self::ENDED_AT . ', d.delivery_id',
         'customer'       => 'customer_name, d.delivery_id',
         'reference'      => 'd.delivery_id',
     ];
@@ -270,14 +276,14 @@ final class DeliveryModel
     }
 
     /**
-     * @param string $status '' = every status
-     * @param string $q      '' = no search; otherwise part of the reference, equipment, customer or address
-     * @param string $sort   a PERSON_SORTS key
+     * @param string[]             $statuses only trips in one of these
+     * @param array<string,string> $filters  see personFilter()
+     * @param string               $sort     a PERSON_SORTS key
      * @return array<int,array<string,mixed>>
      */
-    public static function pageForPerson(int $userId, string $status, string $q, string $sort, int $limit, int $offset): array
+    public static function pageForPerson(int $userId, array $statuses, array $filters, string $sort, int $limit, int $offset): array
     {
-        [$where, $bind] = self::personFilter($userId, $status, $q);
+        [$where, $bind] = self::personFilter($userId, $statuses, $filters);
         $stmt = getDbConnection()->prepare(
             self::SELECT . ' WHERE ' . $where . '
               ORDER BY ' . self::PERSON_SORTS[$sort] . '
@@ -287,10 +293,14 @@ final class DeliveryModel
         return $stmt->fetchAll();
     }
 
-    /** @return array<string,int> status => count of the trips that match $q, only for statuses that have any */
-    public static function statusCountsForPerson(int $userId, string $q): array
+    /**
+     * @param string[]             $statuses
+     * @param array<string,string> $filters
+     * @return array<string,int> status => count, only for statuses that have any
+     */
+    public static function statusCountsForPerson(int $userId, array $statuses, array $filters): array
     {
-        [$where, $bind] = self::personFilter($userId, '', $q);
+        [$where, $bind] = self::personFilter($userId, $statuses, $filters);
         $stmt = getDbConnection()->prepare(
             'SELECT status, COUNT(*) AS n FROM (' . self::SELECT . ' WHERE ' . $where . ') AS mine GROUP BY status'
         );
@@ -298,15 +308,33 @@ final class DeliveryModel
         return array_map('intval', $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
-    /** @return array{0:string,1:array<int,int|string>} WHERE and its values */
-    private static function personFilter(int $userId, string $status, string $q): array
+    /**
+     * Every filter is '' when it is not used:
+     *   q          part of a reference, the equipment, the customer or an address
+     *   trip_type  outbound or return
+     *   from, to   the days a finished trip ended between, both included
+     *
+     * @param string[]                                                    $statuses
+     * @param array{q:string,trip_type:string,from:string,to:string} $filters
+     * @return array{0:string,1:array<int,int|string>} WHERE and its values
+     */
+    private static function personFilter(int $userId, array $statuses, array $filters): array
     {
-        $where = 'd.delivery_personnel_id = ?';
-        $bind  = [$userId];
-        if ($status !== '') {
-            $where .= ' AND d.status = ?';
-            $bind[] = $status;
+        $where = 'd.delivery_personnel_id = ? AND d.status IN (' . implode(', ', array_fill(0, count($statuses), '?')) . ')';
+        $bind  = array_merge([$userId], array_values($statuses));
+        if ($filters['trip_type'] !== '') {
+            $where .= ' AND d.trip_type = ?';
+            $bind[] = $filters['trip_type'];
         }
+        if ($filters['from'] !== '') {
+            $where .= ' AND ' . self::ENDED_AT . ' >= ?';
+            $bind[] = $filters['from'];
+        }
+        if ($filters['to'] !== '') {
+            $where .= ' AND ' . self::ENDED_AT . ' < ? + INTERVAL 1 DAY';
+            $bind[] = $filters['to'];
+        }
+        $q = $filters['q'];
         if ($q !== '') {
             $where .= " AND CONCAT_WS(' ', d.delivery_ref, r.rental_ref, e.title, cu.company_name, u.full_name,
                                       d.pickup_address, d.pickup_district,

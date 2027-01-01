@@ -119,7 +119,7 @@ final class DeliveryService
         }
 
         if ($trip['status'] === 'assigned') {
-            self::tellPerson($trip, 'Collection cancelled', 'was cancelled: the customer returns it themselves.');
+            self::tellPerson($trip, 'Collection cancelled', 'was cancelled: the customer returns it themselves.', 'Delivery History');
         }
         foreach ($trip['area_id'] === null ? [] : AreaManagerModel::activeInArea((int) $trip['area_id']) as $managerId) {
             NotificationService::notify(
@@ -317,7 +317,7 @@ final class DeliveryService
                 VehicleModel::syncInUse((int) $trip['vehicle_id']);
             }
             if ($trip['status'] === 'assigned') {
-                self::tellPerson($trip, 'Delivery cancelled', 'was cancelled. Reason: ' . $reason);
+                self::tellPerson($trip, 'Delivery cancelled', 'was cancelled. Reason: ' . $reason, 'Delivery History');
             }
             if (self::isReturn($trip)) {
                 NotificationService::notify(
@@ -514,15 +514,18 @@ final class DeliveryService
         return $from->format('j M, g:i A') . ' to ' . $to->format($sameDay ? 'g:i A' : 'j M, g:i A');
     }
 
-    /** @param array<string,mixed> $trip */
-    private static function tellPerson(array $trip, string $title, string $what): void
+    /**
+     * @param array<string,mixed> $trip
+     * @param string              $page the delivery person's page that shows it now
+     */
+    private static function tellPerson(array $trip, string $title, string $what, string $page = 'Dashboard'): void
     {
         NotificationService::notify(
             (int) $trip['delivery_personnel_id'],
             'delivery',
             $title,
             $trip['delivery_ref'] . ' (' . $trip['equipment_title'] . ') ' . $what,
-            '../Dashboard/index.html'
+            '../' . $page . '/index.html'
         );
     }
 

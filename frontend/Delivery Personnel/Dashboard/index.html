@@ -7,7 +7,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
-<link rel="stylesheet" href="../../shared/reviews.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-require-auth="delivery_personnel" data-login-url="../Login/index.html">
@@ -68,6 +67,12 @@
         <a class="sidenav-link is-active" href="index.html" aria-current="page">
           <span class="icon" aria-hidden="true">dashboard</span>
           <span>Dashboard</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Delivery History/index.html">
+          <span class="icon" aria-hidden="true">history</span>
+          <span>Delivery History</span>
         </a>
       </li>
       <li>
@@ -144,9 +149,6 @@
           <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="assigned">To Pick Up <span class="filter-tab__count"></span></button>
           <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="picked_up">Picked Up <span class="filter-tab__count"></span></button>
           <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="in_transit">In Transit <span class="filter-tab__count"></span></button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="delivered">Delivered <span class="filter-tab__count"></span></button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="failed">Failed <span class="filter-tab__count"></span></button>
-          <button class="filter-tab" type="button" role="tab" aria-selected="false" data-filter="cancelled">Cancelled <span class="filter-tab__count"></span></button>
         </div>
 
         <div class="card-grid" id="delivery-grid"></div>
@@ -167,7 +169,6 @@
   <script src="../../shared/rental-timing.js"></script>
   <script src="../../shared/inbox-api.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
-  <script src="../../shared/reviews.js"></script>
-  <script src="script.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>
