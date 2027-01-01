@@ -12,6 +12,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../models/CustomerModel.php';
 require_once __DIR__ . '/../models/InvoiceModel.php';
 require_once __DIR__ . '/../models/PaymentModel.php';
+require_once __DIR__ . '/../models/RentalChangeModel.php';
 require_once __DIR__ . '/../models/UserModel.php';
 require_once __DIR__ . '/../services/InvoiceService.php';
 require_once __DIR__ . '/../services/PayHereGateway.php';
@@ -29,18 +30,26 @@ final class PaymentController
         'status_code', 'md5sig', 'method', 'status_message',
     ];
 
-    /** POST /payments/checkout  {purpose: 'rental', rental_id} */
+    /**
+     * POST /payments/checkout
+     *   {purpose: 'rental', rental_id}
+     *   {purpose: 'extension', change_request_id}
+     */
     public static function checkout(array $params = []): void
     {
-        $in = Router::jsonBody();
-        // Extensions, late fees and jobs join in Week 7.
-        if (($in['purpose'] ?? null) !== 'rental') {
-            Response::error('Please fix the highlighted fields.', 422, ['purpose' => 'Only a rental can be paid for here.']);
+        $in      = Router::jsonBody();
+        $purpose = $in['purpose'] ?? null;
+        // Late fees and jobs have their own rows in `payments`, but no checkout yet.
+        if ($purpose !== 'rental' && $purpose !== 'extension') {
+            Response::error('Please fix the highlighted fields.', 422, [
+                'purpose' => 'Only a rental or an extension can be paid for here.',
+            ]);
         }
 
         RentalService::expireOverdueDeadlines();
-        $rental = RentalController::customerRentalOr404(['id' => $in['rental_id'] ?? null]);
-        if ($rental['status'] !== 'agreement_signed') {
+        $change = $purpose === 'extension' ? self::payableExtension($in['change_request_id'] ?? null) : null;
+        $rental = RentalController::customerRentalOr404(['id' => $change['rental_id'] ?? $in['rental_id'] ?? null]);
+        if ($change === null && $rental['status'] !== 'agreement_signed') {
             Response::error(self::cannotPay((string) $rental['status']), 409);
         }
         if (!PayHereGateway::isConfigured()) {
@@ -48,16 +57,48 @@ final class PaymentController
             Response::error('Online payment is not set up on this server yet.', 503);
         }
 
-        $customerId = (int) Auth::userId();
-        $user       = (array) UserModel::findById($customerId);
-        $details    = (array) CustomerModel::findDetails($customerId);
-        Response::ok(PaymentService::startRentalCheckout($rental, [
+        $payer = self::payer((int) Auth::userId());
+        Response::ok($change === null
+            ? PaymentService::startRentalCheckout($rental, $payer)
+            : PaymentService::startExtensionCheckout($rental, $change, $payer), 201);
+    }
+
+    /**
+     * This customer's approved, unpaid extension; 404 or 409 otherwise.
+     *
+     * @param mixed $id
+     * @return array<string,mixed>
+     */
+    private static function payableExtension($id): array
+    {
+        $id     = filter_var($id, FILTER_VALIDATE_INT);
+        $change = ($id === false || $id < 1) ? null : RentalChangeModel::findForCustomer($id, (int) Auth::userId());
+        if ($change === null || $change['request_type'] !== RentalChangeService::EXTENSION) {
+            Response::error('Extension not found.', 404);
+        }
+        if ($change['applied_at'] !== null) {
+            Response::error('This extension is already paid.', 409);
+        }
+        if ($change['status'] !== 'approved') {
+            Response::error($change['status'] === 'pending'
+                ? 'The renting party has not answered this request yet.'
+                : 'This extension is no longer waiting for payment.', 409);
+        }
+        return $change;
+    }
+
+    /** Who PayHere should expect. @return array{full_name:string,email:string,phone:string,address:string,city:string} */
+    private static function payer(int $customerId): array
+    {
+        $user    = (array) UserModel::findById($customerId);
+        $details = (array) CustomerModel::findDetails($customerId);
+        return [
             'full_name' => (string) $user['full_name'],
             'email'     => (string) $user['email'],
             'phone'     => (string) $user['phone'],
             'address'   => (string) $details['billing_address'],
             'city'      => (string) ($user['district'] ?? 'Colombo'),
-        ]), 201);
+        ];
     }
 
     /**

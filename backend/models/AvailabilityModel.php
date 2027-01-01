@@ -1,7 +1,7 @@
 <?php
 /**
  * SQL behind AvailabilityService: the units of a listing that are taken, from
- * both `rentals` and `equipment_blackouts`.
+ * `rentals`, extensions that wait for payment and `equipment_blackouts`.
  */
 
 declare(strict_types=1);
@@ -30,6 +30,13 @@ final class AvailabilityModel
                     AND status IN ('accepted', 'agreement_signed', 'paid', 'active', 'overdue', 'returned')
                     AND rental_id <> :ignore_rental_id
                  UNION ALL
+                 SELECT GREATEST(c.original_end_date, CURDATE()) + INTERVAL 1 DAY, c.requested_end_date, r.units
+                   FROM rental_change_requests c
+                   JOIN rentals r ON r.rental_id = c.rental_id
+                  WHERE r.equipment_id = :extended_equipment_id
+                    AND c.request_type = 'extension' AND c.status = 'approved' AND c.applied_at IS NULL
+                    AND c.rental_id <> :ignore_extended_id
+                 UNION ALL
                  SELECT start_date, end_date, units_blocked
                    FROM equipment_blackouts
                   WHERE equipment_id = :blackout_equipment_id
@@ -39,6 +46,8 @@ final class AvailabilityModel
         $stmt->execute([
             ':rental_equipment_id'   => $equipmentId,
             ':ignore_rental_id'      => $ignoreRentalId,
+            ':extended_equipment_id' => $equipmentId,
+            ':ignore_extended_id'    => $ignoreRentalId,
             ':blackout_equipment_id' => $equipmentId,
             ':to_day'                => $to,
             ':from_day'              => $from,

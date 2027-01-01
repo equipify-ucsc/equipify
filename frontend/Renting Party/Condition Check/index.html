@@ -145,7 +145,7 @@
       </a>
 
       <div class="page-header">
-        <h1 class="type-page-title">Condition Check</h1>
+        <h1 class="type-page-title" id="pageTitle">Condition Check</h1>
         <p class="page-header__sub" id="pageSub">Loading…</p>
       </div>
 
@@ -158,8 +158,9 @@
       </div>
 
       <!-- Recording the check -->
-      <form class="card panel" id="checkForm" novalidate hidden>
-        <p class="panel__text">Record the condition of the equipment before it leaves you. The customer confirms this record, and any damage claim after the return is compared with it. You can't change it once it is saved.</p>
+      <form class="card panel" id="checkForm" novalidate tabindex="-1" hidden>
+        <p class="panel__text" id="beforeLine" hidden>Compare it with <a id="beforeLink" href="#" target="_blank">your record from before the handover</a>.</p>
+        <p class="panel__text" id="formIntro">Record the condition of the equipment before it leaves you. The customer confirms this record, and any damage claim after the return is compared with it. You can't change it once it is saved.</p>
 
         <section aria-labelledby="itemsHeading">
           <h2 class="type-card-heading" id="itemsHeading">Checklist</h2>
@@ -189,6 +190,30 @@
           <p class="field-error" id="notesError" role="alert"></p>
         </section>
 
+        <!-- After the return only: is there something to claim for? -->
+        <section id="claimPart" aria-labelledby="claimHeading" hidden>
+          <h2 class="type-card-heading" id="claimHeading">Is there new damage?</h2>
+          <fieldset class="damage-choice">
+            <legend class="sr-only">Is there damage that was not there before the handover?</legend>
+            <label><input type="radio" name="damage" value="no"> No. Release the deposit and complete the rental</label>
+            <label><input type="radio" name="damage" value="yes"> Yes. Raise a damage claim against the deposit</label>
+          </fieldset>
+          <p class="field-error" id="claimError" role="alert"></p>
+          <div class="claim-fields" id="claimFields" hidden>
+            <div>
+              <label class="field-label" for="claimDescription">What is damaged?</label>
+              <textarea class="input-standard" id="claimDescription" rows="3" maxlength="2000" placeholder="e.g. The cover of the control panel is cracked" aria-describedby="claimDescriptionError"></textarea>
+              <p class="field-error" id="claimDescriptionError" role="alert"></p>
+            </div>
+            <div>
+              <label class="field-label" for="claimCost">Repair estimate (LKR)</label>
+              <input class="input-standard claim-cost" id="claimCost" type="number" min="1" step="0.01" inputmode="decimal" aria-describedby="claimCostError">
+              <p class="field-error" id="claimCostError" role="alert"></p>
+            </div>
+            <p class="panel__text">The customer accepts or disputes it, and then Equipify decides how the deposit is divided.</p>
+          </div>
+        </section>
+
         <p class="field-error" id="formError" role="alert"></p>
         <div>
           <button class="btn-primary" type="submit" id="saveBtn">Save Condition Check</button>
@@ -197,7 +222,7 @@
 
       <div class="check-grid" id="checkView" hidden>
         <!-- What was recorded -->
-        <article class="card panel" aria-labelledby="recordHeading">
+        <article class="card panel" id="recordCard" aria-labelledby="recordHeading">
           <div>
             <h2 class="type-card-heading" id="recordHeading"></h2>
             <p class="panel__meta" id="recordMeta"></p>
@@ -208,9 +233,9 @@
         <!-- What happens next: the customer confirms, then the code -->
         <section class="card panel" id="nextPanel" aria-labelledby="nextHeading" tabindex="-1">
           <h2 class="type-card-heading" id="nextHeading">Handover</h2>
-          <p class="panel__text" id="nextText"></p>
+          <p class="panel__text next-text" id="nextText"></p>
           <form class="code-form" id="codeForm" novalidate hidden>
-            <label class="field-label" for="code">Customer's 6-digit handover code</label>
+            <label class="field-label" id="codeLabel" for="code">Customer's 6-digit handover code</label>
             <input class="input-standard code-input" id="code" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000000" aria-describedby="codeError">
             <p class="field-error" id="codeError" role="alert"></p>
             <button class="btn-primary btn-block" type="submit" id="codeBtn">Confirm Handover</button>

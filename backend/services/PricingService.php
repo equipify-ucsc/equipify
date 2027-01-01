@@ -64,6 +64,15 @@ final class PricingService
         ];
     }
 
+    /**
+     * What moving the end of a rental by some days costs, at the rate it was
+     * booked at. Negative days give the refund of an early return.
+     */
+    public static function extraDays(float $dailyRate, int $days, int $units): float
+    {
+        return round($dailyRate * $days * $units, 2);
+    }
+
     /** What each day (or part of a day) overdue costs, for all the units together. */
     public static function lateFeePerDay(float $dailyRate, int $units): float
     {

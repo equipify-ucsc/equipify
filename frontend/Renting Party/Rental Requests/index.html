@@ -256,7 +256,9 @@
         <button class="btn-outline" type="button" data-modal-close>Close</button>
         <button class="btn-outline btn-outline--danger" type="button" id="detailsRejectBtn">Reject</button>
         <button class="btn-primary" type="button" id="detailsAcceptBtn">Accept Request</button>
+        <button class="btn-primary" type="button" id="detailsChangeBtn">Answer Date Change</button>
         <a class="btn-primary" id="detailsCheckLink" href="#"></a>
+        <a class="btn-primary" id="detailsReturnLink" href="#"></a>
       </div>
     </div>
   </div>
@@ -280,6 +282,37 @@
         <button class="btn-primary" type="button" id="acceptConfirmBtn">
           <span class="icon icon-sm" aria-hidden="true">check</span> Accept Request
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- The customer wants another end date for a running rental -->
+  <div class="modal-backdrop" id="changeModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="changeTitle">
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title" id="changeTitle"></h3>
+          <p class="modal-subtitle" id="changeSubtitle"></p>
+        </div>
+        <button class="modal-close" type="button" data-modal-close aria-label="Close">
+          <span class="icon" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <dl class="details-list change-facts">
+        <div><dt>Ends now</dt><dd id="cNow"></dd></div>
+        <div><dt>New end date</dt><dd id="cNew"></dd></div>
+        <div><dt id="cAmountLabel"></dt><dd id="cAmount"></dd></div>
+        <div id="cEarningRow"><dt>You earn after commission</dt><dd id="cEarning"></dd></div>
+        <div><dt>Customer's reason</dt><dd id="cReason"></dd></div>
+      </dl>
+      <p class="modal-text" id="changeText"></p>
+      <label class="field-label change-label" for="changeNote">Message to the customer <span class="optional">(needed if you decline)</span></label>
+      <textarea class="input-textarea" id="changeNote" rows="3" maxlength="500" placeholder="e.g. It is booked for another site from the 10th." aria-describedby="changeError"></textarea>
+      <p class="modal-error" id="changeError" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button class="btn-outline" type="button" data-modal-close>Not Yet</button>
+        <button class="btn-outline btn-outline--danger" type="button" id="changeRejectBtn">Decline</button>
+        <button class="btn-primary" type="button" id="changeApproveBtn">Approve</button>
       </div>
     </div>
   </div>

@@ -13,6 +13,7 @@ require_once __DIR__ . '/../models/EquipmentModel.php';
 require_once __DIR__ . '/../models/RentalModel.php';
 require_once __DIR__ . '/../services/AvailabilityService.php';
 require_once __DIR__ . '/../services/PricingService.php';
+require_once __DIR__ . '/../services/RentalChangeService.php';
 require_once __DIR__ . '/../services/RentalService.php';
 require_once __DIR__ . '/../services/ReturnService.php';
 require_once __DIR__ . '/RentingPartyEquipmentController.php';
@@ -165,6 +166,7 @@ final class RentalController
         $isPaid      = in_array($status, self::PAID_STATUSES, true);
         // A hidden listing's photos are only served to its owner.
         $isOut       = in_array($status, ReturnService::WITH_CUSTOMER, true);
+        $changes     = $forCustomer ? RentalChangeService::options($row) : [];
         $hasPhoto    = $row['cover_photo_id'] !== null && (!$forCustomer || (bool) $row['listing_is_public']);
 
         return [
@@ -237,11 +239,26 @@ final class RentalController
                 'can_see_code'    => $forCustomer && $status === 'paid' && $row['acknowledged_at'] !== null,
                 'can_see_return_code' => $forCustomer && $isOut && $row['return_logistics'] !== null,
                 'can_answer_claim'    => $forCustomer && $row['claim_status'] === 'submitted',
+                'can_extend'          => isset($changes[RentalChangeService::EXTENSION]),
+                'can_return_early'    => isset($changes[RentalChangeService::EARLY_RETURN]),
+                'can_answer_change'   => !$forCustomer && $row['change_status'] === 'pending',
+                'can_take_back'       => !$forCustomer && $isOut && $row['return_logistics'] === ReturnService::SELF,
+                'can_inspect_return'  => !$forCustomer && ReturnService::canInspect($row),
                 'can_inspect'         => !$forCustomer && $status === 'paid' && $row['inspected_at'] === null,
                 'can_hand_over'       => !$forCustomer && $status === 'paid'
                     && $row['logistics'] === 'self_pickup' && $row['acknowledged_at'] !== null,
             ],
             'return_choices'      => $forCustomer ? ReturnService::choices($row) : [],
+            'change_request'      => $row['change_request_id'] === null ? null : [
+                'change_request_id'  => (int) $row['change_request_id'],
+                'type'               => $row['change_type'],
+                'status'             => $row['change_status'],
+                'requested_end_date' => $row['change_end_date'],
+                'amount_lkr'         => (float) $row['change_amount_lkr'],
+                'pay_by'             => $row['change_pay_by'],
+                'applied_at'         => $row['change_applied_at'],
+            ],
+            'reviews'             => self::presentReviews($row, $forCustomer),
             'condition_check'     => $row['inspected_at'] === null ? null : [
                 'recorded_at'     => $row['inspected_at'],
                 'acknowledged_at' => $row['acknowledged_at'],
@@ -287,6 +304,39 @@ final class RentalController
             'cancelled_at'        => $row['cancelled_at'],
             'expired_at'          => $row['expired_at'],
         ];
+    }
+
+    /**
+     * Who the viewer can rate for this rental, and the rating once they have
+     * (null before). Only work that is finished is in it: ReviewService decides
+     * the same way.
+     *
+     * @return array<int,array{context:string,item_id:int,role:string,name:string,rating:?int}>
+     */
+    private static function presentReviews(array $row, bool $forCustomer): array
+    {
+        $reviews = [];
+        $add     = static function (string $context, $itemId, string $role, $name, $rating) use (&$reviews): void {
+            $reviews[] = [
+                'context' => $context,
+                'item_id' => (int) $itemId,
+                'role'    => $role,
+                'name'    => (string) $name,
+                'rating'  => $rating === null ? null : (int) $rating,
+            ];
+        };
+        if ($row['status'] === 'closed') {
+            $forCustomer
+                ? $add('rental', $row['rental_id'], 'renting_party', $row['business_name'], $row['customer_gave_rental'])
+                : $add('rental', $row['rental_id'], 'customer', $row['company_name'] ?? $row['customer_name'], $row['owner_gave_rental']);
+        }
+        if ($forCustomer && $row['delivery_status'] === 'delivered') {
+            $add('delivery', $row['delivery_id'], 'delivery_personnel', $row['delivery_person_name'], $row['customer_gave_delivery']);
+        }
+        if ($forCustomer && $row['return_status'] === 'delivered') {
+            $add('delivery', $row['return_id'], 'delivery_personnel', $row['return_person_name'], $row['customer_gave_return']);
+        }
+        return $reviews;
     }
 
     /** The status log as the pages show it: a role, never a user id. @return array<int,array<string,mixed>> */

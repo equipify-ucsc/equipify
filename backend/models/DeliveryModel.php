@@ -44,7 +44,9 @@ final class DeliveryModel
                 e.owner_id, e.title AS equipment_title, c.icon AS category_icon,
                 rp.business_name AS owner_name, ou.phone AS owner_phone,
                 COALESCE(cu.company_name, u.full_name) AS customer_name,
-                v.plate_number AS vehicle_plate_number, v.vehicle_type, dp.full_name AS delivery_person_name
+                v.plate_number AS vehicle_plate_number, v.vehicle_type, dp.full_name AS delivery_person_name,
+                (SELECT w.rating FROM reviews w
+                  WHERE w.delivery_id = d.delivery_id AND w.reviewer_id = d.delivery_personnel_id) AS person_gave
            FROM deliveries d
            JOIN rentals r          ON r.rental_id = d.rental_id
            JOIN equipment e        ON e.equipment_id = r.equipment_id
@@ -182,6 +184,13 @@ final class DeliveryModel
     {
         $trip = self::find($deliveryId);
         return $trip !== null && (int) $trip['delivery_personnel_id'] === $userId ? $trip : null;
+    }
+
+    /** find(), but only a trip of a rental of this customer. @return array<string,mixed>|null */
+    public static function findForCustomer(int $deliveryId, int $customerId): ?array
+    {
+        $trip = self::find($deliveryId);
+        return $trip !== null && (int) $trip['customer_id'] === $customerId ? $trip : null;
     }
 
     /**

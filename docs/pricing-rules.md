@@ -64,9 +64,14 @@ Equipify keeps 6,720 + 15,000 and holds the 25,000.
 - **Late fee:** `daily_rate_lkr × late_fee_pct_of_daily_rate ÷ 100 × units` for
   each day or part of a day after the rental becomes `overdue`. It builds up in
   `rentals.late_fee_lkr`, is never added to `total_lkr`, and is a payment of its own.
+- **Extension:** extra days × the daily rate the rental was booked at × units, a
+  payment of its own (`purpose` `extension`). Once it is paid, it is added to the
+  rental's `rental_fee_lkr` and `total_lkr`.
 - **Early return:** unused days × daily rate × units, refunded in full. It is
-  recorded as a negative `rental_change_requests.amount_difference_lkr`. The
-  sandbox moves no money, so this is a record only.
+  recorded as a negative `rental_change_requests.amount_difference_lkr` and taken
+  off the rental's `rental_fee_lkr` and `total_lkr`. The sandbox moves no money, so
+  this is a record only: the admins are told to refund it. The commission on the
+  first payment is not recalculated.
 - **Deposit:** `deposit_ledger` (052) gets a `hold` when the rental is paid, then
   - no damage: a `release` of all of it to the customer;
   - a settled claim: a `capture` of `damage_claims.awarded_lkr` to the renting

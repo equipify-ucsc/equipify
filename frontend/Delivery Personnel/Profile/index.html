@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="../../shared/profile.css">
+<link rel="stylesheet" href="../../shared/reviews.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-require-auth="delivery_personnel" data-login-url="../Login/index.html">
@@ -230,6 +231,14 @@
         </form>
       </section>
 
+      <!-- Filled by script.js from GET /reviews -->
+      <section aria-labelledby="reviewsHeading">
+        <h2 class="type-headline-md reviews-heading" id="reviewsHeading">Ratings from customers</h2>
+        <p class="type-body-md reviews-summary" id="reviewsSummary">&nbsp;</p>
+        <div class="card-grid" id="reviewList"></div>
+        <div class="pager" id="reviewPager"></div>
+      </section>
+
     </div>
   </main>
 
@@ -239,6 +248,8 @@
   <script src="../../shared/inbox-api.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/profile.js"></script>
-  <script src="script.js?v=3"></script>
+  <script src="../../shared/list.js"></script>
+  <script src="../../shared/reviews.js"></script>
+  <script src="script.js?v=4"></script>
 </body>
 </html>

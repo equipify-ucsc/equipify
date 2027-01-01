@@ -18,6 +18,7 @@
   var COMPLAINT = { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' };
   var PAYMENT = { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' };
   var ACCOUNT = { value: 'account', label: 'Account', icon: 'verified_user', tone: 'pending' };
+  var REVIEW = { value: 'review', label: 'Ratings', icon: 'star', tone: 'pending' };
 
   // What each role is notified about: the filter options, the feed icon and its
   // colour (a badge-status tone). `value` is the type passed to
@@ -28,6 +29,7 @@
       PAYMENT,
       { value: 'job', label: 'Jobs & bids', icon: 'work', tone: 'active' },
       { value: 'delivery', label: 'Deliveries', icon: 'local_shipping', tone: 'active' },
+      REVIEW,
       COMPLAINT
     ],
     renting_party: [
@@ -35,6 +37,7 @@
       PAYMENT,
       { value: 'maintenance', label: 'Maintenance', icon: 'build', tone: 'pending' },
       ACCOUNT,
+      REVIEW,
       COMPLAINT
     ],
     freelance_worker: [
@@ -42,6 +45,7 @@
       { value: 'bid', label: 'Bids', icon: 'gavel', tone: 'pending' },
       PAYMENT,
       ACCOUNT,
+      REVIEW,
       COMPLAINT
     ],
     maintenance_tech: [
@@ -50,6 +54,7 @@
     ],
     delivery_personnel: [
       { value: 'delivery', label: 'Deliveries', icon: 'local_shipping', tone: 'active' },
+      REVIEW,
       COMPLAINT
     ],
     area_manager: [

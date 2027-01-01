@@ -1,16 +1,15 @@
 <?php
 /**
- * Plays the renting party's part of a return until their Week 6 pages are built
- * (Rangajeewa): takes the equipment back and records the post-return inspection.
+ * A shortcut for testing: plays the renting party's part of a return in one go.
+ * It takes the equipment back and records the post-return inspection, as their
+ * Return Check page does (Rental Requests, then Enter Return Code).
  *
  *   php backend/tools/simulate_return.php RQ-000042                no new damage: the rental closes
  *   php backend/tools/simulate_return.php RQ-000042 damage 35000   a claim for LKR 35,000
  *
  * The customer chooses how to return it first. For a self return, this enters
  * their return code; for a platform return, the delivery person has to bring it
- * back first, on their Dashboard. The pages will call the same
- * HandoverService::enterCode() and ReturnService::recordInspection(); delete this
- * file then.
+ * back first, on their Dashboard.
  */
 
 declare(strict_types=1);

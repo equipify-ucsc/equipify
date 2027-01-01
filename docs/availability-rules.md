@@ -40,12 +40,16 @@ So the next rental can start two days after the previous one ends: back on the
 | Source | Counts when |
 |---|---|
 | `rentals` | `status` is `accepted`, `agreement_signed`, `paid`, `active`, `overdue` or `returned` ("holds stock" in [the rental contract](rental-api-contract.md), A.1) |
+| `rental_change_requests` | an approved extension that is not paid yet: the days it adds, for the rental's units |
 | `equipment_blackouts` | always; `start_date` to `end_date`, both included, `units_blocked` units |
 
 A `requested` rental does **not** hold stock, so several customers can ask for
 the same dates. The first one accepted gets them.
 
 A listing whose `status` is not `available` has 0 units free, whatever the dates.
+
+The query in "The algorithm" below is the Week 1 version. `AvailabilityModel` has
+the current one, with the extensions.
 
 ## The algorithm
 

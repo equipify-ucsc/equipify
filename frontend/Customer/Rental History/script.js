@@ -9,8 +9,10 @@
    (../Agreement) and then paying (../Payment): one deadline for both. Upcoming
    & Active starts once it is paid, and says what happens next and when: confirm
    the condition check (../Inspection), then read out the handover code shown on
-   the card. An active rental goes back through ../Return: how, the return code,
-   the inspection and any damage claim. Completed says what became of the deposit.
+   the card. An active rental can end later or earlier through ../Change Dates, and
+   goes back through ../Return: how, the return code, the inspection and any damage
+   claim. Completed says what became of the deposit. Whoever did their part, the
+   owner or a delivery person, can be rated from the card (shared/reviews.js).
    ========================================================================== */
 
 (function () {
@@ -188,6 +190,30 @@
     return box;
   }
 
+  /** A request for other dates that waits for an answer or for payment: [icon, text], or null. */
+  function changeNote(rental) {
+    var change = rental.change_request;
+    if (!change || rental.status !== 'active') return null;
+    var until = Timing.formatDate(change.requested_end_date);
+    if (change.status === 'pending') {
+      return ['hourglass_top', 'You asked to ' + (change.type === 'extension' ? 'keep it until ' : 'return it by ') + until +
+        '. ' + rental.counterparty.name + ' has not answered yet.'];
+    }
+    if (change.status === 'approved' && !change.applied_at) {
+      return ['payments', 'Your extension until ' + until + ' is approved. Pay ' + formatLKR(change.amount_lkr) + ' by ' +
+        Timing.formatDateTime(Timing.parseServerTime(change.pay_by)) + ' to confirm it.'];
+    }
+    return null;
+  }
+
+  /** The button to ../Change Dates: [text, style], or null when the dates are fixed. */
+  function changeButton(rental) {
+    if (rental.actions.can_extend) return ['Extend or End Early', 'btn-outline'];
+    var change = rental.change_request;
+    if (!changeNote(rental)) return null;
+    return change.status === 'approved' ? ['Pay for Extension', 'btn-primary'] : ['View Request', 'btn-outline'];
+  }
+
   /** The button to ../Return: [text, style], or null before there is anything to return. */
   function returnButton(rental) {
     if (rental.actions.can_answer_claim) return ['Answer the Claim', 'btn-primary'];
@@ -243,6 +269,8 @@
         card.appendChild(iconLine('deadline-note', 'fact_check',
           rental.counterparty.name + ' recorded the condition of the equipment. Confirm it to get your handover code.'));
       }
+      var change = changeNote(rental);
+      if (change) card.appendChild(iconLine('deadline-note', change[0], change[1]));
       if (rental.actions.can_see_code) card.appendChild(codeBox(rental, false));
       if (rental.actions.can_see_return_code) card.appendChild(codeBox(rental, true));
     } else if (rental.tab === 'completed') {
@@ -274,6 +302,9 @@
       (rental.logistics === 'platform_delivery' ? 'platform delivery' : 'self pickup')));
     card.appendChild(price);
 
+    var ratings = EquipifyReviews.prompts(rental.reviews, rental.equipment.title + ' · ' + rental.rental_ref, function () { list.reload(); });
+    if (ratings) card.appendChild(ratings);
+
     var footer = el('div', 'entity-footer');
     if (ended) {
       footer.appendChild(link('btn-outline', 'Find Similar', '../Browsing page/index.html'));
@@ -289,6 +320,10 @@
       var returning = returnButton(rental);
       if (returning) {
         footer.appendChild(link(returning[1], returning[0], '../Return/index.html?rental=' + rental.rental_id));
+      }
+      var changing = changeButton(rental);
+      if (changing) {
+        footer.appendChild(link(changing[1], changing[0], '../Change Dates/index.html?rental=' + rental.rental_id));
       }
       if (rental.condition_check) {
         footer.appendChild(link(rental.actions.can_acknowledge ? 'btn-primary' : 'btn-outline',

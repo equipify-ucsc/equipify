@@ -359,6 +359,14 @@ tbody tr.needs-response td:first-child {
   color: var(--color-on-surface);
 }
 
+.modal .change-facts {
+  margin-top: var(--space-md);
+}
+.change-label {
+  display: block;
+  margin: var(--space-md) 0 var(--space-xs);
+}
+
 .modal-error {
   margin-top: var(--space-md);
   font-size: 13px;

@@ -1,0 +1,237 @@
+/* ==========================================================================
+   Equipify — Admin Damage Mediation
+   Design system: "Industrial Integrity" (topbar + sidenav shell, shared with the
+   other Admin pages) — vanilla CSS, no framework. Tokens, buttons, badges and the
+   pager live in ../../shared/styles.css, the checklists and photos in
+   ../../shared/condition-check.css.
+   ========================================================================== */
+
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.sidenav-footer {
+  margin-top: auto;
+}
+
+/* ---------- Page head ---------- */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  justify-content: space-between;
+  margin-bottom: var(--space-lg);
+}
+@media (min-width: 768px) {
+  .page-head {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.page-title {
+  color: var(--color-navy);
+  margin-bottom: 4px;
+}
+
+.page-subtitle {
+  color: var(--color-on-surface-variant);
+}
+
+.toolbar {
+  display: flex;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-md);
+}
+
+.select-filter {
+  padding: 10px 34px 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-outline-variant);
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font-size: 14px;
+  outline: none;
+}
+.select-filter:focus {
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+
+/* ---------- Table ---------- */
+.table-wrap {
+  position: relative; /* keeps the hidden column title inside the scrolling part */
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  min-width: 640px;
+}
+.table th,
+.table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--color-surface-variant);
+  text-align: left;
+  font-size: 13px;
+  vertical-align: middle;
+}
+.table th {
+  color: var(--color-on-surface-variant);
+  font-weight: 700;
+  background-color: var(--color-surface-container-low);
+}
+.table tbody tr:hover td {
+  background-color: var(--color-surface-container-low);
+}
+/* ---------- Toolbar result count ---------- */
+.result-count {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+  white-space: nowrap;
+}
+
+.table .badge-status,
+.table .btn-sm {
+  white-space: nowrap;
+}
+.cell-muted {
+  display: block;
+  color: var(--color-on-surface-variant);
+  font-size: 12px;
+}
+
+/* body is a flex row, so without this the main column grows to fit a wide
+   table instead of letting .table-wrap scroll it sideways. */
+.main-content {
+  min-width: 0;
+}
+
+.claims-card {
+  padding: var(--card-padding);
+}
+.load-error {
+  margin-top: var(--space-md);
+  color: var(--color-rejected-fg);
+}
+.load-error:empty {
+  display: none;
+}
+
+/* ---------- One claim ---------- */
+#claimView {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
+  scroll-margin-top: calc(var(--header-height) + var(--space-md));
+  outline: none;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--card-padding);
+}
+.panel__meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+.claim-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-sm);
+}
+.claim-sides,
+.compare-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+@media (min-width: 900px) {
+  .claim-sides,
+  .compare-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.side-heading {
+  margin-bottom: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+}
+.quote {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-low);
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.facts {
+  margin: 0;
+}
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: 8px 0;
+  border-top: 1px solid var(--color-surface-variant);
+  font-size: 14px;
+}
+.facts dt {
+  color: var(--color-on-surface-variant);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- The decision ---------- */
+.field-label {
+  display: block;
+  margin-bottom: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+}
+.input-standard {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.input-standard:focus {
+  outline: none;
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+.award-input {
+  max-width: 240px;
+}
+.award-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+.field-error {
+  margin-top: var(--space-xs);
+  font-size: 12px;
+  color: var(--color-rejected-fg);
+}
+.field-error:empty {
+  display: none;
+}

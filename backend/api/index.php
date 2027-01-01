@@ -42,9 +42,12 @@ require_once __DIR__ . '/../controllers/RentalController.php';
 require_once __DIR__ . '/../controllers/RentalAgreementController.php';
 require_once __DIR__ . '/../controllers/RentalHandoverController.php';
 require_once __DIR__ . '/../controllers/RentalReturnController.php';
+require_once __DIR__ . '/../controllers/RentalChangeController.php';
 require_once __DIR__ . '/../controllers/RentingPartyRentalController.php';
 require_once __DIR__ . '/../controllers/RentingPartyHandoverController.php';
 require_once __DIR__ . '/../controllers/PaymentController.php';
+require_once __DIR__ . '/../controllers/ReviewController.php';
+require_once __DIR__ . '/../controllers/AdminDamageClaimController.php';
 require_once __DIR__ . '/../controllers/AreaController.php';
 require_once __DIR__ . '/../controllers/AreaDeliveryController.php';
 

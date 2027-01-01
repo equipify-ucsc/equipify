@@ -23,6 +23,10 @@ final class JobModel
     /** The customer's name as workers see it: the company, or the person. */
     private const CUSTOMER_NAME = 'COALESCE(NULLIF(c.company_name, \'\'), cu.full_name)';
 
+    /** What the customer rated the hired worker for this job, or NULL. */
+    private const RATING_GIVEN =
+        '(SELECT v.rating FROM reviews v WHERE v.job_id = j.job_id AND v.reviewer_id = j.customer_id)';
+
     // ------------------------------------------------------------ customer side
 
     /**
@@ -36,6 +40,7 @@ final class JobModel
         $stmt = getDbConnection()->prepare(
             'SELECT ' . self::COLUMNS . ',
                     (SELECT COUNT(*) FROM job_bids b WHERE b.job_id = j.job_id) AS bid_count,
+                    ' . self::RATING_GIVEN . ' AS customer_gave,
                     hw.full_name AS hired_worker_name
                FROM jobs j
                LEFT JOIN users hw ON hw.user_id = j.hired_worker_id
@@ -52,6 +57,7 @@ final class JobModel
         $stmt = getDbConnection()->prepare(
             'SELECT ' . self::COLUMNS . ',
                     (SELECT COUNT(*) FROM job_bids b WHERE b.job_id = j.job_id) AS bid_count,
+                    ' . self::RATING_GIVEN . ' AS customer_gave,
                     hw.full_name AS hired_worker_name
                FROM jobs j
                LEFT JOIN users hw ON hw.user_id = j.hired_worker_id
@@ -195,6 +201,17 @@ final class JobModel
               WHERE j.job_id = :id AND j.status <> \'draft\''
         );
         $stmt->execute([':id' => $jobId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** A job this worker was hired for. @return array<string,mixed>|null */
+    public static function findForWorker(int $jobId, int $workerId): ?array
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM jobs j WHERE j.job_id = ? AND j.hired_worker_id = ?'
+        );
+        $stmt->execute([$jobId, $workerId]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }

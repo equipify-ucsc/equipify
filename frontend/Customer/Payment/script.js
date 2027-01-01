@@ -185,27 +185,12 @@
 
   /* ---------------- Paying ---------------- */
 
-  /** PayHere takes a normal form post, so the browser leaves for their page. */
-  function leaveForPayHere(checkout) {
-    var form = document.createElement('form');
-    form.method = 'post';
-    form.action = checkout.action;
-    Object.keys(checkout.fields).forEach(function (name) {
-      var input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = name;
-      input.value = checkout.fields[name];
-      form.appendChild(input);
-    });
-    document.body.appendChild(form);
-    form.submit();
-  }
 
   payBtn.addEventListener('click', function () {
     payBtn.disabled = true;
     $('payError').textContent = '';
     EquipifyApi.post('/payments/checkout', { purpose: 'rental', rental_id: rental.rental_id }).then(function (res) {
-      if (res.ok) return leaveForPayHere(res.data);
+      if (res.ok) return EquipifyPayHere.leave(res.data);
       payBtn.disabled = false;
       $('payError').textContent = res.error;
       if (res.status === 409) load(); // expired, or paid in another tab

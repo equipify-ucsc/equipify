@@ -180,6 +180,17 @@ $router->add('GET',  '/customer/rentals/{id}/damage-claim',                     
 $router->add('POST', '/customer/rentals/{id}/damage-claim/accept',                [RentalReturnController::class, 'acceptClaim'],    ['customer']);
 $router->add('POST', '/customer/rentals/{id}/damage-claim/dispute',               [RentalReturnController::class, 'disputeClaim'],   ['customer']);
 
+// Changing the dates of a running rental: extension and early return (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/change-requests',                   [RentalChangeController::class, 'index'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests',                   [RentalChangeController::class, 'store'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests/quote',             [RentalChangeController::class, 'quote'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests/{changeId}/cancel', [RentalChangeController::class, 'cancel'], ['customer']);
+
+// Reviews: rating the other party of finished work, and the ratings a user has
+// received (Vidmantha). Who may rate whom is in ReviewService.
+$router->add('GET',  '/reviews', [ReviewController::class, 'index'], ['customer', 'renting_party', 'freelance_worker', 'delivery_personnel']);
+$router->add('POST', '/reviews', [ReviewController::class, 'store'], ['customer', 'renting_party', 'freelance_worker', 'delivery_personnel']);
+
 // Payments: the PayHere checkout, and PayHere's own call that confirms it, which
 // is public because its signature is checked instead of a session (Peiris).
 $router->add('POST', '/payments/checkout',            [PaymentController::class, 'checkout'], ['customer']);
@@ -196,12 +207,32 @@ $router->add('GET',  '/renting-party/rentals/{id}',        [RentingPartyRentalCo
 $router->add('POST', '/renting-party/rentals/{id}/accept', [RentingPartyRentalController::class, 'accept'], ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/reject', [RentingPartyRentalController::class, 'reject'], ['renting_party']);
 
+// Changing the dates of a running rental: the renting party's answer (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals/{id}/change-requests',                    [RentingPartyRentalController::class, 'changes'],       ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/change-requests/{changeId}/approve', [RentingPartyRentalController::class, 'approveChange'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/change-requests/{changeId}/reject',  [RentingPartyRentalController::class, 'rejectChange'],  ['renting_party']);
+
 // Handover: the renting party records the condition check, and enters the
 // customer's code when they collect it themselves (Rangajeewa)
 $router->add('GET',  '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'showInspection'],  ['renting_party']);
 $router->add('GET',  '/renting-party/rentals/{id}/inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'photo'],           ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'storeInspection'], ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/handover',                    [RentingPartyHandoverController::class, 'handOver'],        ['renting_party']);
+
+// Return: the renting party enters the customer's return code when they bring it
+// back themselves, and inspects the equipment (Rangajeewa)
+$router->add('POST', '/renting-party/rentals/{id}/return',                             [RentingPartyHandoverController::class, 'takeBack'],              ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/return-inspection',                  [RentingPartyHandoverController::class, 'showReturnInspection'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/return-inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'returnPhoto'],           ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/return-inspection',                  [RentingPartyHandoverController::class, 'storeReturnInspection'], ['renting_party']);
+
+// Admin: damage mediation. Compares both condition checks and divides the
+// deposit, which closes the rental (Peiris)
+$router->add('GET',  '/admin/damage-claims',                         [AdminDamageClaimController::class, 'index'],  ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}',                    [AdminDamageClaimController::class, 'show'],   ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}/before/{photoId}',   [AdminDamageClaimController::class, 'photoBefore'], ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}/after/{photoId}',    [AdminDamageClaimController::class, 'photoAfter'],  ['admin']);
+$router->add('POST', '/admin/damage-claims/{id}/settle',             [AdminDamageClaimController::class, 'settle'], ['admin']);
 
 // Wishlist (Vidmantha)
 $router->add('GET',    '/wishlist',               [WishlistController::class, 'index'],   ['customer']);

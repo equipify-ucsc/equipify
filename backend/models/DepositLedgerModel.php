@@ -1,8 +1,7 @@
 <?php
 /**
  * SQL for the `deposit_ledger` table. Only place that reads/writes it. Rows are
- * only ever added (schema/052). Captures join it with the admin's settlement of a
- * damage claim (Week 6, Peiris).
+ * only ever added (schema/052).
  */
 
 declare(strict_types=1);
@@ -50,5 +49,21 @@ final class DepositLedgerModel
              VALUES (?, ?, 'release', ?, ?, ?, ?)"
         );
         $stmt->execute([$rentalId, $claimId, $amountLkr, $customerId, $note, $createdBy]);
+    }
+
+    /** Pays part of it to the renting party: what an admin awarded them for damage. */
+    public static function capture(
+        int $rentalId,
+        int $ownerId,
+        string $amountLkr,
+        string $note,
+        int $claimId,
+        int $createdBy
+    ): void {
+        $stmt = getDbConnection()->prepare(
+            "INSERT INTO deposit_ledger (rental_id, claim_id, entry_type, amount_lkr, recipient_id, note, created_by)
+             VALUES (?, ?, 'capture', ?, ?, ?, ?)"
+        );
+        $stmt->execute([$rentalId, $claimId, $amountLkr, $ownerId, $note, $createdBy]);
     }
 }

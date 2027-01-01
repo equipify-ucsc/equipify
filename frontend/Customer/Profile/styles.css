@@ -100,7 +100,7 @@
 
 .profile-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr); /* lets the long contact lines shrink on a phone */
   gap: var(--space-lg);
   margin-top: var(--space-lg);
 }
@@ -335,6 +335,11 @@
   align-items: center;
   justify-content: center;
 }
+.entity-thumb__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .entity-thumb .icon {
   color: var(--color-on-surface-variant);
 }
@@ -395,9 +400,10 @@
   border-top: 1px solid var(--color-surface-variant);
 }
 
-/* ---------- Reviews ---------- */
+/* ---------- Reviews (the cards are in ../../shared/reviews.css) ---------- */
 .review-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-md);
   margin-bottom: var(--space-md);
   border-bottom: 1px solid var(--color-outline-variant);
@@ -421,50 +427,6 @@
 .review-tab.is-active {
   border-bottom-color: var(--color-teal);
   color: var(--color-teal);
-}
-
-.review-card {
-  padding: var(--space-lg);
-  display: flex;
-  flex-direction: column;
-}
-
-.review-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
-}
-
-.review-author {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-on-surface);
-}
-
-.review-role {
-  font-size: 12px;
-  color: var(--color-on-surface-variant);
-}
-
-.review-time {
-  font-size: 12px;
-  color: var(--color-on-surface-variant);
-  white-space: nowrap;
-}
-
-.review-stars {
-  display: flex;
-  gap: var(--space-xs);
-  margin-bottom: var(--space-sm);
-}
-
-.review-quote {
-  color: var(--color-on-surface-variant);
-  font-style: italic;
-  font-size: 14px;
-  line-height: 20px;
 }
 
 /* ---------- Open jobs: loading / empty line ---------- */

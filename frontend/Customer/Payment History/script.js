@@ -51,7 +51,7 @@
       ' · ' + payment.order_id + (payment.method ? ' · ' + payment.method : '')));
     if (payment.to_refund) {
       info.appendChild(el('p', 'payment-row__meta',
-        'This arrived when the rental was no longer waiting for payment. Our team will refund it.'));
+        'This arrived when the ' + (payment.purpose === 'extension' ? 'extension' : 'rental') + ' was no longer waiting for payment. Our team will refund it.'));
     }
     row.appendChild(info);
 

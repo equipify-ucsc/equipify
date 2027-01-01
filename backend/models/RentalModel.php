@@ -33,8 +33,9 @@ final class RentalModel
     private const TRANSITION_COLUMNS = ['pay_by', 'reject_reason', 'cancel_reason'];
 
     /**
-     * A rental with its listing, both parties and how far its handover and its
-     * return are, as RentalController::present() needs it.
+     * A rental with its listing, both parties, how far its handover and its return
+     * are, its latest change request and the ratings given for it, as
+     * RentalController::present() needs it.
      */
     private const SELECT =
         "SELECT r.*,
@@ -62,7 +63,20 @@ final class RentalModel
                 (SELECT COALESCE(SUM(l.amount_lkr), 0) FROM deposit_ledger l
                   WHERE l.rental_id = r.rental_id AND l.entry_type = 'release') AS deposit_released_lkr,
                 (SELECT COALESCE(SUM(l.amount_lkr), 0) FROM deposit_ledger l
-                  WHERE l.rental_id = r.rental_id AND l.entry_type = 'capture') AS deposit_captured_lkr
+                  WHERE l.rental_id = r.rental_id AND l.entry_type = 'capture') AS deposit_captured_lkr,
+                ch.change_request_id, ch.request_type AS change_type, ch.status AS change_status,
+                ch.requested_end_date AS change_end_date, ch.amount_difference_lkr AS change_amount_lkr,
+                ch.pay_by AS change_pay_by, ch.applied_at AS change_applied_at,
+                d.delivery_id, dpu.full_name AS delivery_person_name,
+                rd.delivery_id AS return_id, rdu.full_name AS return_person_name,
+                (SELECT v.rating FROM reviews v
+                  WHERE v.rental_id = r.rental_id AND v.reviewer_id = r.customer_id) AS customer_gave_rental,
+                (SELECT v.rating FROM reviews v
+                  WHERE v.rental_id = r.rental_id AND v.reviewer_id = e.owner_id) AS owner_gave_rental,
+                (SELECT v.rating FROM reviews v
+                  WHERE v.delivery_id = d.delivery_id AND v.reviewer_id = r.customer_id) AS customer_gave_delivery,
+                (SELECT v.rating FROM reviews v
+                  WHERE v.delivery_id = rd.delivery_id AND v.reviewer_id = r.customer_id) AS customer_gave_return
            FROM rentals r
            JOIN equipment e            ON e.equipment_id = r.equipment_id
            JOIN equipment_types t      ON t.type_id = e.type_id
@@ -75,7 +89,11 @@ final class RentalModel
       LEFT JOIN deliveries d           ON d.rental_id = r.rental_id AND d.trip_type = 'outbound'
       LEFT JOIN deliveries rd          ON rd.rental_id = r.rental_id AND rd.trip_type = 'return'
       LEFT JOIN inspections post       ON post.rental_id = r.rental_id AND post.inspection_type = 'post_return'
-      LEFT JOIN damage_claims dc       ON dc.rental_id = r.rental_id";
+      LEFT JOIN damage_claims dc       ON dc.rental_id = r.rental_id
+      LEFT JOIN rental_change_requests ch ON ch.change_request_id =
+                (SELECT MAX(c2.change_request_id) FROM rental_change_requests c2 WHERE c2.rental_id = r.rental_id)
+      LEFT JOIN users dpu              ON dpu.user_id = d.delivery_personnel_id
+      LEFT JOIN users rdu              ON rdu.user_id = rd.delivery_personnel_id";
 
     /** Whose rentals a query may see. */
     private const OF_CUSTOMER = 'r.customer_id = ?';
@@ -244,6 +262,20 @@ final class RentalModel
     {
         getDbConnection()->prepare('UPDATE rentals SET return_logistics = ? WHERE rental_id = ?')
             ->execute([$how, $rentalId]);
+    }
+
+    /**
+     * Gives a locked rental a new end date, and adds what that costs to its price.
+     *
+     * @param string $differenceLkr e.g. '24000.00', negative for an early return
+     */
+    public static function moveEnd(int $rentalId, string $endDate, string $differenceLkr): void
+    {
+        getDbConnection()->prepare(
+            'UPDATE rentals
+                SET end_date = ?, rental_fee_lkr = rental_fee_lkr + ?, total_lkr = total_lkr + ?
+              WHERE rental_id = ?'
+        )->execute([$endDate, $differenceLkr, $differenceLkr, $rentalId]);
     }
 
     /** @param int|null $changedBy null = the system */

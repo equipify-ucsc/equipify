@@ -32,7 +32,9 @@ final class InvoiceModel
 
     /**
      * One invoice with its payment, both parties and what was rented, but only
-     * for the person it was issued to.
+     * for the person it was issued to. start_date and end_date are the days this
+     * payment was for: an extension moves the end of the rental later, and that
+     * must not rewrite the first invoice.
      *
      * @return array<string,mixed>|null
      */
@@ -47,7 +49,13 @@ final class InvoiceModel
                     COALESCE(NULLIF(cu.billing_address, ''), pu.address_line) AS payer_address,
                     COALESCE(rp.business_name, eu.full_name) AS payee_name,
                     COALESCE(rp.business_address, eu.address_line) AS payee_address,
-                    r.rental_ref, r.start_date, r.end_date, r.units, r.daily_rate_lkr,
+                    r.rental_ref, r.units, r.daily_rate_lkr,
+                    COALESCE(ext.original_end_date, r.start_date) AS start_date,
+                    COALESCE(ext.requested_end_date,
+                             (SELECT ch.original_end_date FROM rental_change_requests ch
+                               WHERE ch.rental_id = r.rental_id AND ch.applied_at IS NOT NULL
+                               ORDER BY ch.change_request_id LIMIT 1),
+                             r.end_date) AS end_date,
                     COALESCE(e.title, j.title) AS title
                FROM invoices i
                JOIN payments p              ON p.payment_id = i.payment_id
@@ -56,6 +64,7 @@ final class InvoiceModel
                LEFT JOIN customers cu       ON cu.user_id = p.payer_id
                LEFT JOIN renting_parties rp ON rp.user_id = p.payee_id
                LEFT JOIN rentals r          ON r.rental_id = p.rental_id
+               LEFT JOIN rental_change_requests ext ON ext.change_request_id = p.change_request_id
                LEFT JOIN equipment e        ON e.equipment_id = r.equipment_id
                LEFT JOIN jobs j             ON j.job_id = p.job_id
               WHERE i.invoice_id = :id AND i.issued_to = :user_id"

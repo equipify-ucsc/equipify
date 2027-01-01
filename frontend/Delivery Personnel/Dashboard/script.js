@@ -3,7 +3,8 @@
    The trips an area manager has given this person, and moving one on:
    picked up, in transit, delivered or failed (needs a reason). The customer's
    code is asked for where the customer is: their handover code to complete a
-   delivery, their return code to collect equipment that goes back.
+   delivery, their return code to collect equipment that goes back. A delivered
+   trip can be rated: how it went at the customer (shared/reviews.js).
 
    GET  /delivery-personnel/deliveries?status=&q=&sort=&page=
    POST /delivery-personnel/deliveries/{id}/status
@@ -146,6 +147,9 @@
 
     var outcome = delivery.failure_reason || delivery.cancel_reason;
     if (outcome) card.appendChild(el('p', 'delivery-outcome', status[0] + ': ' + outcome));
+
+    var ratings = EquipifyReviews.prompts(delivery.reviews, delivery.equipment + ' · ' + delivery.delivery_ref, function () { list.reload(); });
+    if (ratings) card.appendChild(ratings);
 
     if (delivery.actions.next || delivery.actions.can_fail) {
       var footer = el('div', 'delivery-footer');

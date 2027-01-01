@@ -5,10 +5,17 @@
    confirmed it, this is also where the renting party enters the customer's code
    for a self pickup, which starts the rental.
 
-   GET  /renting-party/rentals/{id}             the rental and what can be done
-   GET  /renting-party/rentals/{id}/inspection  the recorded check
-   POST /renting-party/rentals/{id}/inspection  {checklist, notes, photos}
-   POST /renting-party/rentals/{id}/handover    {code}
+   With &stage=return it is the same for the way back: the customer's return code
+   when they bring it back themselves, then the check afterwards. Without new
+   damage that closes the rental; otherwise it raises a damage claim.
+
+   GET  /renting-party/rentals/{id}                    the rental and what can be done
+   GET  /renting-party/rentals/{id}/inspection         the recorded check
+   POST /renting-party/rentals/{id}/inspection         {checklist, notes, photos}
+   POST /renting-party/rentals/{id}/handover           {code}
+   GET  /renting-party/rentals/{id}/return-inspection
+   POST /renting-party/rentals/{id}/return-inspection  {checklist, notes, photos, claim}
+   POST /renting-party/rentals/{id}/return             {code}
    ========================================================================== */
 
 (function () {
@@ -26,8 +33,11 @@
     'Attachments and accessories'
   ];
 
-  var rentalId = new URLSearchParams(window.location.search).get('rental') || '';
+  var params = new URLSearchParams(window.location.search);
+  var rentalId = params.get('rental') || '';
+  var isReturn = params.get('stage') === 'return';
   var path = '/renting-party/rentals/' + encodeURIComponent(rentalId);
+  var checkPath = path + (isReturn ? '/return-inspection' : '/inspection');
   var rental = null;
   var items = [];  // {name, ok(), note}: a row of the checklist
   var photos = []; // {name, data, caption}: data is the base64 part of the file
@@ -184,22 +194,56 @@
     }, Promise.resolve()).then(renderPhotos);
   });
 
+  /* ---------------- New damage, after the return ---------------- */
+
+  function hasDamage() {
+    var checked = $('claimPart').querySelector('input[name="damage"]:checked');
+    return checked ? checked.value === 'yes' : null;
+  }
+
+  $('claimPart').addEventListener('input', function () {
+    ['claimError', 'claimDescriptionError', 'claimCostError'].forEach(function (id) { $(id).textContent = ''; });
+    $('claimFields').hidden = hasDamage() !== true;
+  });
+
+  /** false when something is missing, after saying so. */
+  function claimIsComplete() {
+    if (!isReturn) return true;
+    if (hasDamage() === null) {
+      $('claimError').textContent = 'Say whether there is new damage.';
+      $('claimPart').querySelector('input').focus();
+      return false;
+    }
+    if (hasDamage() && !$('claimDescription').value.trim()) {
+      $('claimDescriptionError').textContent = 'Describe the damage.';
+      $('claimDescription').focus();
+      return false;
+    }
+    if (hasDamage() && !(Number($('claimCost').value) > 0)) {
+      $('claimCostError').textContent = 'Enter what the repair will cost.';
+      $('claimCost').focus();
+      return false;
+    }
+    return true;
+  }
+
   /* ---------------- Saving ---------------- */
 
   $('checkForm').addEventListener('submit', function (event) {
     event.preventDefault();
     if ($('saveBtn').disabled) return;
-    ['photosError', 'notesError', 'formError'].forEach(function (id) { $(id).textContent = ''; });
+    ['photosError', 'notesError', 'formError', 'claimError', 'claimDescriptionError', 'claimCostError'].forEach(function (id) {
+      $(id).textContent = '';
+    });
     $('checklistError').textContent = checklistProblem();
     if ($('checklistError').textContent) return;
     if (!photos.length) {
       $('photosError').textContent = 'Add at least one photo.';
       return $('photoInput').focus();
     }
+    if (!claimIsComplete()) return;
 
-    $('saveBtn').disabled = true;
-    $('saveBtn').textContent = 'Saving…'; // the photos can take a while
-    EquipifyApi.post(path + '/inspection', {
+    var body = {
       checklist: items.map(function (item) {
         return { item: item.name, ok: item.ok(), note: item.note.value };
       }),
@@ -207,9 +251,18 @@
       photos: photos.map(function (photo) {
         return { name: photo.name, data: photo.data, caption: photo.caption };
       })
-    }).then(function (res) {
+    };
+    if (isReturn) {
+      body.claim = hasDamage()
+        ? { description: $('claimDescription').value, estimated_cost_lkr: $('claimCost').value }
+        : null;
+    }
+    var label = $('saveBtn').textContent;
+    $('saveBtn').disabled = true;
+    $('saveBtn').textContent = 'Saving…'; // the photos can take a while
+    EquipifyApi.post(checkPath, body).then(function (res) {
       $('saveBtn').disabled = false;
-      $('saveBtn').textContent = 'Save Condition Check';
+      $('saveBtn').textContent = label;
       // 409: it was recorded in another tab, and loading again shows that.
       if (res.ok || res.status === 409) {
         return load().then(function () { $('nextPanel').focus(); });
@@ -217,11 +270,32 @@
       $('checklistError').textContent = res.fields.checklist || '';
       $('photosError').textContent = res.fields.photos || '';
       $('notesError').textContent = res.fields.notes || '';
+      $('claimError').textContent = res.fields.claim || '';
+      $('claimDescriptionError').textContent = res.fields.claim_description || '';
+      $('claimCostError').textContent = res.fields.claim_cost || '';
       if (!Object.keys(res.fields).length) $('formError').textContent = res.error;
     });
   });
 
   /* ---------------- The record, and handing over ---------------- */
+
+  function formatLKR(amount) {
+    return 'LKR ' + amount.toLocaleString('en-LK', { maximumFractionDigits: 2 });
+  }
+
+  /** @param {Object} check the check after the return, with its claim */
+  function afterReturnText(check) {
+    var customer = rental.counterparty.name;
+    var claim = check.claim;
+    if (!claim) return 'You found no new damage, so the deposit was released to ' + customer + ' and the rental is completed.';
+    var claimed = 'You claimed ' + formatLKR(claim.estimated_cost_lkr) + ': ' + claim.description + '\n\n';
+    if (claim.status === 'submitted') return claimed + customer + ' has been asked to accept or dispute it.';
+    if (claim.status === 'settled') {
+      return claimed + 'Equipify settled it: ' + formatLKR(claim.awarded_lkr) + ' of the deposit is paid to you. ' + (claim.settlement_note || '');
+    }
+    return claimed + customer + ' ' + claim.status + ' it' + (claim.dispute_reason ? ': ' + claim.dispute_reason : '') +
+      '\n\nEquipify now decides how the deposit is divided.';
+  }
 
   function nextText() {
     var customer = rental.counterparty.name;
@@ -238,14 +312,37 @@
   function render(check) {
     $('recordHeading').textContent = rental.equipment.title;
     $('recordMeta').textContent = 'Recorded ' + Timing.formatDateTime(Timing.parseServerTime(check.recorded_at));
-    EquipifyConditionCheck.render($('checkRecord'), check, {
-      yes: 'You recorded existing damage.',
-      no: 'You recorded no existing damage.'
-    });
-    $('nextText').textContent = nextText();
-    $('codeForm').hidden = !rental.actions.can_hand_over;
+    EquipifyConditionCheck.render($('checkRecord'), check, isReturn
+      ? { yes: 'You recorded new damage after the return.', no: 'You recorded no new damage.' }
+      : { yes: 'You recorded existing damage.', no: 'You recorded no existing damage.' });
+    $('nextText').textContent = isReturn ? afterReturnText(check) : nextText();
+    $('codeForm').hidden = isReturn || !rental.actions.can_hand_over;
+    $('recordCard').hidden = false;
     $('checkForm').hidden = true;
     $('checkView').hidden = false;
+  }
+
+  /** The customer is here with the equipment: only the code, there is no record yet. */
+  function renderTakeBack() {
+    $('nextText').textContent = 'When ' + rental.counterparty.name + ' brings the equipment back, ask for their return code and enter it here. ' +
+      'It proves that they gave it back. You inspect the equipment after that.';
+    $('codeForm').hidden = false;
+    $('recordCard').hidden = true;
+    $('checkView').hidden = false;
+  }
+
+  // The words that differ on the way back.
+  if (isReturn) {
+    document.title = 'Equipify - Return Check';
+    $('pageTitle').textContent = 'Return Check';
+    $('formIntro').textContent = 'Record the condition of the equipment now that it is back. Without new damage, this completes the rental and releases the customer\'s deposit. You can\'t change it once it is saved.';
+    $('beforeLine').hidden = false;
+    $('beforeLink').href = 'index.html?rental=' + encodeURIComponent(rentalId);
+    $('claimPart').hidden = false;
+    $('saveBtn').textContent = 'Save Return Check';
+    $('nextHeading').textContent = 'Return';
+    $('codeLabel').textContent = 'Customer\'s 6-digit return code';
+    $('codeBtn').textContent = 'Confirm Return';
   }
 
   $('code').addEventListener('input', function () { this.value = this.value.replace(/[^\d ]/g, ''); });
@@ -254,9 +351,9 @@
     event.preventDefault();
     if ($('codeBtn').disabled) return;
     $('codeBtn').disabled = true;
-    EquipifyApi.post(path + '/handover', { code: $('code').value }).then(function (res) {
+    EquipifyApi.post(path + (isReturn ? '/return' : '/handover'), { code: $('code').value }).then(function (res) {
       $('codeBtn').disabled = false;
-      if (res.ok) return load().then(function () { $('nextPanel').focus(); });
+      if (res.ok) return load().then(function () { $(isReturn ? 'checkForm' : 'nextPanel').focus(); });
       $('codeError').textContent = res.fields.code || res.error;
       $('code').focus();
     });
@@ -267,13 +364,20 @@
       if (!res.ok) return showError(res.error);
       rental = res.data;
       $('pageSub').textContent = rental.equipment.title + ' · ' + rental.rental_ref + ' · for ' + rental.counterparty.name;
-      if (rental.actions.can_inspect) {
+      if (isReturn ? rental.actions.can_inspect_return : rental.actions.can_inspect) {
         if (!items.length) DEFAULT_ITEMS.forEach(addItem);
+        $('checkView').hidden = true;
         $('checkForm').hidden = false;
         return;
       }
+      if (isReturn && rental.actions.can_take_back) return renderTakeBack();
+      if (isReturn && !rental.return_check) {
+        return showError(rental.status === 'returned'
+          ? 'Equipify is bringing the equipment back. You inspect it when it arrives.'
+          : 'You inspect the equipment once it is back with you.');
+      }
       if (!rental.condition_check) return showError('You record the condition check once the customer has paid.');
-      return EquipifyApi.get(path + '/inspection').then(function (checkRes) {
+      return EquipifyApi.get(checkPath).then(function (checkRes) {
         if (!checkRes.ok) return showError(checkRes.error);
         render(checkRes.data);
       });

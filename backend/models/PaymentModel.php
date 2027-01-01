@@ -42,22 +42,61 @@ final class PaymentModel
      */
     public static function insertForRental(array $rental, array $split): string
     {
+        return self::insert($rental, $split, [
+            'purpose'           => 'rental',
+            'change_request_id' => null,
+            'base'              => $rental['rental_fee_lkr'],
+            'delivery'          => $rental['delivery_fee_lkr'],
+            'deposit'           => $rental['deposit_lkr'],
+            'amount'            => $rental['total_lkr'],
+        ]);
+    }
+
+    /**
+     * Starts a pending payment for the extra days of an approved extension. Needs
+     * a transaction, like insertForRental().
+     *
+     * @param array<string,mixed> $rental a RentalModel row
+     * @param array<string,mixed> $change its RentalChangeModel row
+     * @param array{commission_pct:float,commission_lkr:float,payee_earning_lkr:float} $split
+     */
+    public static function insertForExtension(array $rental, array $change, array $split): string
+    {
+        return self::insert($rental, $split, [
+            'purpose'           => 'extension',
+            'change_request_id' => $change['change_request_id'],
+            'base'              => $change['amount_difference_lkr'],
+            'delivery'          => 0,
+            'deposit'           => 0,
+            'amount'            => $change['amount_difference_lkr'],
+        ]);
+    }
+
+    /**
+     * @param array<string,mixed> $rental
+     * @param array{commission_pct:float,commission_lkr:float,payee_earning_lkr:float} $split
+     * @param array<string,mixed> $what
+     */
+    private static function insert(array $rental, array $split, array $what): string
+    {
         $db   = getDbConnection();
         $stmt = $db->prepare(
-            "INSERT INTO payments
-                 (purpose, rental_id, payer_id, payee_id, base_amount_lkr, delivery_fee_lkr, deposit_lkr,
-                  amount_lkr, commission_pct, commission_lkr, payee_earning_lkr)
-             VALUES ('rental', :rental_id, :payer_id, :payee_id, :base, :delivery, :deposit,
-                     :amount, :pct, :commission, :earning)"
+            'INSERT INTO payments
+                 (purpose, rental_id, change_request_id, payer_id, payee_id, base_amount_lkr, delivery_fee_lkr,
+                  deposit_lkr, amount_lkr, commission_pct, commission_lkr, payee_earning_lkr)
+             VALUES (:purpose, :rental_id, :change_id, :payer_id, :payee_id, :base, :delivery,
+                     :deposit, :amount, :pct, :commission, :earning)'
         );
         $stmt->execute([
+            ':purpose'    => $what['purpose'],
             ':rental_id'  => $rental['rental_id'],
+            ':change_id'  => $what['change_request_id'],
             ':payer_id'   => $rental['customer_id'],
             ':payee_id'   => $rental['owner_id'],
-            ':base'       => $rental['rental_fee_lkr'],
-            ':delivery'   => $rental['delivery_fee_lkr'],
-            ':deposit'    => $rental['deposit_lkr'],
-            ':amount'     => $rental['total_lkr'],
+            ':base'       => $what['base'],
+            ':delivery'   => $what['delivery'],
+            ':deposit'    => $what['deposit'],
+            ':amount'     => $what['amount'],
             ':pct'        => number_format($split['commission_pct'], 2, '.', ''),
             ':commission' => number_format($split['commission_lkr'], 2, '.', ''),
             ':earning'    => number_format($split['payee_earning_lkr'], 2, '.', ''),

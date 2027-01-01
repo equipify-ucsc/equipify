@@ -10,6 +10,7 @@
  *                       a claim, which the customer has to answer
  *   respondToClaim()    the customer accepts or disputes the claim. Either way
  *                       an admin settles it
+ *   settleClaim()       the admin divides the deposit, and the rental closes
  *
  * In between, the return code makes the rental 'returned' (HandoverService).
  */
@@ -224,8 +225,74 @@ final class ReturnService
                 $what . 'Equipify now decides how the deposit is divided.' . $why,
                 self::ownerLink((int) $rental['rental_id'])
             );
-            // No link: the Damage Mediation page is not built yet (Week 6, Peiris).
-            NotificationService::notifyAdmins('system', $title, $what . 'It is waiting to be settled.' . $why);
+            NotificationService::notifyAdmins(
+                'system',
+                $title,
+                $what . 'It is waiting to be settled.' . $why,
+                '../Damage Mediation/index.html?claim=' . (int) $claim['claim_id']
+            );
+            return true;
+        });
+    }
+
+    /**
+     * An admin decides how much of the deposit pays for the damage. The rest goes
+     * back to the customer and the rental closes.
+     *
+     * @param array<string,mixed> $claim   a DamageClaimModel::find row
+     * @param string              $award   e.g. '18500.00', at most what is held
+     * @return bool false when it is not waiting for a decision, or the award is
+     *         more than what is held (nothing is changed)
+     */
+    public static function settleClaim(array $claim, int $adminId, string $award, string $note): bool
+    {
+        return self::inTransaction(static function () use ($claim, $adminId, $award, $note): bool {
+            $claimId    = (int) $claim['claim_id'];
+            $rentalId   = (int) $claim['rental_id'];
+            $customerId = (int) $claim['customer_id'];
+            $ownerId    = (int) $claim['owner_id'];
+
+            RentalModel::lock($rentalId);
+            $rental = (array) RentalModel::findForCustomer($rentalId, $customerId);
+            $held   = (float) DepositLedgerModel::held($rentalId);
+            $rest   = round($held - (float) $award, 2);
+            if ($rest < 0 || !DamageClaimModel::settle($claimId, $adminId, $award, $note)) {
+                return false;
+            }
+            if ((float) $award > 0) {
+                DepositLedgerModel::capture($rentalId, $ownerId, $award, 'Damage claim settled', $claimId, $adminId);
+            }
+            if ($rest > 0) {
+                DepositLedgerModel::release(
+                    $rentalId,
+                    $customerId,
+                    number_format($rest, 2, '.', ''),
+                    'Damage claim settled',
+                    $claimId,
+                    $adminId
+                );
+            }
+            if (!RentalService::close($rental, $adminId, 'Damage claim settled')) {
+                throw new LogicException('Rental ' . $rentalId . ' could not be closed.');
+            }
+
+            $decided = $rental['rental_ref'] . ': Equipify settled the damage claim for ' . $rental['title'] . '. LKR '
+                . number_format((float) $award, 2);
+            NotificationService::notify(
+                $customerId,
+                'rental',
+                'Damage claim settled',
+                $decided . ' of your deposit goes to ' . $rental['business_name'] . ' and LKR ' . number_format($rest, 2)
+                    . ' is released to you. ' . $note,
+                self::customerLink($rentalId)
+            );
+            NotificationService::notify(
+                $ownerId,
+                'rental',
+                'Damage claim settled',
+                $decided . ' of the deposit is paid to you. ' . $note,
+                self::ownerLink($rentalId)
+            );
             return true;
         });
     }

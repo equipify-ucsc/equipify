@@ -95,6 +95,12 @@ final class FreelanceWorkerModel
         ]);
     }
 
+    public static function setRating(int $userId, string $average, int $count): void
+    {
+        getDbConnection()->prepare('UPDATE freelance_workers SET avg_rating = ?, rating_count = ? WHERE user_id = ?')
+            ->execute([$average, $count, $userId]);
+    }
+
     /** Availability on its own, for the one-select toggle on the dashboard. */
     public static function updateAvailability(int $userId, string $status): void
     {

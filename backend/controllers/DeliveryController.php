@@ -156,6 +156,14 @@ final class DeliveryController
             'failure_reason'   => $row['failure_reason'],
             'cancel_reason'    => $row['cancel_reason'],
             'delivered_at'     => $row['delivered_at'],
+            // Who this person can rate for it, as in the rental object.
+            'reviews'          => $status !== 'delivered' ? [] : [[
+                'context' => 'delivery',
+                'item_id' => (int) $row['delivery_id'],
+                'role'    => 'customer',
+                'name'    => $row['customer_name'],
+                'rating'  => $row['person_gave'] === null ? null : (int) $row['person_gave'],
+            ]],
             'actions'          => [
                 'next'       => $next,
                 'needs_code' => $next !== null && DeliveryService::needsCode($row, $next),

@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 060_add_profile_to_delivery_personnel.sql applied.
+-- It needs every migration up to 062_add_delivery_ratings.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --
@@ -28,8 +28,8 @@
 -- listings the demo renting party owns and every rental that involves either,
 -- before creating them again. No other account is read or written. The deletes
 -- run in foreign-key order, because several FKs are ON DELETE RESTRICT:
--- ledger entries and invoices before their payment, payments, damage claims,
--- agreements, deliveries, condition checks and codes before their rental, rentals
+-- ledger entries and invoices before their payment, reviews before their work,
+-- payments before their change request, damage claims, agreements, deliveries, condition checks and codes before their rental, rentals
 -- before their listing and customer, listings before their owner, staff and
 -- vehicles before the area manager who registered them, the area manager before
 -- the admin.
@@ -53,6 +53,20 @@ DELETE i FROM invoices i
   JOIN payments p ON p.payment_id = i.payment_id
  WHERE p.payer_id = @old_cust OR p.payee_id = @old_rp;
 DELETE FROM payments WHERE payer_id = @old_cust OR payee_id = @old_rp;
+
+-- Everything they were rated for, and the customer's jobs with their bids.
+DELETE v FROM reviews v
+  LEFT JOIN deliveries d ON d.delivery_id = v.delivery_id
+  LEFT JOIN rentals r    ON r.rental_id = COALESCE(v.rental_id, d.rental_id)
+  LEFT JOIN equipment e  ON e.equipment_id = r.equipment_id
+  LEFT JOIN jobs j       ON j.job_id = v.job_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp OR j.customer_id = @old_cust;
+DELETE FROM jobs WHERE customer_id = @old_cust;
+
+DELETE c FROM rental_change_requests c
+  JOIN rentals r   ON r.rental_id = c.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
 
 DELETE c FROM damage_claims c
   JOIN rentals r   ON r.rental_id = c.rental_id
@@ -267,9 +281,10 @@ SELECT IF(r.status = 'cancelled', @rp, @cust), 'rental', CONCAT('Request ', r.st
  WHERE r.customer_id = @cust AND r.status <> 'requested';
 
 -- ----------------------------------------------------------------------
--- 9. Three rentals further on, to try a return without going through all the
---    steps before it:
+-- 9. Four rentals further on, to try an extension or a return without going
+--    through all the steps before it:
 --      active    due back today: choose how to return it
+--      active    five days to go: ask for an extension or an early return
 --      returned  with a damage claim to accept or dispute
 --      closed    no damage, the deposit released
 --    There are no photos (files are not part of a dump) and no return code yet
@@ -284,6 +299,12 @@ SELECT @cust, equipment_id, 1, CURDATE() - INTERVAL 5 DAY, CURDATE(), 'platform_
        'No. 42, Temple Road, Maharagama', 'Colombo', 'Nimal Perera', '+94709000005',
        7500.00, 37500.00, 15000.00, 20000.00, 72500.00, 'active'
   FROM equipment WHERE owner_id = @rp AND title = 'Genie GS-1930 Scissor Lift (19 ft)';
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, onsite_contact_name,
+                     onsite_contact_phone, daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status)
+SELECT @cust, equipment_id, 1, CURDATE() - INTERVAL 3 DAY, CURDATE() + INTERVAL 5 DAY, 'self_pickup', 'Nimal Perera',
+       '+94709000005', 28000.00, 224000.00, 50000.00, 274000.00, 'active'
+  FROM equipment WHERE owner_id = @rp AND title = 'CAT 320 Hydraulic Excavator';
 
 INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, return_logistics, onsite_contact_name,
                      onsite_contact_phone, daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status)
@@ -403,3 +424,30 @@ SELECT @cust, 'rental',
        COALESCE(r.closed_at, r.returned_at + INTERVAL 3 HOUR, r.active_at)
   FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
  WHERE r.rental_id > @paid_from AND r.customer_id = @cust;
+
+-- ----------------------------------------------------------------------
+-- 10. A finished job, and what three people said about the demo customer. The
+--     customer has not rated anybody yet: that is there to try.
+
+INSERT INTO jobs (customer_id, title, equipment, description, district, site, start_date, end_date, budget_lkr, status,
+                  hired_worker_id, published_at, hired_at, completed_at, created_at) VALUES
+    (@cust, 'Excavator operator for drainage trench', 'CAT 320 Hydraulic Excavator', '120 m of trench, 1.5 m deep. Soil stays on site.',
+     'Colombo', 'Maharagama, Temple Road', CURDATE() - INTERVAL 12 DAY, CURDATE() - INTERVAL 10 DAY, 45000.00, 'completed',
+     @fw, NOW() - INTERVAL 18 DAY, NOW() - INTERVAL 16 DAY, NOW() - INTERVAL 9 DAY, NOW() - INTERVAL 18 DAY);
+SET @job = LAST_INSERT_ID();
+INSERT INTO job_bids (job_id, worker_id, bid_amount_lkr, message, status, submitted_at) VALUES
+    (@job, @fw, 45000.00, 'I have done many trenches like this and can start on the first day.', 'won', NOW() - INTERVAL 17 DAY);
+
+INSERT INTO reviews (reviewer_id, reviewee_id, context, rental_id, rating, comment, created_at)
+SELECT @rp, @cust, 'rental', rental_id, 5, 'Returned on time and clean. Happy to rent to them again.', closed_at + INTERVAL 1 HOUR
+  FROM rentals WHERE rental_id > @paid_from AND customer_id = @cust AND status = 'closed';
+INSERT INTO reviews (reviewer_id, reviewee_id, context, job_id, rating, comment, created_at) VALUES
+    (@fw, @cust, 'job', @job, 4, 'Clear instructions and a safe site. The fuel came a little late.', NOW() - INTERVAL 8 DAY);
+INSERT INTO reviews (reviewer_id, reviewee_id, context, delivery_id, rating, comment, created_at)
+SELECT @dp, @cust, 'delivery', delivery_id, 5, 'Gate was open and somebody was there to unload.', delivered_at + INTERVAL 1 HOUR
+  FROM deliveries WHERE delivery_personnel_id = @dp AND status = 'delivered';
+UPDATE customers
+   SET renting_party_avg_rating = 5.00, renting_party_rating_count = 1,
+       freelancer_avg_rating = 4.00, freelancer_rating_count = 1,
+       delivery_avg_rating = 5.00, delivery_rating_count = 1
+ WHERE user_id = @cust;

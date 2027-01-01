@@ -71,6 +71,21 @@
     fill(res.data);
   });
 
+  // ---------- What customers said (GET /reviews) ----------
+  EquipifyList.create({
+    endpoint: '/reviews',
+    container: document.getElementById('reviewList'),
+    pager: document.getElementById('reviewPager'),
+    perPage: 6,
+    emptyMessage: 'No ratings yet. Customers can rate you after a delivery.',
+    renderItem: EquipifyReviews.card,
+    onLoad: function (data) {
+      var of = data.summary.delivery;
+      document.getElementById('reviewsSummary').textContent = of.count === 0
+        ? '' : of.average.toFixed(1) + ' out of 5, from ' + of.count + (of.count === 1 ? ' rating' : ' ratings');
+    }
+  });
+
   editBtn.addEventListener('click', function () {
     setEditing(editCard.hidden);
   });

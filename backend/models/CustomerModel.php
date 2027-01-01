@@ -28,12 +28,26 @@ final class CustomerModel
         $stmt = getDbConnection()->prepare(
             'SELECT company_name, billing_address,
                     freelancer_avg_rating, freelancer_rating_count,
-                    renting_party_avg_rating, renting_party_rating_count
+                    renting_party_avg_rating, renting_party_rating_count,
+                    delivery_avg_rating, delivery_rating_count
                FROM customers WHERE user_id = :id LIMIT 1'
         );
         $stmt->execute([':id' => $userId]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
+    }
+
+    /**
+     * The average of the ratings from one kind of reviewer.
+     *
+     * @param string $context the kind of work they were given for: rental, job or delivery
+     */
+    public static function setRating(int $userId, string $context, string $average, int $count): void
+    {
+        $source = ['rental' => 'renting_party', 'job' => 'freelancer', 'delivery' => 'delivery'][$context];
+        getDbConnection()->prepare(
+            "UPDATE customers SET {$source}_avg_rating = ?, {$source}_rating_count = ? WHERE user_id = ?"
+        )->execute([$average, $count, $userId]);
     }
 
     /** The columns a customer edits about themselves. Ratings are the platform's. */

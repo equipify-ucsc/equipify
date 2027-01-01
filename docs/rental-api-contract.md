@@ -4,7 +4,7 @@ Owner: K.W.P.N. Vidmantha · Reviewers: K.T.D. Rangajeewa, T.S.I. Peiris · Week
 
 Every rental page and endpoint from Week 2 onwards is built against this
 document, so the pages and the backend can be written in parallel. The schema
-it describes is `schema/031`–`033` and `055`. Related: [availability](availability-rules.md),
+it describes is `schema/031`–`033`, `040`, `055`, `061` and `062`. Related: [availability](availability-rules.md),
 [agreement template](rental-agreement-template.md), [pricing](pricing-rules.md),
 [PayHere](payhere-integration.md). After the Week 1 merge, a change
 here that touches the schema needs a new migration. Never edit a merged one.
@@ -212,8 +212,12 @@ renting party views share everything except the `counterparty` block.
   "return_address": null,
   "actions": { "can_cancel": false, "can_accept": false, "can_reject": false, "can_sign": true, "can_pay": false,
                "can_acknowledge": false, "can_see_code": false, "can_see_return_code": false, "can_answer_claim": false,
+               "can_extend": false, "can_return_early": false, "can_answer_change": false,
+               "can_take_back": false, "can_inspect_return": false,
                "can_inspect": false, "can_hand_over": false },
   "return_choices": [],
+  "change_request": null,
+  "reviews": [],
   "condition_check": null,
   "delivery": null,
   "return_delivery": null,
@@ -255,6 +259,12 @@ renting party views share everything except the `counterparty` block.
 - **`return_choices`:** the ways the customer can pick now (`self_return`,
   `platform_return`), without the one that already stands. Empty when there is
   nothing to choose, and always for the renting party.
+- **`change_request`:** the latest request for another end date, or `null`:
+  `{ "change_request_id", "type", "status", "requested_end_date", "amount_lkr",
+  "pay_by", "applied_at" }`. See Changing the dates in B.3.
+- **`reviews`:** who the viewer can rate for this rental, and the rating once they
+  have: `[{ "context", "item_id", "role", "name", "rating" }]`, `rating` `null`
+  before. See B.8. Jobs and the delivery person's trips have the same array.
 - **`return_address`:** where the equipment goes back to, from `active` until it
   is inspected.
 - **`return_delivery`:** Equipify's return trip, like `delivery` plus
@@ -484,25 +494,48 @@ Claim:
   "awarded_lkr": null, "settlement_note": null, "settled_at": null }
 ```
 
-**For the renting party's pages (Rangajeewa, W6).** Two calls do everything, and
-`php backend/tools/simulate_return.php RQ-000042 [damage 35000]` makes them until
-the pages exist:
-- `HandoverService::enterCode($rental, HandoverService::RETURN, $code, $actorId)`,
-  only for a `self_return`;
-- `ReturnService::recordInspection($rental, $checklist, $notes, $photos, $claim)`,
-  with `$claim` `null` or `['description' => …, 'estimated_cost_lkr' => …]`.
-  `ReturnService::canInspect($rental)` says when.
+The renting party's endpoints for this are in B.4, the admin's settlement in B.9.
 
-**For the settlement (Peiris, W6).** In one transaction, with the rental locked
-(`RentalModel::lock()`): settle the claim, write the capture, then
-`DepositLedgerModel::release()` for the rest (`DepositLedgerModel::held()` says how
-much is left), then `RentalService::close()`. The customer's pages already show the
-result. Link the customer to `../Return/index.html?rental=42`.
+#### Changing the dates (W7)
+While a rental is `active` and not past its `end_date`, the customer can ask for a
+later (`extension`) or an earlier (`early_return`) one. The rental keeps its status
+the whole time.
 
-#### Later weeks (paths fixed now, shapes in that week's contract update)
-| Week | Endpoint |
-|---|---|
-| W7 | `POST /customer/rentals/{id}/change-requests` `{ "type": "extension" \| "early_return", "requested_end_date", "reason" }` |
+1. The customer asks. Only one request can be open at a time.
+2. The renting party approves or rejects it, by the end of the day the rental ends
+   (or of the new end date, when that is earlier). After that it is `expired`.
+3. An **early return** takes effect at once: the end date moves, the unused days
+   come off the price, and the admins are told to refund them.
+   An **extension** has to be paid by `pay_by`, the end of the day after it was
+   approved. Its days are held until then, and the end date only moves when PayHere
+   confirms the payment. Not paid in time: `expired`, and the rental ends when it did.
+
+Giving the equipment back ends any request that is still open.
+
+| Method and path | Request | Response | Notes |
+|---|---|---|---|
+| `GET /customer/rentals/{id}/change-requests` | — | `{ "rental", "options", "blocked", "items" }` | `options`: the dates that can be asked for, by type, e.g. `{ "extension": { "min": "2026-11-13", "max": null } }`. Empty when nothing can, and then `blocked` says why |
+| `POST …/change-requests/quote` | `{ "type", "requested_end_date" }` | `{ "days": 3, "amount_lkr": 36000, "available": true }` | Saves nothing. Negative for an early return |
+| `POST …/change-requests` | `{ "type", "requested_end_date", "reason" }` (reason optional, at most 500) | `201`, as the GET | 422 `fields.type`, `requested_end_date` (also when the units are booked then), `reason`. 409 when this rental cannot change now |
+| `POST …/change-requests/{changeId}/cancel` | — | as the GET | Only while `pending`, else 409 |
+| `POST /payments/checkout` | `{ "purpose": "extension", "change_request_id": 5 }` | as for a rental | 404, 409 when it is not waiting for payment |
+
+Request object:
+```json
+{ "change_request_id": 5, "type": "extension", "status": "approved",
+  "original_end_date": "2026-11-12", "requested_end_date": "2026-11-15", "amount_lkr": 36000,
+  "reason": "Rain stopped the digging", "response_note": null,
+  "created_at": "2026-11-10 09:00:00", "responded_at": "2026-11-10 11:30:00",
+  "pay_by": "2026-11-11 23:59:59", "applied_at": null,
+  "actions": { "can_cancel": false, "can_pay": true } }
+```
+- **`status`:** `pending`, `approved`, `rejected`, `cancelled` (by the customer) or
+  `expired`. `approved` with `applied_at` `null` is waiting for payment.
+
+The renting party's answer is in B.4.
+
+**For the overdue job (Rangajeewa, W7).** An open request ends by itself once the
+rental is `overdue`, and money that still arrives for it is flagged for a refund.
 
 ### B.4 Renting party endpoints (role `renting_party`, Rangajeewa builds W2)
 
@@ -527,6 +560,31 @@ Before the handover (W5):
 - 1 to 20 items and 1 to 6 photos of at most 3 MB each. An item that is not `ok`
   needs a `note`; `damage_noted` is set when there is one.
 - `actions.can_inspect` and `actions.can_hand_over` say when.
+
+After the return (W6):
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `POST …/return` | `{ "code": "915204" }` | rental object (`returned`) | 422 `fields.code`. 409 like `handover`, or the customer has not chosen `self_return` |
+| `GET …/return-inspection` | — | the condition check, plus `"claim"` (`null`, or its `status`, `description`, `estimated_cost_lkr`, `dispute_reason`, `awarded_lkr`, `settlement_note`) | 404 until it is recorded |
+| `GET …/return-inspection/photos/{photoId}` | — | the image | 404 |
+| `POST …/return-inspection` | as `POST …/inspection`, plus `"claim": null` or `{ "description", "estimated_cost_lkr" }` | rental object: `closed`, or `returned` with a claim | 422 as there, and `fields.claim`, `claim_description`, `claim_cost`. 409 not back yet, or already inspected |
+
+- `claim` must be there, even as `null`: without one the whole deposit is released.
+- `actions.can_take_back` and `actions.can_inspect_return` say when.
+
+When the customer wants another end date (W7):
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET …/change-requests` | — | every request object of this rental, newest first, with `actions.can_answer` | 404 |
+| `POST …/change-requests/{changeId}/approve` | `{ "note": "" }` (optional, at most 500) | rental object | 404. 422 `fields.note`. 409 the units are not free on the extra days, or it is answered, withdrawn or expired |
+| `POST …/change-requests/{changeId}/reject` | `{ "note": "…" }` (required) | rental object | the same |
+
+- A request that waits for an answer also has `available` (are the units free on the
+  extra days) and `earning_lkr` (the extension less commission; `null` for an early
+  return).
+- `actions.can_answer_change` on the rental object says when.
 
 Accepting is one transaction (`RentalService::accept()`), with these steps:
 1. re-check availability;
@@ -577,6 +635,16 @@ $router->add('GET',  '/customer/rentals/{id}/damage-claim',                     
 $router->add('POST', '/customer/rentals/{id}/damage-claim/accept',                [RentalReturnController::class, 'acceptClaim'],    ['customer']);
 $router->add('POST', '/customer/rentals/{id}/damage-claim/dispute',               [RentalReturnController::class, 'disputeClaim'],   ['customer']);
 
+// Changing the dates of a running rental: extension and early return (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/change-requests',                   [RentalChangeController::class, 'index'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests',                   [RentalChangeController::class, 'store'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests/quote',             [RentalChangeController::class, 'quote'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests/{changeId}/cancel', [RentalChangeController::class, 'cancel'], ['customer']);
+
+// Reviews (Vidmantha). Who may rate whom is in ReviewService.
+$router->add('GET',  '/reviews', [ReviewController::class, 'index'], ['customer', 'renting_party', 'freelance_worker', 'delivery_personnel']);
+$router->add('POST', '/reviews', [ReviewController::class, 'store'], ['customer', 'renting_party', 'freelance_worker', 'delivery_personnel']);
+
 // Delivery personnel: the trips assigned to them (Vidmantha)
 $router->add('GET',  '/delivery-personnel/deliveries',             [DeliveryController::class, 'index'],        ['delivery_personnel']);
 $router->add('POST', '/delivery-personnel/deliveries/{id}/status', [DeliveryController::class, 'updateStatus'], ['delivery_personnel']);
@@ -600,11 +668,29 @@ $router->add('GET',  '/renting-party/rentals/{id}',        [RentingPartyRentalCo
 $router->add('POST', '/renting-party/rentals/{id}/accept', [RentingPartyRentalController::class, 'accept'], ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/reject', [RentingPartyRentalController::class, 'reject'], ['renting_party']);
 
+// Changing the dates of a running rental: the renting party's answer (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals/{id}/change-requests',                    [RentingPartyRentalController::class, 'changes'],       ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/change-requests/{changeId}/approve', [RentingPartyRentalController::class, 'approveChange'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/change-requests/{changeId}/reject',  [RentingPartyRentalController::class, 'rejectChange'],  ['renting_party']);
+
 // Handover: the condition check, and the customer's code at a self pickup (Rangajeewa)
 $router->add('GET',  '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'showInspection'],  ['renting_party']);
 $router->add('GET',  '/renting-party/rentals/{id}/inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'photo'],           ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'storeInspection'], ['renting_party']);
 $router->add('POST', '/renting-party/rentals/{id}/handover',                    [RentingPartyHandoverController::class, 'handOver'],        ['renting_party']);
+
+// Return: the customer's return code, and the inspection afterwards (Rangajeewa)
+$router->add('POST', '/renting-party/rentals/{id}/return',                             [RentingPartyHandoverController::class, 'takeBack'],              ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/return-inspection',                  [RentingPartyHandoverController::class, 'showReturnInspection'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/return-inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'returnPhoto'],           ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/return-inspection',                  [RentingPartyHandoverController::class, 'storeReturnInspection'], ['renting_party']);
+
+// Admin: damage mediation (Peiris)
+$router->add('GET',  '/admin/damage-claims',                       [AdminDamageClaimController::class, 'index'],       ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}',                  [AdminDamageClaimController::class, 'show'],        ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}/before/{photoId}', [AdminDamageClaimController::class, 'photoBefore'], ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}/after/{photoId}',  [AdminDamageClaimController::class, 'photoAfter'],  ['admin']);
+$router->add('POST', '/admin/damage-claims/{id}/settle',           [AdminDamageClaimController::class, 'settle'],      ['admin']);
 ```
 
 Shared backend pieces:
@@ -652,6 +738,54 @@ Delivery person (role `delivery_personnel`): only the trips assigned to them.
 - **Return** (`trip_type` `return`): `picked_up` uses up the return code and makes
   the rental `returned`. `delivered` needs no code. If the trip fails after that,
   it can only be planned again, not cancelled, and needs no second code.
+
+### B.8 Reviews (W7)
+
+Who may rate whom, once the work is finished, and only once per piece of work:
+
+| `context` | `item_id` | Between | Finished when |
+|---|---|---|---|
+| `rental` | `rental_id` | customer and renting party, each other | `closed` |
+| `job` | `job_id` | customer and hired freelance worker, each other | `completed` |
+| `delivery` | `delivery_id` | customer and delivery person, each other (either trip) | `delivered` |
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `POST /reviews` | `{ "context": "rental", "item_id": 42, "rating": 4, "comment": "" }` | `201 { "context", "item_id", "rating" }` | 422 `fields.context`, `rating` (1–5, a number), `comment` (at most 1000). 404 not their work. 409 not finished, or already rated |
+| `GET /reviews?context=&page=&per_page=` | — | the list envelope of what others said about the signed-in user, newest first, plus `"summary"` | — |
+
+```json
+{ "items": [{ "review_id": 3, "context": "rental", "rating": 5, "comment": "Returned clean.",
+              "reviewer": { "name": "Lanka Earthmovers", "role": "renting_party" },
+              "about": "Bobcat S650 Skid-Steer Loader", "created_at": "2026-11-13 15:00:00" }],
+  "summary": { "rental": { "average": 5, "count": 1 }, "job": { "average": 0, "count": 0 },
+               "delivery": { "average": 0, "count": 0 } },
+  "page": 1, "per_page": 10, "total": 1, "total_pages": 1 }
+```
+
+- The person being rated follows from the work. It is never in the request.
+- A rating cannot be changed. It is notified with type `review`, and updates the
+  average on the subtype table: `renting_parties`, `freelance_workers`,
+  `delivery_personnel`, or the matching one of the three on `customers`.
+
+**For the other pages (Rangajeewa, Peiris, W7).** `shared/reviews.js` and
+`reviews.css` have the button, the dialog and the stars:
+`EquipifyReviews.prompts(rental.reviews, title, reload)`. The renting party's rental
+object already has `reviews`. A freelance worker's job list needs the same array,
+with `role` `customer`. To add `maintenance`, give `ReviewService::subject()` a case,
+`ReviewModel::ITEM_COLUMNS` a column, and `maintenance_techs` a rating (a migration).
+
+### B.9 Damage mediation (admin, W6)
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /admin/damage-claims?status=` | — | the list envelope plus `counts`. Claims that wait for a decision come first | — |
+| `GET /admin/damage-claims/{id}` | — | the claim, `deposit_held_lkr`, `can_settle`, and both condition checks as `before` and `after` | 404 |
+| `GET …/{id}/before/{photoId}`, `…/after/{photoId}` | — | the image | 404 |
+| `POST …/{id}/settle` | `{ "awarded_lkr": "12000.00", "note": "…" }` | the claim (`settled`) | 422 `fields.awarded_lkr` (0 to what is held), `note` (required, at most 1000). 409 the customer has not answered yet, or already settled |
+
+Settling is one transaction (`ReturnService::settleClaim()`): a `capture` for the
+renting party, a `release` of the rest to the customer, and the rental is `closed`.
 
 ---
 

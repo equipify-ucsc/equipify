@@ -289,15 +289,21 @@ final class ProfileController
             $fwCount = (int) ($d['freelancer_rating_count'] ?? 0);
             $rpAvg   = (float) ($d['renting_party_avg_rating'] ?? 0);
             $rpCount = (int) ($d['renting_party_rating_count'] ?? 0);
-            $count   = $fwCount + $rpCount;
+            $dpAvg   = (float) ($d['delivery_avg_rating'] ?? 0);
+            $dpCount = (int) ($d['delivery_rating_count'] ?? 0);
+            $count   = $fwCount + $rpCount + $dpCount;
             $profile += [
                 'company_name'               => $d['company_name'] ?? null,
                 'freelancer_avg_rating'      => $fwAvg,
                 'freelancer_rating_count'    => $fwCount,
                 'renting_party_avg_rating'   => $rpAvg,
                 'renting_party_rating_count' => $rpCount,
-                // Both sources combined, weighted by how many ratings each has.
-                'avg_rating'                 => $count === 0 ? 0.0 : round(($fwAvg * $fwCount + $rpAvg * $rpCount) / $count, 2),
+                'delivery_avg_rating'        => $dpAvg,
+                'delivery_rating_count'      => $dpCount,
+                // Every source combined, weighted by how many ratings each has.
+                'avg_rating'                 => $count === 0
+                    ? 0.0
+                    : round(($fwAvg * $fwCount + $rpAvg * $rpCount + $dpAvg * $dpCount) / $count, 2),
                 'rating_count'               => $count,
             ];
             // Older customer rows may only have the billing address.
@@ -332,6 +338,8 @@ final class ProfileController
                 'years_experience'    => isset($d['years_experience']) ? (int) $d['years_experience'] : null,
                 'vehicle_type'        => $d['vehicle_type'] ?? null,
                 'availability_status' => $d['availability_status'] ?? null,
+                'avg_rating'          => (float) ($d['avg_rating'] ?? 0),
+                'rating_count'        => (int) ($d['rating_count'] ?? 0),
             ];
         }
 

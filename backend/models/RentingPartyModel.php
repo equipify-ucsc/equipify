@@ -79,6 +79,12 @@ final class RentingPartyModel
         ]);
     }
 
+    public static function setRating(int $userId, string $average, int $count): void
+    {
+        getDbConnection()->prepare('UPDATE renting_parties SET avg_rating = ?, rating_count = ? WHERE user_id = ?')
+            ->execute([$average, $count, $userId]);
+    }
+
     /** Set by an admin's decision on the party's business registration document. */
     public static function setVerificationStatus(int $userId, string $status): void
     {

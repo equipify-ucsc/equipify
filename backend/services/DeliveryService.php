@@ -132,6 +132,30 @@ final class DeliveryService
         }
     }
 
+    /**
+     * The rental ends on another day than when its collection was planned, so the
+     * area manager has to look at the time again. A trip nobody has planned yet
+     * just shows the new date.
+     */
+    public static function returnDateMoved(int $rentalId): void
+    {
+        $trip = DeliveryModel::findReturn($rentalId);
+        if ($trip === null || $trip['status'] !== 'assigned') {
+            return;
+        }
+        foreach (AreaManagerModel::activeInArea((int) $trip['area_id']) as $managerId) {
+            NotificationService::notify(
+                $managerId,
+                'delivery',
+                'Return date changed',
+                $trip['delivery_ref'] . ': the rental of ' . $trip['equipment_title'] . ' now ends on '
+                    . (new DateTimeImmutable((string) $trip['end_date']))->format('j M') . '. The collection is planned for '
+                    . self::window($trip) . ': change it if that no longer fits.',
+                '../Delivery Assignments/index.html'
+            );
+        }
+    }
+
     /** Tells whoever has to plan a new trip. @param array<string,mixed> $trip */
     private static function tellDispatchers(array $trip): void
     {

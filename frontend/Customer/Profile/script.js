@@ -1,31 +1,45 @@
 /* ==========================================================================
    Equipify — Customer Profile
-   Page-specific behavior (vanilla JS, needs shared/api.js, shared/session.js
-   and shared/profile.js)
+   Personal details, the rentals that are going on, open jobs and the ratings
+   others gave (vanilla JS, needs shared/api.js, session.js, profile.js, list.js,
+   rental-timing.js and reviews.js)
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  // Review tabs: simple active-state toggle (no content switching wired up,
-  // since this is UI-only per project scope)
+  // ---------- Ratings & reviews (GET /reviews) ----------
   var reviewTabs = document.querySelectorAll('.review-tab');
+
+  var reviews = EquipifyList.create({
+    endpoint: '/reviews',
+    container: document.getElementById('reviewList'),
+    pager: document.getElementById('reviewPager'),
+    perPage: 4,
+    extraParams: { context: 'rental' },
+    emptyMessage: 'No reviews here yet.',
+    renderItem: EquipifyReviews.card,
+    onLoad: function (data) {
+      reviewTabs.forEach(function (tab) {
+        var n = data.summary[tab.getAttribute('data-context')].count;
+        tab.querySelector('span').textContent = n ? '(' + n + ')' : '';
+      });
+    }
+  });
+
   reviewTabs.forEach(function (tab) {
     tab.addEventListener('click', function () {
       reviewTabs.forEach(function (t) {
-        t.classList.remove('is-active');
-        t.setAttribute('aria-selected', 'false');
+        t.classList.toggle('is-active', t === tab);
+        t.setAttribute('aria-selected', String(t === tab));
       });
-      tab.classList.add('is-active');
-      tab.setAttribute('aria-selected', 'true');
+      reviews.setParam('context', tab.getAttribute('data-context'));
     });
   });
 
   // ---------- Profile header + edit form (GET/PUT /profile) ----------
-  // Only the personal details are real: company, contact name, email,
-  // address, phone and photo. The stats, active rentals and reviews are still
-  // sample content until those features have tables. The contact name and
-  // photo are drawn by session.js ([data-user-name], [data-user-avatar]).
+  // Total Spend and Saved Items are still sample content (Week 8). The contact
+  // name and photo are drawn by session.js ([data-user-name], [data-user-avatar]).
   var editCard = document.getElementById('editCard');
   var editBtn = document.getElementById('editProfileBtn');
   var form = document.getElementById('profileForm');
@@ -52,6 +66,10 @@
     setText('profileEmail', p.email);
     setText('profilePhone', p.phone);
     setText('profileAddress', address);
+    setText('ratingTile', p.rating_count ? p.avg_rating.toFixed(1) : '');
+    setText('ratingChip', p.rating_count
+      ? p.avg_rating.toFixed(1) + ' average (' + p.rating_count + (p.rating_count === 1 ? ' review)' : ' reviews)')
+      : 'No ratings yet');
 
     form.elements.full_name.value = p.full_name || '';
     form.elements.company_name.value = p.company_name || '';
@@ -116,6 +134,98 @@
       EquipifySession.refresh();
       EquipifyProfile.toast('Profile updated successfully.');
     });
+  });
+
+  // ---------- Upcoming and active rentals (GET /customer/rentals?tab=active) ----------
+  // The section shows the newest few; every rental, and everything else that can
+  // be done with one, is on the Rental History page.
+  var RENTALS_SHOWN = 4;
+  var RENTAL_STATUSES = {
+    paid: ['Confirmed', 'completed'],
+    active: ['On Rent', 'active'],
+    overdue: ['Overdue', 'rejected'],
+    returned: ['Returned', 'completed']
+  };
+  var Timing = window.EquipifyRentalTiming;
+
+  function detailCell(label, value) {
+    var cell = el('div', 'detail-cell');
+    cell.appendChild(el('div', 'detail-cell-label', label));
+    cell.appendChild(el('div', 'detail-cell-value', value));
+    return cell;
+  }
+
+  function rentalCard(rental) {
+    var card = el('div', 'card card--hover entity-card');
+    var head = el('div', 'entity-card-head');
+    var main = el('div', 'entity-card-main');
+    var thumb = el('div', 'entity-thumb');
+    if (rental.equipment.photo_url) {
+      var img = el('img', 'entity-thumb__image');
+      img.src = EquipifyApi.url(rental.equipment.photo_url);
+      img.alt = '';
+      thumb.appendChild(img);
+    } else {
+      var glyph = el('span', 'icon icon-xl', rental.equipment.category_icon);
+      glyph.setAttribute('aria-hidden', 'true');
+      thumb.appendChild(glyph);
+    }
+    main.appendChild(thumb);
+    var names = el('div');
+    names.appendChild(el('h3', 'type-headline-sm entity-title', rental.equipment.title));
+    names.appendChild(el('p', 'type-body-sm entity-subtitle', rental.counterparty.name + ' · ' + rental.rental_ref));
+    main.appendChild(names);
+    head.appendChild(main);
+    var status = RENTAL_STATUSES[rental.status];
+    var badge = el('span', 'badge-status badge-status--' + status[1]);
+    var dot = el('span', 'badge-status__dot');
+    dot.setAttribute('aria-hidden', 'true');
+    badge.appendChild(dot);
+    badge.appendChild(document.createTextNode(' ' + status[0]));
+    head.appendChild(badge);
+    card.appendChild(head);
+
+    var dates = el('div', 'entity-detail-grid');
+    dates.appendChild(detailCell('Start Date', Timing.formatDate(rental.start_date)));
+    dates.appendChild(detailCell('End Date', Timing.formatDate(rental.end_date)));
+    card.appendChild(dates);
+
+    var footer = el('div', 'entity-footer');
+    var change = rental.change_request;
+    var isOpen = rental.status === 'active' && change !== null &&
+      (change.status === 'pending' || (change.status === 'approved' && !change.applied_at));
+    if (rental.actions.can_extend || isOpen) {
+      var extend = el('a', 'btn-solid');
+      extend.href = '../Change Dates/index.html?rental=' + rental.rental_id;
+      var calendar = el('span', 'icon icon-sm', 'calendar_month');
+      calendar.setAttribute('aria-hidden', 'true');
+      extend.appendChild(calendar);
+      extend.appendChild(document.createTextNode(!isOpen ? ' Extend' : (change.status === 'approved' ? ' Pay for Extension' : ' View Request')));
+      footer.appendChild(extend);
+    } else {
+      var view = el('a', 'btn-outline', 'View in Rental History');
+      view.href = '../Rental History/index.html';
+      footer.appendChild(view);
+    }
+    card.appendChild(footer);
+    return card;
+  }
+
+  EquipifyApi.query('/customer/rentals', { tab: 'active', per_page: RENTALS_SHOWN }).then(function (res) {
+    var grid = document.getElementById('activeRentalsGrid');
+    grid.textContent = '';
+    if (!res.ok) {
+      grid.appendChild(el('p', 'open-jobs-state', res.error));
+      return;
+    }
+    document.querySelectorAll('[data-rental-count]').forEach(function (node) {
+      node.textContent = res.data.counts[node.getAttribute('data-rental-count')];
+    });
+    if (res.data.items.length === 0) {
+      grid.appendChild(el('p', 'open-jobs-state', 'Nothing on rent right now.'));
+      return;
+    }
+    res.data.items.forEach(function (rental) { grid.appendChild(rentalCard(rental)); });
   });
 
   // ---------- Open jobs (GET /customer/jobs) ----------

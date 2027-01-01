@@ -277,6 +277,14 @@ final class JobController
             'bid_count'         => $bidCount,
             'hired_worker_name' => $row['hired_worker_name'],
             'can_edit'          => self::canEdit($row),
+            // Who the customer can rate for it, as in the rental object.
+            'reviews'           => $row['status'] !== 'completed' ? [] : [[
+                'context' => 'job',
+                'item_id' => (int) $row['job_id'],
+                'role'    => 'freelance_worker',
+                'name'    => $row['hired_worker_name'],
+                'rating'  => $row['customer_gave'] === null ? null : (int) $row['customer_gave'],
+            ]],
             'published_at'      => $row['published_at'],
             'hired_at'          => $row['hired_at'],
             'completed_at'      => $row['completed_at'],

@@ -185,8 +185,8 @@ The database is built step by step from numbered migration files in `schema/`, n
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
-- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `060_add_profile_to_delivery_personnel.sql` the Delivery Personnel profile does not load.
-- **Current:** `001`–`060`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads.
+- **Current:** `001`–`062`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -285,13 +285,36 @@ confirming a condition check answers "Something went wrong".
    rental closes. Otherwise they raise a damage claim, which the customer accepts or
    disputes on the same Return page, and an admin settles.
 
-The renting party's pages for this and the admin's settlement are not built yet.
-This does the renting party's part, once the customer has chosen:
+The renting party does both from Rental Requests (Enter Return Code, then Inspect
+Return), and the admin settles on Damage Mediation, which closes the rental. To do
+the renting party's part in one go while testing, once the customer has chosen:
 
 ```bash
 php -d extension=sodium backend/tools/simulate_return.php RQ-000042                # no damage
 php -d extension=sodium backend/tools/simulate_return.php RQ-000042 damage 35000   # a claim
 ```
+
+### Extensions and early returns
+
+While a rental is active, the customer can ask for another end date (Rental History
+→ Extend or End Early, or Extend on their Profile). The renting party answers:
+
+- **Extension:** the customer then pays the extra days by the end of the next day,
+  through PayHere like a rental. Only then does the end date move. Until that
+  deadline the extra days are held for them.
+- **Early return:** the end date moves at once, and the admins are told what to
+  refund. The sandbox moves no money back.
+
+They answer on Rental Requests, with the calendar button on the rental or from the
+notification. If nobody answers before the day it is about, the request expires and
+the end date stays as it was.
+
+### Ratings
+
+Both sides of finished work can rate each other once, with 1 to 5 stars: a closed
+rental, a completed job, a delivered trip. The button is on the card of the rental,
+job or delivery. Every rating updates the average on the other person's profile.
+See [the contract](docs/rental-api-contract.md), B.8.
 
 ### Demo data
 
@@ -314,7 +337,7 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-The demo customer also has two saved listings and seven rentals: four requests (waiting, rejected, cancelled and expired), one that is due back today, one returned with a damage claim to answer, and one completed. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to.
+The demo customer also has two saved listings, a completed job and eight rentals: four requests (waiting, rejected, cancelled and expired), one that is due back today, one with five days to go (to try an extension), one returned with a damage claim to answer, and one completed. Three people have rated them, and they have not rated anybody yet. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to.
 
 Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 

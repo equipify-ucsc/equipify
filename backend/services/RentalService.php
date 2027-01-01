@@ -27,6 +27,7 @@ require_once __DIR__ . '/../models/RentalModel.php';
 require_once __DIR__ . '/AgreementService.php';
 require_once __DIR__ . '/AvailabilityService.php';
 require_once __DIR__ . '/NotificationService.php';
+require_once __DIR__ . '/RentalChangeService.php';
 
 final class RentalService
 {
@@ -287,6 +288,7 @@ final class RentalService
         }
 
         $rentalId  = (int) $rental['rental_id'];
+        RentalChangeModel::expireOpenOf($rentalId);
         $collected = $rental['return_logistics'] === 'platform_return';
         NotificationService::notify(
             (int) $rental['customer_id'],
@@ -325,12 +327,14 @@ final class RentalService
     }
 
     /**
-     * Expires every rental whose response or payment deadline has passed. Runs
-     * at the start of every rental read and action, for both parties, so nobody
-     * ever sees or acts on a request that is already over.
+     * Expires every rental whose response or payment deadline has passed, and
+     * every request to change the dates of one. Runs at the start of every rental
+     * read and action, for both parties, so nobody ever sees or acts on a request
+     * that is already over.
      */
     public static function expireOverdueDeadlines(): void
     {
+        RentalChangeService::expireOverdue();
         foreach (RentalModel::pastDeadline() as $rental) {
             self::inTransaction(static function () use ($rental): bool {
                 $noResponse = $rental['status'] === 'requested';

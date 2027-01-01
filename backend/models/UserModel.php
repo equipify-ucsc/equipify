@@ -291,6 +291,12 @@ final class UserModel
         ]);
     }
 
+    /** Holds the row until the transaction ends. */
+    public static function lock(int $userId): void
+    {
+        getDbConnection()->prepare('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE')->execute([$userId]);
+    }
+
     /** @return int[] */
     public static function activeAdminIds(): array
     {

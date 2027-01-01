@@ -2,9 +2,10 @@
 /**
  * Taking a payment through PayHere (docs/payhere-integration.md):
  *
- *   startRentalCheckout()  a pending payment and the form for PayHere
- *   recordNotify()         PayHere's signed report, the only thing that can
- *                          mark a payment, and with it the rental, as paid
+ *   startRentalCheckout()     a pending payment and the form for PayHere
+ *   startExtensionCheckout()  the same for the extra days of an extension
+ *   recordNotify()            PayHere's signed report, the only thing that can
+ *                             mark a payment, and with it the rental, as paid
  *
  * Owner: T.S.I. Peiris (payments core).
  */
@@ -20,6 +21,7 @@ require_once __DIR__ . '/InvoiceService.php';
 require_once __DIR__ . '/NotificationService.php';
 require_once __DIR__ . '/PayHereGateway.php';
 require_once __DIR__ . '/PricingService.php';
+require_once __DIR__ . '/RentalChangeService.php';
 require_once __DIR__ . '/RentalService.php';
 
 final class PaymentService
@@ -49,21 +51,55 @@ final class PaymentService
     public static function startRentalCheckout(array $rental, array $payer): array
     {
         $split = PricingService::commission((float) $rental['rental_fee_lkr'], 'rental_commission_pct');
-        $db    = getDbConnection();
+        return self::startCheckout(
+            static fn (): string => PaymentModel::insertForRental($rental, $split),
+            (string) $rental['total_lkr'],
+            'Rental ' . $rental['rental_ref'],
+            appUrl() . '/frontend/Customer/Payment/index.html?rental=' . (int) $rental['rental_id'],
+            $payer
+        );
+    }
+
+    /**
+     * @param array<string,mixed> $rental a RentalModel::findForCustomer row
+     * @param array<string,mixed> $change its approved extension, waiting for payment
+     * @param array{full_name:string,email:string,phone:string,address:string,city:string} $payer
+     * @return array{order_id:string,action:string,fields:array<string,string>}
+     */
+    public static function startExtensionCheckout(array $rental, array $change, array $payer): array
+    {
+        $split = PricingService::commission((float) $change['amount_difference_lkr'], 'rental_commission_pct');
+        return self::startCheckout(
+            static fn (): string => PaymentModel::insertForExtension($rental, $change, $split),
+            (string) $change['amount_difference_lkr'],
+            'Extension of rental ' . $rental['rental_ref'],
+            appUrl() . '/frontend/Customer/Change%20Dates/index.html?rental=' . (int) $rental['rental_id'],
+            $payer
+        );
+    }
+
+    /**
+     * @param callable():string $insert adds the pending payment and returns its order id
+     * @param string            $page   where PayHere sends the customer back to
+     * @param array<string,string> $payer
+     * @return array{order_id:string,action:string,fields:array<string,string>}
+     */
+    private static function startCheckout(callable $insert, string $amountLkr, string $items, string $page, array $payer): array
+    {
+        $db = getDbConnection();
         $db->beginTransaction();
         try {
-            $orderId = PaymentModel::insertForRental($rental, $split);
+            $orderId = $insert();
             $db->commit();
         } catch (Throwable $e) {
             $db->rollBack();
             throw $e;
         }
 
-        $page = appUrl() . '/frontend/Customer/Payment/index.html?rental=' . (int) $rental['rental_id'];
         return ['order_id' => $orderId] + PayHereGateway::checkoutForm([
             'order_id'   => $orderId,
-            'amount_lkr' => (string) $rental['total_lkr'],
-            'items'      => 'Rental ' . $rental['rental_ref'],
+            'amount_lkr' => $amountLkr,
+            'items'      => $items,
             'return_url' => $page . '&order=' . $orderId,
             'cancel_url' => $page . '&cancelled=1',
         ], $payer);
@@ -151,12 +187,56 @@ final class PaymentService
         }
     }
 
-    /** Everything that follows from a rental being paid. @param array<string,mixed> $payment */
+    /** Everything that follows from something being paid. @param array<string,mixed> $payment */
     private static function confirm(array $payment): void
     {
-        if ($payment['purpose'] !== 'rental') {
-            throw new LogicException('Nothing handles a paid ' . $payment['purpose'] . ' yet.');
+        switch ($payment['purpose']) {
+            case 'rental':
+                self::confirmRental($payment);
+                return;
+            case 'extension':
+                self::confirmExtension($payment);
+                return;
         }
+        throw new LogicException('Nothing handles a paid ' . $payment['purpose'] . ' yet.');
+    }
+
+    /** @param array<string,mixed> $payment */
+    private static function confirmExtension(array $payment): void
+    {
+        $rentalId   = (int) $payment['rental_id'];
+        $customerId = (int) $payment['payer_id'];
+        $applied    = RentalChangeService::applyPaid((int) $payment['change_request_id'], $customerId);
+        $rental     = (array) RentalModel::findForCustomer($rentalId, $customerId);
+        if (!$applied) {
+            self::paidForNothing($payment, $rental);
+            return;
+        }
+
+        $invoiceId = InvoiceService::issueFor($payment);
+        $end       = (new DateTimeImmutable((string) $rental['end_date']))->format('j M');
+        NotificationService::notify(
+            $customerId,
+            'payment',
+            'Extension confirmed',
+            $rental['rental_ref'] . ': we received LKR ' . self::money($payment) . '. You can keep ' . $rental['title']
+                . ' until ' . $end . '. The invoice is ready to view and print.',
+            '../Invoice/index.html?invoice=' . $invoiceId
+        );
+        NotificationService::notify(
+            (int) $payment['payee_id'],
+            'payment',
+            'Extension paid',
+            $rental['rental_ref'] . ': ' . ($rental['company_name'] ?? $rental['customer_name']) . ' paid to keep '
+                . $rental['title'] . ' until ' . $end . '. You earn LKR '
+                . number_format((float) $payment['payee_earning_lkr'], 2) . ' after commission.',
+            '../Rental Requests/index.html?rental=' . $rentalId
+        );
+    }
+
+    /** @param array<string,mixed> $payment */
+    private static function confirmRental(array $payment): void
+    {
         $rentalId = (int) $payment['rental_id'];
         $rental   = (array) RentalModel::findForCustomer($rentalId, (int) $payment['payer_id']);
 
@@ -193,8 +273,9 @@ final class PaymentService
     }
 
     /**
-     * The money arrived, but the request had already expired or was paid with
-     * another order. It stays on record as paid, and an admin refunds it.
+     * The money arrived, but the request or the extension had already expired or
+     * was paid with another order. It stays on record as paid, and an admin
+     * refunds it.
      *
      * @param array<string,mixed> $payment
      * @param array<string,mixed> $rental
@@ -221,17 +302,27 @@ final class PaymentService
     private static function tellPayerItFailed(array $payment): void
     {
         $rental = (array) RentalModel::findForCustomer((int) $payment['rental_id'], (int) $payment['payer_id']);
-        if (($rental['status'] ?? null) !== 'agreement_signed') {
+        $extension = $payment['purpose'] === 'extension';
+        if ($extension) {
+            $change  = (array) RentalChangeModel::findForCustomer((int) $payment['change_request_id'], (int) $payment['payer_id']);
+            $waiting = $change['status'] === 'approved' && $change['applied_at'] === null;
+            $payBy   = $change['pay_by'];
+        } else {
+            $waiting = ($rental['status'] ?? null) === 'agreement_signed';
+            $payBy   = $rental['pay_by'] ?? null;
+        }
+        if (!$waiting) {
             return;
         }
         NotificationService::notify(
             (int) $payment['payer_id'],
             'payment',
             'Payment failed',
-            $rental['rental_ref'] . ': your payment of LKR ' . self::money($payment) . ' for ' . $rental['title']
+            $rental['rental_ref'] . ': your payment of LKR ' . self::money($payment) . ' for '
+                . ($extension ? 'the extension of ' : '') . $rental['title']
                 . ' did not go through. You can try again until the end of '
-                . (new DateTimeImmutable((string) $rental['pay_by']))->format('j M') . '.',
-            '../Payment/index.html?rental=' . (int) $payment['rental_id']
+                . (new DateTimeImmutable((string) $payBy))->format('j M') . '.',
+            ($extension ? '../Change Dates' : '../Payment') . '/index.html?rental=' . (int) $payment['rental_id']
         );
     }
 
