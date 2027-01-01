@@ -185,8 +185,8 @@ The database is built step by step from numbered migration files in `schema/`, n
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
-- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads. `063_drop_equipment_on_rent_status.sql` makes listings that were marked On Rent by hand bookable again. Without `064_add_evidence_to_complaints.sql` no complaint can be filed, and without `065_place_staff_and_vehicles_in_areas.sql` no area manager can open the vehicles or assign a delivery.
-- **Current:** `001`–`065`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads. `063_drop_equipment_on_rent_status.sql` makes listings that were marked On Rent by hand bookable again. Without `064_add_evidence_to_complaints.sql` no complaint can be filed, and without `065_place_staff_and_vehicles_in_areas.sql` no area manager can open the vehicles or assign a delivery. Without `066_add_late_alert_to_deliveries.sql` the pages of area managers and delivery personnel cannot load their deliveries or notification counts.
+- **Current:** `001`–`066`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -265,6 +265,12 @@ The area manager then picks a vehicle, a delivery person and a time window on th
 Delivery Assignments page. The delivery person moves the trip on from their
 Dashboard: picked up, in transit, then delivered or failed. A trip that is over moves
 to their Delivery History, which can be searched and filtered by dates.
+
+On Delivery Assignments the manager can filter every trip of the area, also the ones that
+are done, by delivery person, vehicle, dates and more. A trip that is not finished in its
+time window is late: the managers of the area get one notification and email about it. That
+is noticed when a manager or delivery person has one of their pages open, so nothing has
+to be scheduled.
 
 ### Availability
 

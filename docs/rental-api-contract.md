@@ -706,17 +706,22 @@ Shared backend pieces:
 
 ### B.7 Deliveries (W4–W6)
 
-Area manager (role `area_manager`): only trips of their own area, and only their
-own vehicles and delivery people.
+Area manager (role `area_manager`): only the trips, vehicles and delivery people
+of their own area.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
-| `GET /area-manager/deliveries?status=` | — | `{ items, counts, area, page, … }` | — |
+| `GET /area-manager/deliveries?status=&q=&trip_type=&person=&vehicle=&from=&to=` | — | `{ items, counts, area, page, … }` | — |
 | `GET /area-manager/deliveries/{id}/options?scheduled_at=&scheduled_end_at=` | — | `{ vehicles, people }`, each with a `problem` (`null` = free in that window) | 404, 422 |
 | `POST /area-manager/deliveries/{id}/assign` | `{ "vehicle_id": 3, "delivery_personnel_id": 12, "scheduled_at": "2026-11-04 08:00", "scheduled_end_at": "2026-11-04 12:00" }` | the trip | 404, 422, 409 taken in that window or already on its way |
 | `POST /area-manager/deliveries/{id}/cancel` | `{ "reason" }` | the trip | 404, 422, 409 already loaded or finished |
 
+- `person` and `vehicle` are ids. `from` and `to` are the days a trip ended between, or
+  is planned or due while it has not, both included. `counts` follows every filter but
+  `status`. Trips that are over come last, newest first.
 - `assign` also reassigns, and plans a `failed` or `cancelled` trip again.
+- A trip not finished by `scheduled_end_at` is late. Its area's managers are told once
+  (`DeliveryService::alertLate()`); planning it again starts over.
 - The window lies between the handover day and `end_date` for a delivery, and
   starts on `end_date` or later for a return. A vehicle or person
   is free when none of their `assigned`, `picked_up` or `in_transit` trips

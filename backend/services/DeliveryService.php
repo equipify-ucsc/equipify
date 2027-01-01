@@ -185,6 +185,49 @@ final class DeliveryService
         }
     }
 
+    // ---------------------------------------------------------- late trips
+
+    /**
+     * Tells the managers of an area, once, about each trip that was not finished
+     * in its time window. Runs when somebody who works on deliveries opens or keeps
+     * open one of their pages, as RentalService::expireOverdueDeadlines() does for
+     * rentals.
+     */
+    public static function alertLate(): void
+    {
+        foreach (DeliveryModel::lateUntold() as $deliveryId) {
+            self::inTransaction(static function () use ($deliveryId): string {
+                if (!DeliveryModel::markLateTold($deliveryId)) {
+                    return self::MOVED_ON;
+                }
+                $trip     = (array) DeliveryModel::find($deliveryId);
+                $managers = $trip['area_id'] === null ? [] : AreaManagerModel::activeInArea((int) $trip['area_id']);
+                $title    = self::isReturn($trip) ? 'Return is late' : 'Delivery is late';
+                $body     = $trip['delivery_ref'] . ': ' . $trip['equipment_title'] . ' was planned for ' . self::window($trip)
+                    . ', and ' . $trip['delivery_person_name'] . ' has not finished it. '
+                    . ($trip['status'] === 'assigned' ? 'It is not picked up yet.' : 'It is already picked up.');
+                foreach ($managers as $managerId) {
+                    NotificationService::notify(
+                        $managerId,
+                        'delivery',
+                        $title,
+                        $body,
+                        '../Delivery Assignments/index.html?q=' . $trip['delivery_ref']
+                    );
+                }
+                if ($managers === []) {
+                    NotificationService::notifyAdmins(
+                        'system',
+                        $title,
+                        $body . ' Its area has no active manager.',
+                        '../Area Managers/index.html'
+                    );
+                }
+                return self::DONE;
+            });
+        }
+    }
+
     // -------------------------------------------------------- area manager
 
     /**

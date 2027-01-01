@@ -3,7 +3,7 @@
    The deliveries of this manager's area, and who makes each one with which
    vehicle. Mobile navigation lives in ../../shared/script.js.
 
-   GET  /area-manager/deliveries?status=&page=
+   GET  /area-manager/deliveries?status=&q=&trip_type=&person=&vehicle=&from=&to=&page=
    GET  /area-manager/deliveries/{id}/options?scheduled_at=&scheduled_end_at=
    POST /area-manager/deliveries/{id}/assign
         {vehicle_id, delivery_personnel_id, scheduled_at, scheduled_end_at}
@@ -11,6 +11,8 @@
 
    The server says which vehicles and people are free in a time window, and
    checks again when one is assigned; this page only draws that.
+
+   A notification links here with ?q=<reference> or ?status=<status>.
    ========================================================================== */
 
 (function () {
@@ -140,8 +142,10 @@
     var info = el('div', 'assignment-info');
     info.appendChild(el('h3', 'assignment-title', delivery.delivery_ref + ' · ' + delivery.equipment +
       (delivery.units > 1 ? ' × ' + delivery.units : '') + ' for ' + delivery.customer_name));
+    var ended = delivery[delivery.status + '_at']; // only delivered, failed and cancelled have one
     info.appendChild(el('p', 'assignment-meta', (delivery.trip_type === 'return' ? 'Return' : 'Delivery') + ' for rental ' +
-      delivery.rental_ref + ' · due ' + Timing.formatDate(delivery.due_date)));
+      delivery.rental_ref + ' · due ' + Timing.formatDate(delivery.due_date) +
+      (ended ? ' · ' + status[0].toLowerCase() + ' ' + Timing.formatDate(ended.slice(0, 10)) : '')));
     head.appendChild(info);
     var badges = el('div', 'assignment-badges');
     if (delivery.is_late) badges.appendChild(badge('Late', 'rejected'));
@@ -335,16 +339,43 @@
     });
   }
 
-  // A notification can open the page on one status, e.g. ?status=failed.
-  var wanted = new URLSearchParams(window.location.search).get('status') || '';
+  var link = new URLSearchParams(window.location.search);
+  var wanted = link.get('status') || '';
   if (!STATUSES[wanted]) wanted = '';
   markTab(wanted);
+
+  var searchInput = document.getElementById('filterSearch');
+  var filters = {
+    person: document.getElementById('filterPerson'),
+    vehicle: document.getElementById('filterVehicle'),
+    trip_type: document.getElementById('filterTrip'),
+    from: document.getElementById('filterFrom'),
+    to: document.getElementById('filterTo')
+  };
+  searchInput.value = link.get('q') || '';
+
+  /** Everybody and everything in the area, whoever has made a trip and who has not. */
+  function fillFilter(select, path, valueOf, labelOf) {
+    EquipifyApi.get(path).then(function (res) {
+      (res.ok ? res.data : []).forEach(function (item) {
+        var option = el('option', null, labelOf(item));
+        option.value = valueOf(item);
+        select.appendChild(option);
+      });
+    });
+  }
+  fillFilter(filters.person, '/area-manager/delivery-personnel',
+    function (p) { return p.user_id; }, function (p) { return p.full_name; });
+  fillFilter(filters.vehicle, '/area-manager/vehicles',
+    function (v) { return v.vehicle_id; }, function (v) { return v.plate_number + (v.retired ? ' (retired)' : ''); });
 
   var list = EquipifyList.create({
     endpoint: '/area-manager/deliveries',
     container: document.getElementById('assignmentList'),
     pager: document.getElementById('assignmentPager'),
     extraParams: { status: wanted },
+    searchInput: searchInput,
+    filters: filters,
     emptyMessage: 'No deliveries here.',
     renderItem: renderCard,
     onLoad: function (data) {
@@ -362,6 +393,14 @@
       markTab(status);
       list.setParam('status', status);
     });
+  });
+
+  var filterBar = document.getElementById('filterBar');
+  filterBar.addEventListener('submit', function (event) { event.preventDefault(); }); // it filters as you type
+  filterBar.addEventListener('reset', function () {
+    Object.keys(filters).forEach(function (name) { list.setFilter(name, '', true); });
+    searchInput.value = '';
+    searchInput.dispatchEvent(new Event('input')); // loads the list once, with everything cleared
   });
 
   document.getElementById('refreshBtn').addEventListener('click', function () {

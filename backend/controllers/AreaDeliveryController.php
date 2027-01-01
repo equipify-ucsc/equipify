@@ -16,12 +16,23 @@ final class AreaDeliveryController
     private const STATUSES = ['pending', 'assigned', 'picked_up', 'in_transit', 'delivered', 'failed', 'cancelled'];
 
     /**
-     * GET /area-manager/deliveries?status=&page=&per_page=
-     * "area" is null for a manager without an area, who therefore has no trips.
+     * GET /area-manager/deliveries?status=&q=&trip_type=&person=&vehicle=&from=&to=&page=&per_page=
+     * The dates are when a trip ended, or is planned for while it has not.
+     * "counts" follows every filter but status. "area" is null for a manager
+     * without an area, who therefore has no trips.
      */
     public static function index(array $params = []): void
     {
+        DeliveryService::alertLate();
         $status  = ListQuery::enum('status', self::STATUSES);
+        $filters = [
+            'q'         => ListQuery::search(),
+            'trip_type' => ListQuery::enum('trip_type', ['outbound', 'return']),
+            'person'    => ListQuery::id('person'),
+            'vehicle'   => ListQuery::id('vehicle'),
+            'from'      => ListQuery::date('from'),
+            'to'        => ListQuery::date('to'),
+        ];
         $page    = ListQuery::page();
         $perPage = ListQuery::perPage();
         $area    = AreaManagerModel::areaOf((int) Auth::userId());
@@ -30,8 +41,8 @@ final class AreaDeliveryController
         $rows   = [];
         if ($area !== null) {
             $areaId = (int) $area['area_id'];
-            $counts = array_merge($counts, DeliveryModel::statusCountsForArea($areaId));
-            $rows   = DeliveryModel::pageForArea($areaId, $status, $perPage, ($page - 1) * $perPage);
+            $counts = array_merge($counts, DeliveryModel::statusCountsForArea($areaId, $filters));
+            $rows   = DeliveryModel::pageForArea($areaId, $status, $filters, $perPage, ($page - 1) * $perPage);
         }
         $all = array_sum($counts);
 
@@ -261,6 +272,9 @@ final class AreaDeliveryController
             'is_late'          => DeliveryService::isLate($row),
             'failure_reason'   => $row['failure_reason'],
             'cancel_reason'    => $row['cancel_reason'],
+            'delivered_at'     => $row['delivered_at'],
+            'failed_at'        => $row['failed_at'],
+            'cancelled_at'     => $row['cancelled_at'],
             'vehicle'          => $row['vehicle_id'] === null ? null : [
                 'vehicle_id'   => (int) $row['vehicle_id'],
                 'plate_number' => $row['vehicle_plate_number'],

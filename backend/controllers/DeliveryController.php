@@ -18,6 +18,7 @@ final class DeliveryController
     /** GET /delivery-personnel/deliveries?status=&q=&trip_type=&sort=&page=&per_page=, the trips still to make */
     public static function index(array $params = []): void
     {
+        DeliveryService::alertLate();
         self::listTrips(DeliveryModel::ACTIVE, 'scheduled_asc', '', '');
     }
 

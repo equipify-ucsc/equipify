@@ -55,6 +55,13 @@ final class ListQuery
         return (is_string($value) && in_array($value, $allowed, true)) ? $value : '';
     }
 
+    /** The id of one row to filter by, or 0 when absent or junk. */
+    public static function id(string $key): int
+    {
+        $id = filter_var($_GET[$key] ?? null, FILTER_VALIDATE_INT);
+        return $id === false || $id < 1 ? 0 : $id;
+    }
+
     /** A YYYY-MM-DD bound for a date range filter, or '' when absent or malformed. */
     public static function date(string $key): string
     {
