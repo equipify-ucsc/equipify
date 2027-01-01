@@ -153,19 +153,19 @@
       <!-- Stat cards -->
       <div class="admin-grid admin-grid--3">
         <div class="card">
-          <p class="stat-card-label">Active</p>
-          <h3 class="stat-card-value">16</h3>
-          <p class="stat-card-trend">Available for appointments</p>
+          <p class="stat-card-label">Available</p>
+          <h3 class="stat-card-value" id="statAvailable">–</h3>
+          <p class="stat-card-trend">Can be given work</p>
         </div>
         <div class="card">
-          <p class="stat-card-label">On Leave</p>
-          <h3 class="stat-card-value">3</h3>
-          <p class="stat-card-trend">Unavailable this week</p>
+          <p class="stat-card-label">Unavailable</p>
+          <h3 class="stat-card-value" id="statUnavailable">–</h3>
+          <p class="stat-card-trend">Marked unavailable, or account not active</p>
         </div>
         <div class="card">
-          <p class="stat-card-label">Total Registered</p>
-          <h3 class="stat-card-value">19</h3>
-          <p class="stat-card-trend">Across <span data-user-district></span> Region</p>
+          <p class="stat-card-label">Total</p>
+          <h3 class="stat-card-value" id="statTotal">–</h3>
+          <p class="stat-card-trend">Everybody in your area</p>
         </div>
       </div>
 
@@ -252,6 +252,6 @@
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/catalogue.js"></script>
-  <script src="script.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>

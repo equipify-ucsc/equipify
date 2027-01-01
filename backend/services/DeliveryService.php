@@ -30,12 +30,13 @@ require_once __DIR__ . '/NotificationService.php';
 
 final class DeliveryService
 {
-    /** Results of assign(), cancel() and advance(). advance() can also return a HandoverService::CODE_ one. */
+    /** Results of assign(), cancel(), advance() and setAvailability(). advance() can also return a HandoverService::CODE_ one. */
     public const DONE          = 'done';
     public const MOVED_ON      = 'moved_on';
     public const VEHICLE_TAKEN = 'vehicle_taken';
     public const PERSON_TAKEN  = 'person_taken';
     public const NOT_INSPECTED = 'not_inspected';
+    public const HAS_TRIPS     = 'has_trips';
 
     /** Statuses an area manager can plan a trip from. */
     public const ASSIGNABLE = ['pending', 'assigned', 'failed', 'cancelled'];
@@ -185,6 +186,26 @@ final class DeliveryService
     }
 
     // -------------------------------------------------------- area manager
+
+    /**
+     * Whether a delivery person can be given trips. They cannot become unavailable
+     * while they still have one to make.
+     *
+     * @param string $status available or unavailable
+     * @return string DONE or HAS_TRIPS
+     */
+    public static function setAvailability(int $personId, string $status): string
+    {
+        return self::inTransaction(static function () use ($personId, $status): string {
+            // assign() holds the same row, so a trip cannot slip in between.
+            DeliveryPersonnelModel::lock($personId);
+            if ($status === 'unavailable' && DeliveryModel::personHasActiveTrip($personId)) {
+                return self::HAS_TRIPS;
+            }
+            DeliveryPersonnelModel::setAvailability($personId, $status);
+            return self::DONE;
+        });
+    }
 
     /**
      * The manager's vehicles and delivery people, each with why it cannot take a

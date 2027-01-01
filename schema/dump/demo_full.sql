@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 064_add_evidence_to_complaints.sql applied.
+-- It needs every migration up to 065_place_staff_and_vehicles_in_areas.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --
@@ -157,9 +157,9 @@ INSERT INTO delivery_personnel (user_id, area_id, registered_by, driving_license
     (@dp, @area, @am, 'DEMO000003', 'CE', DATE_ADD(CURDATE(), INTERVAL 3 YEAR),
      'Moves heavy equipment to construction and industrial sites across the Western Province.', 5, '6-wheeler flatbed truck');
 
-INSERT INTO vehicles (managed_by, plate_number, vehicle_type, max_load_kg, cargo_length_m, cargo_width_m) VALUES
-    (@am, 'WP-DEM-0001', 'low_bed_trailer', 25000, 9.00, 2.80),
-    (@am, 'WP-DEM-0002', 'flatbed', 8000, 6.00, 2.40);
+INSERT INTO vehicles (managed_by, area_id, plate_number, vehicle_type, max_load_kg, cargo_length_m, cargo_width_m) VALUES
+    (@am, @area, 'WP-DEM-0001', 'low_bed_trailer', 25000, 9.00, 2.80),
+    (@am, @area, 'WP-DEM-0002', 'flatbed', 8000, 6.00, 2.40);
 SET @vehicle = (SELECT vehicle_id FROM vehicles WHERE managed_by = @am AND plate_number = 'WP-DEM-0002');
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES

@@ -3,8 +3,9 @@
    Mobile navigation drawer, roster table search/filter, and the
    register-personnel modal wired to the API (vanilla JS, no dependencies).
 
-   The roster is whatever GET /area-manager/delivery-personnel returns for the
-   signed-in area manager; registering posts to the same path.
+   The roster is whatever GET /area-manager/delivery-personnel returns: everybody
+   in the signed-in manager's area. Registering posts to the same path. View
+   opens ../Staff Profile/, where their availability is changed.
    ========================================================================== */
 
 (function () {
@@ -99,8 +100,19 @@
     return tr;
   }
 
+  /** The cards above the list. An account that is not active cannot be given work. */
+  function renderCounts(people) {
+    var available = people.filter(function (one) {
+      return one.account_status === 'active' && one.availability_status === 'available';
+    }).length;
+    document.getElementById('statAvailable').textContent = available;
+    document.getElementById('statUnavailable').textContent = people.length - available;
+    document.getElementById('statTotal').textContent = people.length;
+  }
+
   function renderPersonnel(people) {
     tableBody.textContent = '';
+    renderCounts(people);
     if (people.length === 0) {
       tableBody.appendChild(messageRow('No delivery personnel registered yet.'));
       return;
@@ -127,13 +139,11 @@
       var actions = document.createElement('td');
       var wrap = document.createElement('div');
       wrap.className = 'row-actions';
-      var view = document.createElement('button');
+      var view = document.createElement('a');
       view.className = 'btn-outline btn-sm';
-      view.type = 'button';
+      view.href = '../Staff Profile/index.html?staff=' + p.user_id;
       view.textContent = 'View';
-      view.addEventListener('click', function () {
-        window.showToast(p.full_name + ' — profile view is coming soon.');
-      });
+      view.setAttribute('aria-label', 'View ' + p.full_name);
       wrap.appendChild(view);
       actions.appendChild(wrap);
       tr.appendChild(actions);

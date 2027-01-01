@@ -101,6 +101,9 @@ $router->add('GET',  '/area-manager/delivery-personnel', [DeliveryPersonnelContr
 $router->add('POST', '/area-manager/delivery-personnel', [DeliveryPersonnelController::class, 'store'], ['area_manager']);
 $router->add('GET',  '/area-manager/technicians',        [MaintenanceTechController::class, 'index'],   ['area_manager']);
 $router->add('POST', '/area-manager/technicians',        [MaintenanceTechController::class, 'store'],   ['area_manager']);
+$router->add('GET',  '/area-manager/staff/{id}',              [AreaStaffController::class, 'show'],               ['area_manager']);
+$router->add('GET',  '/area-manager/staff/{id}/photo',        [AreaStaffController::class, 'photo'],              ['area_manager']);
+$router->add('PUT',  '/area-manager/staff/{id}/availability', [AreaStaffController::class, 'updateAvailability'], ['area_manager']);
 
 // Area manager: delivery fleet. Removing a vehicle with delivery history
 // retires it instead of deleting it; restore brings it back.

@@ -275,6 +275,17 @@ final class DeliveryModel
         ];
     }
 
+    /** Whether somebody still has a trip to make. */
+    public static function personHasActiveTrip(int $userId): bool
+    {
+        $stmt = getDbConnection()->prepare(
+            "SELECT 1 FROM deliveries
+              WHERE delivery_personnel_id = ? AND status IN ('" . implode("', '", self::ACTIVE) . "') LIMIT 1"
+        );
+        $stmt->execute([$userId]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
      * @param string[]             $statuses only trips in one of these
      * @param array<string,string> $filters  see personFilter()

@@ -1,7 +1,12 @@
 <?php
 /**
- * Saves an area together with the districts it covers, and hands it the
- * deliveries that were waiting for an area there. One transaction.
+ * Changes to an area that reach further than its own row, each in one
+ * transaction:
+ *
+ *   save()           the area with the districts it covers, which also hands it
+ *                    the deliveries that were waiting for an area there
+ *   assignManager()  who runs it, which also places the staff and vehicles that
+ *                    manager added while they had no area
  */
 
 declare(strict_types=1);
@@ -10,10 +15,39 @@ require_once __DIR__ . '/../config/db_config.php';
 require_once __DIR__ . '/../models/AreaManagerModel.php';
 require_once __DIR__ . '/../models/AreaModel.php';
 require_once __DIR__ . '/../models/DeliveryModel.php';
+require_once __DIR__ . '/../models/DeliveryPersonnelModel.php';
+require_once __DIR__ . '/../models/MaintenanceTechModel.php';
+require_once __DIR__ . '/../models/VehicleModel.php';
 require_once __DIR__ . '/NotificationService.php';
 
 final class AreaService
 {
+    /**
+     * Staff and vehicles that are already in an area stay there, for the managers
+     * who still run it or come after.
+     *
+     * @param int|null $areaId null = no area
+     */
+    public static function assignManager(int $managerId, ?int $areaId): void
+    {
+        $db = getDbConnection();
+        $db->beginTransaction();
+        try {
+            AreaManagerModel::setArea($managerId, $areaId);
+            if ($areaId !== null) {
+                DeliveryPersonnelModel::placeInArea($managerId, $areaId);
+                MaintenanceTechModel::placeInArea($managerId, $areaId);
+                VehicleModel::placeInArea($managerId, $areaId);
+            }
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
     /**
      * @param int|null $areaId    null = a new area
      * @param string[] $districts ignored when $isActive is false

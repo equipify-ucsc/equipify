@@ -2,8 +2,8 @@
 /**
  * Area-manager-only management of delivery personnel. There is no public
  * sign-up for this role: routes.php restricts these endpoints to the
- * area_manager role, and each manager only ever sees or touches the roster
- * they registered.
+ * area_manager role. The managers of an area share its roster, and nobody sees
+ * another area's. One person's profile is in AreaStaffController.
  */
 
 declare(strict_types=1);
