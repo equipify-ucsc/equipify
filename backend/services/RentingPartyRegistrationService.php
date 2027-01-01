@@ -12,6 +12,7 @@ require_once __DIR__ . '/../core/Upload.php';
 require_once __DIR__ . '/../models/UserModel.php';
 require_once __DIR__ . '/../models/RentingPartyModel.php';
 require_once __DIR__ . '/../models/CredentialDocModel.php';
+require_once __DIR__ . '/NotificationService.php';
 
 final class RentingPartyRegistrationService
 {
@@ -51,6 +52,12 @@ final class RentingPartyRegistrationService
                 $logoPath
             );
             CredentialDocModel::insert($userId, 'business_registration', $certPath);
+            NotificationService::notifyAdmins(
+                'verification',
+                'Document awaiting review',
+                $in['business_name'] . ' registered as a renting party and uploaded its business registration.',
+                '../Document Verification/index.html'
+            );
             $db->commit();
             return $userId;
         } catch (Throwable $e) {

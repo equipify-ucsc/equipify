@@ -291,6 +291,20 @@ final class UserModel
         ]);
     }
 
+    /** Holds the row until the transaction ends. */
+    public static function lock(int $userId): void
+    {
+        getDbConnection()->prepare('SELECT user_id FROM users WHERE user_id = ? FOR UPDATE')->execute([$userId]);
+    }
+
+    /** @return int[] */
+    public static function activeAdminIds(): array
+    {
+        return array_map('intval', getDbConnection()->query(
+            "SELECT user_id FROM users WHERE role = 'admin' AND account_status = 'active' ORDER BY user_id"
+        )->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     /** @return array<string,mixed>|null the row the admin user list shows */
     public static function findForAdmin(int $userId): ?array
     {

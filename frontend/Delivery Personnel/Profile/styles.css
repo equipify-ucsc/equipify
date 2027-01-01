@@ -149,3 +149,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------- Ratings from customers ---------- */
+.reviews-heading {
+  margin-top: var(--space-lg);
+  color: var(--color-navy);
+}
+.reviews-summary {
+  margin: 4px 0 var(--space-md);
+  color: var(--color-on-surface-variant);
+}

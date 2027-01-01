@@ -39,6 +39,17 @@ require_once __DIR__ . '/../controllers/EquipmentBrowseController.php';
 require_once __DIR__ . '/../controllers/EquipmentTypeRequestController.php';
 require_once __DIR__ . '/../controllers/WishlistController.php';
 require_once __DIR__ . '/../controllers/RentalController.php';
+require_once __DIR__ . '/../controllers/RentalAgreementController.php';
+require_once __DIR__ . '/../controllers/RentalHandoverController.php';
+require_once __DIR__ . '/../controllers/RentalReturnController.php';
+require_once __DIR__ . '/../controllers/RentalChangeController.php';
+require_once __DIR__ . '/../controllers/RentingPartyRentalController.php';
+require_once __DIR__ . '/../controllers/RentingPartyHandoverController.php';
+require_once __DIR__ . '/../controllers/PaymentController.php';
+require_once __DIR__ . '/../controllers/ReviewController.php';
+require_once __DIR__ . '/../controllers/AdminDamageClaimController.php';
+require_once __DIR__ . '/../controllers/AreaController.php';
+require_once __DIR__ . '/../controllers/AreaDeliveryController.php';
 
 // The same clock as the database session (+05:30, see db_config.php). XAMPP ships
 // with Europe/Berlin, where "today" is still yesterday until 04:30 here.
@@ -56,16 +67,6 @@ try {
 
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-    // State-changing requests must be JSON. A cross-site <form> can't send
-    // application/json without a CORS preflight, which is a cheap CSRF barrier
-    // on top of the SameSite=Lax session cookie.
-    if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
-        $type = strtolower($_SERVER['CONTENT_TYPE'] ?? '');
-        if (strpos($type, 'application/json') !== 0) {
-            Response::error('Content-Type must be application/json.', 415);
-        }
-    }
-
     // Path relative to this script's folder, e.g. /equipify/backend/api/auth/me -> /auth/me
     $uriPath = (string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
     $base    = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/');
@@ -73,6 +74,17 @@ try {
     $path    = rawurldecode(stripos($uriPath, $base) === 0 ? substr($uriPath, strlen($base)) : $uriPath);
     if (strpos($path, '/index.php') === 0) {
         $path = substr($path, strlen('/index.php'));
+    }
+
+    // State-changing requests must be JSON. A cross-site <form> can't send
+    // application/json without a CORS preflight, which is a cheap CSRF barrier
+    // on top of the SameSite=Lax session cookie. The one exception is PayHere's
+    // server, which posts a form: that call uses no session and is signed.
+    if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) && $path !== PaymentController::NOTIFY_PATH) {
+        $type = strtolower($_SERVER['CONTENT_TYPE'] ?? '');
+        if (strpos($type, 'application/json') !== 0) {
+            Response::error('Content-Type must be application/json.', 415);
+        }
     }
 
     $router = new Router();

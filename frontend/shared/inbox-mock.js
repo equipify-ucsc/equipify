@@ -1,19 +1,16 @@
 /* ==========================================================================
-   Equipify — Messages & notifications data layer (UI only, mock data)
+   Equipify — Messages data layer (UI only, mock data)
    Exposes window.EquipifyInbox.
 
-   Messaging and notifications have no tables or endpoints yet, so every role's
-   Messages and Notifications pages, and the unread badges in every sidenav and
-   topbar, read from this one file. Each method resolves with the same
-   {ok, status, data, error, fields} shape EquipifyApi does, and the rows use
-   the field names of the freelancer placeholder endpoints
-   (FreelanceWorkerMockController), so when the real API exists this file is
-   the only thing that changes: each method becomes an EquipifyApi call.
+   Messaging is not in the database yet for these roles, so their Messages
+   pages and the unread message badges read from this one file. Each method
+   resolves with the same {ok, status, data, error, fields} shape EquipifyApi
+   does. Notifications are real: see shared/notifications.js.
 
    The signed-in role comes from <body data-require-auth="…"> (or
    data-inbox-role on the public Customer pages). Each role has its own seed
-   data, and whatever the user changes (messages sent, conversations started,
-   things marked read) is kept in localStorage under that role, so a badge
+   data, and whatever the user changes (messages sent, conversations started)
+   is kept in localStorage under that role, so a badge
    cleared on one page stays cleared on the next. If storage is unavailable
    the seed is used and changes last until the page is left.
 
@@ -48,51 +45,6 @@
     delivery_personnel: ['customer', 'renting_party', 'area_manager'],
     area_manager: ['delivery_personnel', 'customer', 'maintenance_tech', 'renting_party', 'admin'],
     admin: ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager']
-  };
-
-  // Notification types per role: the filter options, the feed icon and its
-  // colour (a badge-status tone: active, pending, completed, rejected, draft). The
-  // freelance worker's are listed for completeness; its own pages still read
-  // the /freelancer placeholder endpoints.
-  var NOTIFICATION_TYPES = {
-    customer: [
-      { value: 'rental', label: 'Rentals', icon: 'construction', tone: 'active' },
-      { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' },
-      { value: 'job', label: 'Jobs & bids', icon: 'work', tone: 'active' },
-      { value: 'delivery', label: 'Deliveries', icon: 'local_shipping', tone: 'active' },
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' }
-    ],
-    renting_party: [
-      { value: 'rental', label: 'Rental requests', icon: 'receipt_long', tone: 'active' },
-      { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' },
-      { value: 'maintenance', label: 'Maintenance', icon: 'build', tone: 'pending' },
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' }
-    ],
-    admin: [
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' },
-      { value: 'verification', label: 'Verifications', icon: 'fact_check', tone: 'pending' },
-      { value: 'system', label: 'System', icon: 'info', tone: 'draft' }
-    ],
-    maintenance_tech: [
-      { value: 'appointment', label: 'Appointments', icon: 'event', tone: 'active' },
-      { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' },
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' }
-    ],
-    delivery_personnel: [
-      { value: 'assignment', label: 'Assignments', icon: 'local_shipping', tone: 'active' },
-      { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' },
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' }
-    ],
-    area_manager: [
-      { value: 'delivery', label: 'Delivery requests', icon: 'local_shipping', tone: 'active' },
-      { value: 'alert', label: 'Delays & issues', icon: 'warning', tone: 'pending' },
-      { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' }
-    ],
-    freelance_worker: [
-      { value: 'job', label: 'Jobs', icon: 'work', tone: 'active' },
-      { value: 'bid', label: 'Bids', icon: 'gavel', tone: 'pending' },
-      { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' }
-    ]
   };
 
   // ---------- Directory: everyone a role might find with "New message" ----------
@@ -135,8 +87,6 @@
   // A conversation: who with, what it is about, and its messages oldest first
   // as [sender, body, minutes ago]. `unread` is how many of the newest
   // messages from them have not been read yet.
-  // A notification: [type, title, body, minutes ago, link or null]. The first
-  // `unread` notifications (the newest) start unread.
   var H = 60;
   var D = 24 * H;
 
@@ -174,22 +124,7 @@
           ['me', 'Yes, I have added them to the complaint.', 12 * D - H],
           ['them', 'Thank you. We will update you within two working days.', 12 * D - 2 * H]
         ] }
-      ],
-      notifications: { unread: 4, items: [
-        ['rental', 'Rental request accepted', 'RR-1042 · CAT 320 Excavator · Lanka Heavy Hire (Pvt) Ltd. Pay by 23:59 tomorrow.', 35, '../Rental History/index.html'],
-        ['job', 'New bid on your job', 'JB-2031 · Excavator operator · Sunil Rathnayake bid LKR 85,000.', 3 * H, '../Job History/index.html'],
-        ['job', 'New bid on your job', 'JB-2031 · Excavator operator · Mahesh Gunawardena bid LKR 92,000.', 5 * H, '../Job History/index.html'],
-        ['delivery', 'Delivery scheduled', 'DL-318 · Diesel generator 60 kVA arrives on 2 Oct between 8.00 and 12.00.', 9 * H, '../Rental History/index.html'],
-        ['payment', 'Payment received', 'RR-1027 · LKR 48,000 paid. Your invoice is ready.', D + 2 * H, '../Rental History/index.html'],
-        ['rental', 'Rental request declined', 'RR-1031 · Scissor lift · Colombo Equip Rentals could not take this booking.', 2 * D, '../Rental History/index.html'],
-        ['complaint', 'Complaint resolved', 'CP-88 · A partial refund of LKR 6,500 was approved.', 3 * D, null],
-        ['delivery', 'Delivered', 'DL-311 · Diesel generator 60 kVA was delivered to Kaduwela.', 4 * D, '../Rental History/index.html'],
-        ['rental', 'Rental starts tomorrow', 'RR-1019 · Vibratory roller · pickup confirmed for 07:30.', 5 * D, '../Rental History/index.html'],
-        ['job', 'Job completed', 'JB-1990 · Forklift operator · marked completed. Rate Anura Dissanayake.', 6 * D, '../Job History/index.html'],
-        ['payment', 'Refund processed', 'RR-0990 · LKR 12,000 returned to your card.', 8 * D, '../Rental History/index.html'],
-        ['rental', 'Payment deadline missed', 'RR-0985 · Concrete mixer · the request was cancelled.', 10 * D, '../Rental History/index.html'],
-        ['complaint', 'Complaint under review', 'CP-88 · An admin is now reviewing your complaint.', 12 * D, null]
-      ] }
+      ]
     },
 
     renting_party: {
@@ -224,20 +159,7 @@
           ['me', 'Uploaded a new photo now.', 11 * D - 4 * H],
           ['them', 'Thanks, the listing is approved.', 10 * D]
         ] }
-      ],
-      notifications: { unread: 5, items: [
-        ['rental', 'New rental request', 'RR-1047 · Mobile crane 25T · Ruwan Jayasinghe · 6–9 Oct. Respond by 23:59 tomorrow.', 15, '../Rental Requests/index.html'],
-        ['payment', 'Payment received', 'RR-1042 · CAT 320 Excavator · LKR 180,000 paid by Kasun Perera.', 2 * H, '../Rental Requests/index.html'],
-        ['maintenance', 'Appointment confirmed', 'JCB 3CX · Nuwan Herath will visit on Thursday at 09:00.', 5 * H, null],
-        ['rental', 'New rental request', 'RR-1045 · Scissor lift · Nimali Fernando · 4–5 Oct.', 8 * H, '../Rental Requests/index.html'],
-        ['complaint', 'Complaint filed against you', 'CP-94 · Late handover reported on RR-1011. An admin will contact you.', 20 * H, null],
-        ['rental', 'Request cancelled by customer', 'RR-1039 · Concrete mixer · Chamara Silva cancelled.', 2 * D, '../Rental Requests/index.html'],
-        ['payment', 'Payout sent', 'LKR 342,500 for September rentals was sent to your bank.', 3 * D, null],
-        ['rental', 'Equipment returned', 'RR-1027 · Vibratory roller · returned. Confirm condition.', 4 * D, '../Rental Requests/index.html'],
-        ['maintenance', 'Appointment request declined', 'Generator service · Lahiru Madushanka is unavailable on 30 Sep.', 6 * D, null],
-        ['rental', 'Request expired', 'RR-1020 · No response within 1 day, so the request was cancelled.', 8 * D, '../Rental Requests/index.html'],
-        ['complaint', 'Complaint resolved', 'CP-71 · The damage claim on RR-0987 was upheld.', 13 * D, null]
-      ] }
+      ]
     },
 
     admin: {
@@ -263,18 +185,7 @@
           ['them', 'The September delivery report for Colombo is ready on the dashboard.', 6 * D],
           ['me', 'Thanks Dinesh, I will review it this week.', 6 * D - H]
         ] }
-      ],
-      notifications: { unread: 4, items: [
-        ['complaint', 'New complaint', 'CP-97 · Customer vs. delivery personnel · damaged goods on DL-320.', 40, '../Complaints & Users/index.html'],
-        ['verification', 'Documents awaiting review', '3 new credential documents from freelance workers.', 3 * H, '../Document Verification/index.html'],
-        ['complaint', 'Complaint escalated', 'CP-94 · Late handover · escalated by the customer.', 6 * H, '../Complaints & Users/index.html'],
-        ['system', 'New equipment type requested', 'Kandy Plant & Machinery asked for "Pile driver".', 9 * H, '../Equipment Catalogue/index.html'],
-        ['verification', 'Document re-uploaded', 'Pradeep Kumara uploaded a new crane operator licence.', D, '../Document Verification/index.html'],
-        ['complaint', 'New complaint', 'CP-95 · Freelance worker vs. customer · unpaid overtime.', 2 * D, '../Complaints & Users/index.html'],
-        ['system', 'Payment gateway delay', 'PayHere callbacks were delayed for 12 minutes. All payments reconciled.', 3 * D, null],
-        ['verification', 'Documents awaiting review', '2 new business registrations from renting parties.', 5 * D, '../Document Verification/index.html'],
-        ['complaint', 'Complaint resolved', 'CP-88 · Partial refund approved and sent.', 9 * D, '../Complaints & Users/index.html']
-      ] }
+      ]
     },
 
     maintenance_tech: {
@@ -296,16 +207,7 @@
           ['them', 'Your NVQ certificate has been verified. Your profile is now visible to renting parties.', 8 * D],
           ['me', 'Thank you!', 8 * D - 30]
         ] }
-      ],
-      notifications: { unread: 3, items: [
-        ['appointment', 'New appointment request', 'Lanka Heavy Hire (Pvt) Ltd · JCB 3CX hydraulic leak · Thu 09:00.', 30, '../Dashboard/index.html'],
-        ['appointment', 'Appointment assigned', 'MA-57 · Vibratory roller brake check · Kelaniya.', 5 * H, '../Dashboard/index.html'],
-        ['payment', 'Payment received', 'LKR 18,500 for the Colombo Equip Rentals generator service.', D, null],
-        ['appointment', 'Appointment confirmed', 'Colombo Equip Rentals · 2 × generator service · Monday 08:30.', 3 * D, '../Dashboard/index.html'],
-        ['appointment', 'Appointment cancelled', 'Negombo Tools Hub cancelled the compressor inspection.', 5 * D, '../Dashboard/index.html'],
-        ['complaint', 'Complaint update', 'CP-83 · Your complaint about a late payment is under review.', 7 * D, null],
-        ['payment', 'Payment received', 'LKR 12,000 for the Kandy Plant & Machinery excavator repair.', 10 * D, null]
-      ] }
+      ]
     },
 
     delivery_personnel: {
@@ -327,16 +229,7 @@
         { with: 'c2', ref: 'DL-324 · Tent delivery', unread: 1, thread: [
           ['them', 'Hi, can the tent delivery on Saturday come before 8 am? The event setup starts early.', 50]
         ] }
-      ],
-      notifications: { unread: 3, items: [
-        ['assignment', 'New delivery assigned', 'DL-322 · Scissor lift · Peliyagoda → Nugegoda · tomorrow 09:00 · WP LB-4521.', H, '../Dashboard/index.html'],
-        ['assignment', 'New delivery assigned', 'DL-324 · Event tent 20×40 · Colombo 7 → Negombo · Saturday.', 4 * H, '../Dashboard/index.html'],
-        ['payment', 'Payment received', 'LKR 9,500 for 4 deliveries completed last week.', D, null],
-        ['assignment', 'Delivery reassigned', 'DL-317 was moved to Roshan Abeysekara.', 2 * D, '../Dashboard/index.html'],
-        ['assignment', 'Delivery completed', 'DL-311 · Diesel generator 60 kVA · signed off by the customer.', 4 * D, '../Dashboard/index.html'],
-        ['complaint', 'Complaint update', 'CP-90 · Your complaint about an unsafe loading bay was resolved.', 6 * D, null],
-        ['payment', 'Payment received', 'LKR 11,200 for 5 deliveries.', 8 * D, null]
-      ] }
+      ]
     },
 
     area_manager: {
@@ -365,17 +258,7 @@
           ['them', 'The lorry WP LB-4521 is due for service on Monday.', 3 * D],
           ['me', 'Noted. I will not assign it on Monday.', 3 * D - H]
         ] }
-      ],
-      notifications: { unread: 4, items: [
-        ['delivery', 'New delivery request', 'DL-326 · Mobile crane 25T · Kandy Plant & Machinery → Kadawatha · 6 Oct.', 25, '../Delivery Assignments/index.html'],
-        ['alert', 'Delivery running late', 'DL-321 · Saman Priyantha is 45 minutes behind schedule.', 2 * H, '../Delivery Assignments/index.html'],
-        ['delivery', 'New delivery request', 'DL-325 · Event tent 20×40 · Colombo 7 → Negombo · Saturday.', 4 * H, '../Delivery Assignments/index.html'],
-        ['complaint', 'Complaint about a delivery', 'CP-97 · Damaged goods on DL-320. The admin may contact you.', 6 * H, null],
-        ['alert', 'Driver unavailable', 'Iresha Samarasinghe is unavailable tomorrow.', D, '../Delivery Personnel/index.html'],
-        ['delivery', 'Delivery completed', 'DL-311 · Diesel generator 60 kVA · Kaduwela.', 4 * D, '../Delivery Assignments/index.html'],
-        ['alert', 'Vehicle service due', 'WP LB-4521 is due for service on Monday.', 3 * D, '../Vehicles/index.html'],
-        ['delivery', 'New delivery request', 'DL-318 · Diesel generator 60 kVA · Colombo → Kaduwela · 2 Oct.', 5 * D, '../Delivery Assignments/index.html']
-      ] }
+      ]
     }
   };
 
@@ -438,8 +321,8 @@
   }
 
   function buildSeed() {
-    var seed = SEED[role()] || { conversations: [], notifications: { unread: 0, items: [] } };
-    var state = { next_id: 1, conversations: [], messages: [], notifications: [], extra_people: [] };
+    var seed = SEED[role()] || { conversations: [] };
+    var state = { next_id: 1, conversations: [], messages: [], extra_people: [] };
 
     seed.conversations.forEach(function (conv) {
       var conversationId = String(state.next_id++);
@@ -473,18 +356,6 @@
       });
     });
 
-    seed.notifications.items.forEach(function (row, index) {
-      state.notifications.push({
-        notification_id: String(state.next_id++),
-        type: row[0],
-        title: row[1],
-        body: row[2],
-        created_at: minutesAgo(row[3]),
-        is_read: index >= seed.notifications.unread,
-        link: row[4]
-      });
-    });
-
     return state;
   }
 
@@ -496,7 +367,7 @@
     } catch (e) {
       cache = null;
     }
-    if (!cache || !cache.conversations || !cache.notifications) {
+    if (!cache || !cache.conversations) {
       cache = buildSeed();
       save();
     }
@@ -720,51 +591,17 @@
     return ok(presentPerson(state, added));
   }
 
-  // ---------- Notifications ----------
-  /** GET notifications ?type=&unread=1&page=&per_page=, newest first. */
-  function notifications(params) {
-    params = params || {};
-    var state = load();
-    var rows = state.notifications.filter(function (n) {
-      if (params.type && n.type !== params.type) return false;
-      if (params.unread === '1' && n.is_read) return false;
-      return true;
-    }).slice().sort(function (a, b) {
-      return a.created_at < b.created_at ? 1 : (a.created_at > b.created_at ? -1 : 0);
-    });
-    return ok(envelope(rows, params, 10));
-  }
-
-  /** POST mark read: {notification_id} for one, {all: true} for every one. */
-  function markRead(body) {
-    body = body || {};
-    var state = load();
-    var marked = 0;
-    state.notifications.forEach(function (n) {
-      if (n.is_read) return;
-      if (body.all || n.notification_id === String(body.notification_id)) {
-        n.is_read = true;
-        marked++;
-      }
-    });
-    if (!body.all && !marked) {
-      var found = state.notifications.some(function (n) { return n.notification_id === String(body.notification_id); });
-      if (!found) return fail('Notification not found.', 404);
-    }
-    save();
-    return ok({ marked: marked });
-  }
-
   // ---------- Badges ----------
-  /** Unread messages (across all conversations) and unread notifications. */
+  /** Unread notifications from the API, and unread messages from here. */
   function counts() {
-    var state = load();
-    var messagesUnread = 0;
-    state.conversations.forEach(function (conv) {
-      messagesUnread += presentConversation(state, conv).unread_count;
+    return EquipifyApi.get('/notifications/counts').then(function (res) {
+      if (!res.ok) return res;
+      var state = load();
+      res.data.messages = state.conversations.reduce(function (total, conv) {
+        return total + presentConversation(state, conv).unread_count;
+      }, 0);
+      return res;
     });
-    var notificationsUnread = state.notifications.filter(function (n) { return !n.is_read; }).length;
-    return ok({ messages: messagesUnread, notifications: notificationsUnread });
   }
 
   window.EquipifyInbox = {
@@ -774,7 +611,6 @@
     role: role,
     canStart: canStart,
     allowedRoles: function () { return (RULES[role()] || []).slice(); },
-    notificationTypes: function () { return (NOTIFICATION_TYPES[role()] || []).slice(); },
     conversations: conversations,
     conversation: conversation,
     messages: messages,
@@ -782,8 +618,6 @@
     people: people,
     start: start,
     findPerson: findPerson,
-    notifications: notifications,
-    markRead: markRead,
     counts: counts
   };
 })();

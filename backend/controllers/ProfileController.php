@@ -9,7 +9,7 @@
  *   customer            + company_name, address_line, district
  *   renting_party       + business_name, business_address, district, description
  *   maintenance_tech    + nic_number, address_line, bio, years_experience, specialization
- *   delivery_personnel  + nic_number, address_line
+ *   delivery_personnel  + nic_number, address_line, bio, years_experience, vehicle_type
  * Email, role, account status, ratings and verification are never taken from
  * the request. Area managers and their staff don't edit their district: it is
  * assigned, and staff inherit their area manager's.
@@ -25,7 +25,11 @@ require_once __DIR__ . '/../models/CustomerModel.php';
 require_once __DIR__ . '/../models/RentingPartyModel.php';
 require_once __DIR__ . '/../models/MaintenanceTechModel.php';
 require_once __DIR__ . '/../models/DeliveryPersonnelModel.php';
+require_once __DIR__ . '/../models/PaymentModel.php';
+require_once __DIR__ . '/../models/RentalModel.php';
+require_once __DIR__ . '/../models/WishlistModel.php';
 require_once __DIR__ . '/../core/Upload.php';
+require_once __DIR__ . '/RentalController.php';
 
 final class ProfileController
 {
@@ -96,7 +100,7 @@ final class ProfileController
         }
 
         // Subtype columns.
-        $company = $businessName = $businessAddress = $description = $bio = $specialization = '';
+        $company = $businessName = $businessAddress = $description = $bio = $specialization = $vehicleType = '';
         $experience = null;
         if ($role === 'customer') {
             $company = self::str($in, 'company_name');
@@ -114,6 +118,13 @@ final class ProfileController
             $experience     = $in['years_experience'] ?? null;
             $checks['bio']              = Validator::maxLength($bio, 2000, 'Bio');
             $checks['specialization']   = Validator::maxLength($specialization, 150, 'Specialization');
+            $checks['years_experience'] = Validator::intRange($experience, 0, 70, 'Years of experience');
+        } elseif ($role === 'delivery_personnel') {
+            $bio         = self::str($in, 'bio');
+            $vehicleType = self::str($in, 'vehicle_type');
+            $experience  = $in['years_experience'] ?? null;
+            $checks['bio']              = Validator::maxLength($bio, 2000, 'Bio');
+            $checks['vehicle_type']     = Validator::maxLength($vehicleType, 100, 'Vehicle type');
             $checks['years_experience'] = Validator::intRange($experience, 0, 70, 'Years of experience');
         }
 
@@ -154,6 +165,12 @@ final class ProfileController
                     'bio'              => $bio === '' ? null : $bio,
                     'years_experience' => ($experience === null || $experience === '') ? null : (int) $experience,
                     'specialization'   => $specialization === '' ? null : $specialization,
+                ]);
+            } elseif ($role === 'delivery_personnel') {
+                DeliveryPersonnelModel::updateDetails($userId, [
+                    'bio'              => $bio === '' ? null : $bio,
+                    'years_experience' => ($experience === null || $experience === '') ? null : (int) $experience,
+                    'vehicle_type'     => $vehicleType === '' ? null : $vehicleType,
                 ]);
             }
             $db->commit();
@@ -276,16 +293,23 @@ final class ProfileController
             $fwCount = (int) ($d['freelancer_rating_count'] ?? 0);
             $rpAvg   = (float) ($d['renting_party_avg_rating'] ?? 0);
             $rpCount = (int) ($d['renting_party_rating_count'] ?? 0);
-            $count   = $fwCount + $rpCount;
+            $dpAvg   = (float) ($d['delivery_avg_rating'] ?? 0);
+            $dpCount = (int) ($d['delivery_rating_count'] ?? 0);
+            $count   = $fwCount + $rpCount + $dpCount;
             $profile += [
                 'company_name'               => $d['company_name'] ?? null,
                 'freelancer_avg_rating'      => $fwAvg,
                 'freelancer_rating_count'    => $fwCount,
                 'renting_party_avg_rating'   => $rpAvg,
                 'renting_party_rating_count' => $rpCount,
-                // Both sources combined, weighted by how many ratings each has.
-                'avg_rating'                 => $count === 0 ? 0.0 : round(($fwAvg * $fwCount + $rpAvg * $rpCount) / $count, 2),
+                'delivery_avg_rating'        => $dpAvg,
+                'delivery_rating_count'      => $dpCount,
+                // Every source combined, weighted by how many ratings each has.
+                'avg_rating'                 => $count === 0
+                    ? 0.0
+                    : round(($fwAvg * $fwCount + $rpAvg * $rpCount + $dpAvg * $dpCount) / $count, 2),
                 'rating_count'               => $count,
+                'stats'                      => self::customerStats($userId),
             ];
             // Older customer rows may only have the billing address.
             $profile['address_line'] = $account['address_line'] ?? ($d['billing_address'] ?? null);
@@ -315,11 +339,34 @@ final class ProfileController
                 'driving_license_no'  => $d['driving_license_no'] ?? null,
                 'license_class'       => $d['license_class'] ?? null,
                 'license_expiry'      => $d['license_expiry'] ?? null,
+                'bio'                 => $d['bio'] ?? null,
+                'years_experience'    => isset($d['years_experience']) ? (int) $d['years_experience'] : null,
+                'vehicle_type'        => $d['vehicle_type'] ?? null,
                 'availability_status' => $d['availability_status'] ?? null,
+                'avg_rating'          => (float) ($d['avg_rating'] ?? 0),
+                'rating_count'        => (int) ($d['rating_count'] ?? 0),
             ];
         }
 
         return $profile;
+    }
+
+    /**
+     * The numbers on the Customer Profile. A request only counts as a rental once
+     * it is paid, and as on rent while the customer has the equipment.
+     *
+     * @return array{rentals:int,on_rent:int,total_spent_lkr:float,saved_items:int}
+     */
+    private static function customerStats(int $customerId): array
+    {
+        $byStatus = RentalModel::statusCountsForCustomer($customerId);
+        $count    = static fn (array $statuses): int => array_sum(array_intersect_key($byStatus, array_flip($statuses)));
+        return [
+            'rentals'         => $count(RentalController::PAID_STATUSES),
+            'on_rent'         => $count(['active', 'overdue']),
+            'total_spent_lkr' => PaymentModel::totalSpent($customerId),
+            'saved_items'     => WishlistModel::countForCustomer($customerId),
+        ];
     }
 
     /** Trimmed string input, or '' when missing / not a string. */

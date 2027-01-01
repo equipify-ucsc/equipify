@@ -40,12 +40,18 @@ So the next rental can start two days after the previous one ends: back on the
 | Source | Counts when |
 |---|---|
 | `rentals` | `status` is `accepted`, `agreement_signed`, `paid`, `active`, `overdue` or `returned` ("holds stock" in [the rental contract](rental-api-contract.md), A.1) |
+| `rental_change_requests` | an approved extension that is not paid yet: the days it adds, for the rental's units |
 | `equipment_blackouts` | always; `start_date` to `end_date`, both included, `units_blocked` units |
 
 A `requested` rental does **not** hold stock, so several customers can ask for
 the same dates. The first one accepted gets them.
 
 A listing whose `status` is not `available` has 0 units free, whatever the dates.
+The owner only sets `available` or `maintenance`. "On rent" is not a status (063): it
+is an available listing whose units are all in use today.
+
+The query in "The algorithm" below is the Week 1 version. `AvailabilityModel` has
+the current one, with the extensions.
 
 ## The algorithm
 
@@ -121,6 +127,8 @@ A listing with **2 units**.
 | Quote, and placing a request | `start_date − 1` to `end_date` | 422 on `units` when too few are free |
 | Accepting | the same | inside the transaction, after locking the listing (below) |
 | Extension | `end_date + 1` to the new end date | pass the rental's own id as `$ignoreRentalId` |
+| Browsing by date: `GET /equipment?start_date=&end_date=` | `start_date − 1` to `end_date` | `bookedOutForRental()`: one query for every listing, and leaves out those with 0 units free |
+| "Available now" and "On Rent" | today | `bookedOutToday()` |
 | `GET /equipment/{id}/availability` | the month shown | the same query once, then count each day |
 | Creating a blackout | its own dates | refuse it if units already rented would no longer fit |
 

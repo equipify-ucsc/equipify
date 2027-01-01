@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
 <link rel="stylesheet" href="../../shared/profile.css">
+<link rel="stylesheet" href="../../shared/reviews.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-require-auth="delivery_personnel" data-login-url="../Login/index.html">
@@ -71,6 +72,12 @@
         </a>
       </li>
       <li>
+        <a class="sidenav-link" href="../Delivery History/index.html">
+          <span class="icon" aria-hidden="true">history</span>
+          <span>Delivery History</span>
+        </a>
+      </li>
+      <li>
         <a class="sidenav-link" href="../Messages/index.html">
           <span class="icon" aria-hidden="true">chat</span>
           <span>Messages</span>
@@ -118,9 +125,7 @@
   <main class="main-content">
     <div class="content-inner">
 
-      <!-- Everything here is filled by script.js: the personal details from
-           GET /profile, and the bio, experience and vehicle type from
-           GET /profile-extras. -->
+      <!-- Filled by script.js from GET /profile. -->
       <section class="card profile-card">
         <div class="profile-top">
           <div class="profile-identity">
@@ -212,12 +217,32 @@
               <label class="field-label" for="addressLine">Address</label>
               <input class="input-standard" id="addressLine" name="address_line" maxlength="255">
             </div>
+            <div class="field">
+              <label class="field-label" for="yearsExperience">Years of experience</label>
+              <input class="input-standard" id="yearsExperience" name="years_experience" type="number" min="0" max="70" step="1">
+            </div>
+            <div class="field">
+              <label class="field-label" for="vehicleType">Vehicle type you usually drive</label>
+              <input class="input-standard" id="vehicleType" name="vehicle_type" maxlength="100" placeholder="e.g. 6-wheeler flatbed truck">
+            </div>
+            <div class="field field--full">
+              <label class="field-label" for="bio">Bio</label>
+              <textarea class="input-standard" id="bio" name="bio" rows="4" maxlength="2000"></textarea>
+            </div>
           </div>
           <div class="form-actions">
             <button class="btn-outline" type="button" id="cancelEditBtn">Cancel</button>
             <button class="btn-primary" type="submit" id="saveProfileBtn">Save Changes</button>
           </div>
         </form>
+      </section>
+
+      <!-- Filled by script.js from GET /reviews -->
+      <section aria-labelledby="reviewsHeading">
+        <h2 class="type-headline-md reviews-heading" id="reviewsHeading">Ratings from customers</h2>
+        <p class="type-body-md reviews-summary" id="reviewsSummary">&nbsp;</p>
+        <div class="card-grid" id="reviewList"></div>
+        <div class="pager" id="reviewPager"></div>
       </section>
 
     </div>
@@ -229,6 +254,8 @@
   <script src="../../shared/inbox-api.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/profile.js"></script>
-  <script src="script.js?v=2"></script>
+  <script src="../../shared/list.js"></script>
+  <script src="../../shared/reviews.js"></script>
+  <script src="script.js?v=4"></script>
 </body>
 </html>

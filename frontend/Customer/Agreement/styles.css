@@ -1,0 +1,408 @@
+/* ==========================================================================
+   Equipify — Customer Rental Agreement (read, sign with an emailed code, print)
+   Design system: "Industrial Integrity" (topbar + sidenav shell, shared
+   with the other Customer dashboard pages) — vanilla CSS, no framework.
+   Shell, tokens, buttons and badges live in ../../shared/styles.css.
+   ========================================================================== */
+
+/* ---------- Topbar overrides (not in shared/styles.css) ---------- */
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: var(--space-sm);
+  padding-left: var(--space-md);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.avatar {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  object-fit: cover;
+}
+
+/* ---------- Page header ---------- */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-navy);
+  text-decoration: none;
+  margin-bottom: var(--space-md);
+}
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-lg);
+}
+
+.page-header__sub {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+/* ---------- Stepper ---------- */
+.stepper {
+  list-style: none;
+  margin: 0 0 var(--space-lg);
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-sm);
+}
+@media (min-width: 900px) {
+  .stepper {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.stepper__step {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: 12px var(--space-md);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-lowest);
+  border: 1px solid var(--color-surface-variant);
+}
+
+.stepper__num {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-full);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 700;
+  background-color: var(--color-surface-container-high);
+  color: var(--color-on-surface-variant);
+}
+
+.stepper__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stepper__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-on-surface);
+}
+
+.stepper__meta {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-on-surface-variant);
+}
+
+.stepper__step.is-current {
+  border-color: var(--color-teal);
+  box-shadow: inset 0 0 0 1px var(--color-teal);
+}
+.stepper__step.is-current .stepper__num {
+  background-color: var(--color-teal);
+  color: #ffffff;
+}
+
+.stepper__step.is-done .stepper__num {
+  background-color: var(--color-active-bg);
+  color: var(--color-active-fg);
+}
+
+/* ---------- Load / error states ---------- */
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-sm);
+  padding: 56px var(--space-lg);
+  background-color: var(--color-surface-container-lowest);
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: var(--radius-lg);
+}
+
+.state-panel__icon {
+  font-size: 48px;
+  color: var(--color-outline-variant);
+}
+
+.state-panel__text {
+  max-width: 460px;
+  color: var(--color-on-surface-variant);
+  margin-bottom: var(--space-sm);
+}
+
+.stepper__num .icon {
+  font-size: 16px;
+}
+
+/* ---------- Payment deadline banner ---------- */
+.deadline-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: var(--space-lg);
+  padding: 14px var(--space-md);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-pending-bg);
+  color: var(--color-pending-fg);
+}
+
+.deadline-banner__title {
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.deadline-banner__text {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.deadline-banner.is-urgent,
+.deadline-banner--closed {
+  background-color: var(--color-rejected-bg);
+  color: var(--color-rejected-fg);
+}
+
+/* ---------- Layout: agreement + signing ---------- */
+.agreement-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+/* Beside the form only where the agreement's 80-character lines still fit. */
+@media (min-width: 1240px) {
+  .agreement-grid.has-side {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+/* ---------- The agreement ---------- */
+.agreement-card,
+.sign-card {
+  padding: var(--card-padding);
+}
+
+.agreement-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--color-surface-variant);
+}
+
+.agreement-card .type-card-heading,
+.sign-card .type-card-heading {
+  color: var(--color-navy);
+}
+
+/* Monospaced because the text lines up its columns with spaces. */
+.agreement-doc {
+  margin: var(--space-md) 0;
+  font-family: Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--color-on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agreement-signature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-surface-variant);
+  font-size: 13px;
+  line-height: 1.5;
+}
+#signatureLine {
+  font-weight: 600;
+}
+
+.agreement-hash {
+  font-family: Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Signing ---------- */
+.sign-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  outline: none;
+}
+@media (min-width: 1240px) {
+  .sign-card {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-lg));
+  }
+}
+
+.sign-card__desc {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+}
+
+.sign-card__note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-on-surface-variant);
+}
+
+.sign-card__done {
+  font-size: 40px;
+  color: var(--color-teal);
+}
+
+.sign-card a {
+  text-decoration: none;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.check-row input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--color-teal);
+}
+
+.otp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+.input-standard.otp-input {
+  flex: 1 1 110px;
+  width: auto;
+  min-width: 0;
+  font-size: 16px;
+  letter-spacing: 0.15em;
+}
+.otp-row .btn-outline {
+  padding: 10px var(--space-md);
+}
+.otp-row .btn-outline:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+.field-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-on-surface);
+}
+
+.field-hint,
+.field-error {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.field-hint {
+  color: var(--color-on-surface-variant);
+}
+.field-error {
+  color: var(--color-rejected-fg);
+}
+.field-hint:empty,
+.field-error:empty {
+  display: none;
+}
+
+.input-standard {
+  width: 100%;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-outline-variant);
+  background-color: var(--color-surface-container-lowest);
+  padding: 10px 12px;
+  color: var(--color-on-surface);
+  outline: none;
+  font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.input-standard:focus {
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+.input-standard.input-error {
+  border-color: var(--color-rejected-fg);
+}
+
+/* ---------- Print: only the agreement and its signature ---------- */
+@media print {
+  .topbar,
+  .topbar--mobile,
+  .sidenav,
+  .sidenav-overlay,
+  .back-link,
+  .page-header,
+  .stepper,
+  .deadline-banner,
+  .sign-card,
+  .agreement-card__head {
+    display: none !important;
+  }
+
+  body {
+    display: block;
+    background: #ffffff;
+  }
+
+  .main-content,
+  .content-inner {
+    margin: 0;
+    padding: 0;
+    max-width: none;
+  }
+
+  .agreement-grid,
+  .agreement-grid.has-side {
+    display: block;
+  }
+
+  .agreement-card {
+    padding: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  .agreement-doc {
+    margin-top: 0;
+    font-size: 10pt;
+    line-height: 1.4;
+  }
+
+  .agreement-signature {
+    break-inside: avoid;
+  }
+}

@@ -103,8 +103,26 @@
   color: var(--color-on-surface-variant);
 }
 
-/* Matches .status-select below, so the two selects on this page look alike.
-   No .select-wrapper: shared/styles.css already paints the chevron. */
+.search-input {
+  min-width: 180px;
+  padding: 8px var(--space-sm);
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--color-outline-variant);
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font-size: 14px;
+}
+.search-input:focus-visible {
+  outline: none;
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+
+.filter-tab__count {
+  font-weight: 400;
+}
+
+/* No .select-wrapper: shared/styles.css already paints the chevron. */
 .sort-select {
   min-width: 190px;
   padding: 8px 34px 8px var(--space-sm);
@@ -208,25 +226,88 @@
   border-top: 1px solid var(--color-surface-variant);
 }
 
-.status-label {
+.delivery-footer .btn-primary,
+.delivery-footer .btn-outline {
+  padding: 9px var(--space-md);
+}
+
+/* ---------- Where it goes ---------- */
+.delivery-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.delivery-stop {
+  display: flex;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.delivery-stop > .icon {
+  color: var(--color-teal);
+}
+.delivery-stop__label {
   font-size: 12px;
   font-weight: 600;
   color: var(--color-on-surface-variant);
 }
-
-.status-select {
-  flex: 1;
-  min-width: 140px;
-  padding: 8px 34px 8px var(--space-sm);
-  border-radius: var(--radius-sm);
-  border: 1.5px solid var(--color-outline-variant);
-  background-color: var(--color-surface-container-lowest);
-  color: var(--color-on-surface);
-  font-size: 14px;
+.delivery-stop__note {
+  color: var(--color-on-surface-variant);
+}
+.delivery-stop a {
+  color: var(--color-teal);
   font-weight: 600;
 }
-.status-select:focus-visible {
+
+.delivery-outcome {
+  margin-bottom: var(--space-md);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-low);
+  color: var(--color-on-surface-variant);
+  font-size: 13px;
+}
+
+/* ---------- Code and failure forms, opened inside the card ---------- */
+.delivery-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+.delivery-form label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.delivery-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  font-size: 16px;
+  color: var(--color-on-surface);
+}
+.delivery-form input:focus-visible {
   outline: none;
   border-color: var(--color-teal);
   box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+.delivery-form__code {
+  letter-spacing: 0.2em;
+}
+.delivery-form__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.delivery-error {
+  font-size: 13px;
+  color: var(--color-rejected-fg);
+}
+.delivery-error:empty {
+  display: none;
 }

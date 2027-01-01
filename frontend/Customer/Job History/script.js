@@ -1,8 +1,8 @@
 /* ==========================================================================
    Equipify — Customer Job History
    The customer's fixed-price job offers for freelance workers: post, edit,
-   publish, remove, compare bids, hire and mark done (vanilla JS, no
-   dependencies; needs shared/api.js).
+   publish, remove, compare bids, hire, mark done and rate the worker (vanilla JS,
+   no dependencies; needs shared/api.js and shared/reviews.js).
 
    The list is whatever GET /customer/jobs returns for the signed-in customer.
    What each card offers comes from the server: `can_edit` says whether the
@@ -159,6 +159,9 @@
         card.appendChild(metaRow('cancel', 'Cancelled ' + formatDate(job.cancelled_at)));
         break;
     }
+
+    var ratings = EquipifyReviews.prompts(job.reviews, job.title + ' · ' + job.job_ref, loadJobs);
+    if (ratings) card.appendChild(ratings);
 
     card.appendChild(cardActions(job));
     return card;

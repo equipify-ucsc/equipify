@@ -14,6 +14,10 @@
  *   spec_<key>_min= / spec_<key>_max=     number ranges
  * Anything else — an unknown key, a non-filterable field, a value that isn't
  * one of the options — is ignored rather than an error, like ListQuery::enum.
+ *
+ * start_date and end_date (together) leave only what can be rented on those
+ * dates. Wrong ones are an error: ignoring them would show equipment as free
+ * that is not.
  */
 
 declare(strict_types=1);
@@ -23,8 +27,11 @@ require_once __DIR__ . '/../models/EquipmentModel.php';
 require_once __DIR__ . '/../models/EquipmentPhotoModel.php';
 require_once __DIR__ . '/../models/EquipmentSpecValueModel.php';
 require_once __DIR__ . '/../models/SpecFieldModel.php';
+require_once __DIR__ . '/../services/AvailabilityService.php';
 require_once __DIR__ . '/../services/EquipmentListingService.php';
+require_once __DIR__ . '/../services/RentalService.php';
 require_once __DIR__ . '/CatalogueController.php';
+require_once __DIR__ . '/RentalController.php';
 require_once __DIR__ . '/RentingPartyEquipmentController.php';
 
 final class EquipmentBrowseController
@@ -43,12 +50,11 @@ final class EquipmentBrowseController
             'category'  => self::id('category'),
             'type'      => self::id('type'),
             'district'  => ListQuery::enum('district', RentingPartyEquipmentController::DISTRICTS),
-            'available' => ListQuery::flag('available'),
             'min_price' => self::amount('min_price'),
             'max_price' => self::amount('max_price'),
             'min_rating' => (int) ListQuery::enum('min_rating', ['1', '2', '3', '4', '5']),
             'specs'     => [],
-        ];
+        ] + self::availability();
 
         // Spec filters only exist once a (visible) type is chosen.
         $specFilters = [];
@@ -163,6 +169,35 @@ final class EquipmentBrowseController
     }
 
     // ------------------------------------------------------------- helpers
+
+    /**
+     * The 'available' and 'booked_out' filters, from ?available=1 (free today) and
+     * ?start_date=&end_date= (free for a rental on those dates).
+     *
+     * @return array{available:bool,booked_out:int[]}
+     */
+    private static function availability(): array
+    {
+        $today     = ListQuery::flag('available');
+        $start     = ListQuery::search('start_date');
+        $end       = ListQuery::search('end_date');
+        $hasPeriod = $start !== '' || $end !== '';
+        $bookedOut = $today ? AvailabilityService::bookedOutToday() : [];
+
+        if ($hasPeriod) {
+            $errors = RentalController::checkDates($start, $end);
+            if ($errors !== []) {
+                Response::error((string) reset($errors), 422, $errors);
+            }
+            // A request nobody paid for in time no longer holds its units.
+            RentalService::expireOverdueDeadlines();
+            $bookedOut = array_merge($bookedOut, AvailabilityService::bookedOutForRental($start, $end));
+        }
+        return [
+            'available'  => $today || $hasPeriod,
+            'booked_out' => array_values(array_unique($bookedOut)),
+        ];
+    }
 
     /**
      * The query-string conditions a filterable field asks for, as

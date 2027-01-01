@@ -1,0 +1,271 @@
+/* ==========================================================================
+   Equipify — Renting Party Condition Check (record it, then hand over)
+   Design system: "Industrial Integrity" (topbar + sidenav shell, shared
+   with the other Renting Party pages) — vanilla CSS, no framework.
+   Shell, tokens, buttons and badges live in ../../shared/styles.css, the
+   checklist and photos in ../../shared/condition-check.css.
+   ========================================================================== */
+
+/* ---------- Topbar overrides (not in shared/styles.css) ---------- */
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: var(--space-sm);
+  padding-left: var(--space-md);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.avatar {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  object-fit: cover;
+}
+
+/* ---------- Page header ---------- */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-navy);
+  text-decoration: none;
+  margin-bottom: var(--space-md);
+}
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-lg);
+}
+
+.page-header__sub {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+/* ---------- Load / error states ---------- */
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-sm);
+  padding: 56px var(--space-lg);
+  background-color: var(--color-surface-container-lowest);
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: var(--radius-lg);
+}
+
+.state-panel__icon {
+  font-size: 48px;
+  color: var(--color-outline-variant);
+}
+
+.state-panel__text {
+  max-width: 460px;
+  color: var(--color-on-surface-variant);
+  margin-bottom: var(--space-sm);
+}
+
+/* ---------- Layout ---------- */
+.check-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .check-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--card-padding);
+  outline: none;
+}
+.panel .type-card-heading {
+  color: var(--color-navy);
+}
+.panel__text {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+.panel__meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+/* ---------- The checklist being filled in ---------- */
+.item-list {
+  list-style: none;
+  margin: var(--space-sm) 0;
+  padding: 0;
+}
+.item-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
+  margin: 0;
+  padding: 12px 0;
+  border: none;
+  border-top: 1px solid var(--color-surface-variant);
+  font-size: 14px;
+}
+.item-row__name {
+  float: left; /* a floated legend sits in the row like any other element */
+  flex: 1 1 200px;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.item-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.item-row input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-teal);
+}
+.item-row .input-standard {
+  flex: 1 1 100%;
+}
+.add-item {
+  display: flex;
+  gap: var(--space-sm);
+}
+.add-item .input-standard {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- The photos being added ---------- */
+.photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-md);
+  list-style: none;
+  margin: var(--space-md) 0;
+  padding: 0;
+}
+.photo-list:empty {
+  display: none;
+}
+.photo-list li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+.photo-list img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-outline-variant);
+}
+.photo-add {
+  margin-top: var(--space-sm);
+  cursor: pointer;
+}
+.photo-add:focus-within {
+  outline: 2px solid var(--color-teal);
+  outline-offset: 2px;
+}
+
+/* ---------- Form fields ---------- */
+.field-label {
+  display: block;
+  margin-bottom: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+}
+.input-standard {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-outline-variant);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-surface);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.input-standard:focus {
+  outline: none;
+  border-color: var(--color-teal);
+  box-shadow: 0 0 0 3px rgba(0, 108, 78, 0.2);
+}
+
+/* ---------- New damage, after the return ---------- */
+.damage-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  border: none;
+  font-size: 14px;
+}
+.damage-choice label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: pointer;
+}
+.damage-choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--color-teal);
+}
+.claim-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-top: var(--space-md);
+}
+.claim-cost {
+  max-width: 220px;
+}
+.panel__text a {
+  color: var(--color-teal);
+  font-weight: 600;
+}
+.next-text {
+  white-space: pre-line;
+}
+
+.code-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.code-input {
+  font-size: 20px;
+  letter-spacing: 0.2em;
+}
+
+.field-error {
+  margin-top: var(--space-xs);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-rejected-fg);
+}
+.field-error:empty {
+  display: none;
+}

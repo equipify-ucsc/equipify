@@ -17,6 +17,7 @@ require_once __DIR__ . '/../models/CredentialDocModel.php';
 require_once __DIR__ . '/../models/PortfolioItemModel.php';
 require_once __DIR__ . '/../core/Upload.php';
 require_once __DIR__ . '/../core/ListQuery.php';
+require_once __DIR__ . '/../services/NotificationService.php';
 require_once __DIR__ . '/ProfileController.php';
 
 final class FreelanceWorkerController
@@ -200,6 +201,13 @@ final class FreelanceWorkerController
             Upload::discard($path);
             throw $e;
         }
+
+        NotificationService::notifyAdmins(
+            'verification',
+            'Document awaiting review',
+            'A freelance worker uploaded a ' . str_replace('_', ' ', $docType) . ' document.',
+            '../Document Verification/index.html'
+        );
 
         Response::ok(['doc_type' => $docType, 'verification_status' => 'pending'], 201);
     }

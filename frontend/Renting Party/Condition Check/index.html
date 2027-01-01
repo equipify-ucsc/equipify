@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Equipify - Condition Check</title>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../shared/styles.css">
+<link rel="stylesheet" href="../../shared/condition-check.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-require-auth="renting_party">
+
+  <!-- Desktop Top Bar -->
+  <header class="topbar topbar--desktop">
+    <div class="topbar-brand">
+      <div class="topbar-logo">
+        <img alt="Equipify Logo" src="https://lh3.googleusercontent.com/d/1SJMNJWiRtoW3SBn_i18aeXhflRq7Y92g">
+      </div>
+      <span class="brand-name">Equipify</span>
+    </div>
+    <div class="topbar-actions">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
+      <div class="topbar-user">
+        <div class="topbar-user-name type-label-md" data-display-name>Loading…</div>
+        <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar><span class="icon icon-base">person</span></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Top Bar -->
+  <header class="topbar--mobile">
+    <div class="topbar-brand">
+      <button class="menu-btn" type="button" id="menuOpenBtn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidenav">
+        <span class="icon">menu</span>
+      </button>
+      <span class="brand-name">Equipify</span>
+    </div>
+    <div class="topbar-actions">
+      <a class="icon-btn" href="../Notifications/index.html" aria-label="Notifications">
+        <span class="icon">notifications</span>
+        <span class="icon-btn-count" data-inbox-count="notifications" hidden></span>
+      </a>
+      <div class="avatar avatar--placeholder" aria-hidden="true" data-user-avatar><span class="icon icon-base">person</span></div>
+    </div>
+  </header>
+
+  <!-- Mobile drawer overlay -->
+  <div class="sidenav-overlay" id="sidenavOverlay"></div>
+
+  <!-- Side Navigation -->
+  <nav class="sidenav" id="sidenav" aria-label="Primary">
+    <div class="sidenav-close">
+      <button type="button" id="menuCloseBtn" aria-label="Close navigation menu">
+        <span class="icon">close</span>
+      </button>
+    </div>
+    <ul class="sidenav-list">
+      <li>
+        <a class="sidenav-link" href="../Dashboard/index.html">
+          <span class="icon" aria-hidden="true">dashboard</span>
+          <span>Dashboard</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../My Equipment/index.html">
+          <span class="icon" aria-hidden="true">inventory_2</span>
+          <span>My Equipment</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link is-active" href="../Rental Requests/index.html">
+          <span class="icon" aria-hidden="true">receipt_long</span>
+          <span>Rental Requests</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Messages/index.html">
+          <span class="icon" aria-hidden="true">chat</span>
+          <span>Messages</span>
+          <span class="nav-count" data-inbox-count="messages" hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Notifications/index.html">
+          <span class="icon" aria-hidden="true">notifications</span>
+          <span>Notifications</span>
+          <span class="nav-count" data-inbox-count="notifications" hidden></span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Complaints/index.html">
+          <span class="icon" aria-hidden="true">flag</span>
+          <span>Complaints</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="../Profile/index.html">
+          <span class="icon" aria-hidden="true">storefront</span>
+          <span>Business Profile</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="#">
+          <span class="icon" aria-hidden="true">build</span>
+          <span>Maintenance</span>
+        </a>
+      </li>
+      <li>
+        <a class="sidenav-link" href="#" data-logout>
+          <span class="icon" aria-hidden="true">logout</span>
+          <span>Logout</span>
+        </a>
+      </li>
+    </ul>
+
+    <div class="sidenav-cta-wrap">
+      <a class="btn-cta" href="../Equipment Details/index.html">
+        <span class="icon icon-sm" aria-hidden="true">add_circle</span>
+        Add Equipment
+      </a>
+    </div>
+
+    <ul class="sidenav-footer">
+      <li>
+        <a class="sidenav-link" href="#">
+          <span class="icon" aria-hidden="true">settings</span>
+          <span>Settings</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <div class="content-inner">
+
+      <a class="back-link" href="../Rental Requests/index.html">
+        <span class="icon icon-sm" aria-hidden="true">arrow_back</span>
+        Back to rental requests
+      </a>
+
+      <div class="page-header">
+        <h1 class="type-page-title" id="pageTitle">Condition Check</h1>
+        <p class="page-header__sub" id="pageSub">Loading…</p>
+      </div>
+
+      <!-- This rental has no condition check to make, or it could not be loaded -->
+      <div class="state-panel" id="errorState" hidden>
+        <span class="icon state-panel__icon" aria-hidden="true">fact_check</span>
+        <h2 class="type-section-heading">Nothing to show yet</h2>
+        <p class="state-panel__text" id="errorText"></p>
+        <a class="btn-outline btn-inline" href="../Rental Requests/index.html">Back to rental requests</a>
+      </div>
+
+      <!-- Recording the check -->
+      <form class="card panel" id="checkForm" novalidate tabindex="-1" hidden>
+        <p class="panel__text" id="beforeLine" hidden>Compare it with <a id="beforeLink" href="#" target="_blank">your record from before the handover</a>.</p>
+        <p class="panel__text" id="formIntro">Record the condition of the equipment before it leaves you. The customer confirms this record, and any damage claim after the return is compared with it. You can't change it once it is saved.</p>
+
+        <section aria-labelledby="itemsHeading">
+          <h2 class="type-card-heading" id="itemsHeading">Checklist</h2>
+          <ul class="item-list" id="itemList"></ul>
+          <div class="add-item">
+            <label class="sr-only" for="newItem">Another thing to check</label>
+            <input class="input-standard" id="newItem" type="text" maxlength="100" placeholder="Add something else to check">
+            <button class="btn-outline" type="button" id="addItemBtn">Add</button>
+          </div>
+          <p class="field-error" id="checklistError" role="alert"></p>
+        </section>
+
+        <section aria-labelledby="photosHeading">
+          <h2 class="type-card-heading" id="photosHeading">Photos</h2>
+          <p class="panel__text">Between 1 and 6 photos, up to 3 MB each. Show every side, and any damage up close.</p>
+          <ul class="photo-list" id="photoList"></ul>
+          <label class="btn-outline btn-inline photo-add" id="photoAdd">
+            <span class="icon icon-sm" aria-hidden="true">add_a_photo</span> Add Photos
+            <input class="sr-only" id="photoInput" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+          </label>
+          <p class="field-error" id="photosError" role="alert"></p>
+        </section>
+
+        <section>
+          <label class="type-card-heading" for="notes">Notes (optional)</label>
+          <textarea class="input-standard" id="notes" rows="3" maxlength="2000" placeholder="e.g. Tank is full. Two keys handed over."></textarea>
+          <p class="field-error" id="notesError" role="alert"></p>
+        </section>
+
+        <!-- After the return only: is there something to claim for? -->
+        <section id="claimPart" aria-labelledby="claimHeading" hidden>
+          <h2 class="type-card-heading" id="claimHeading">Is there new damage?</h2>
+          <fieldset class="damage-choice">
+            <legend class="sr-only">Is there damage that was not there before the handover?</legend>
+            <label><input type="radio" name="damage" value="no"> No. Release the deposit and complete the rental</label>
+            <label><input type="radio" name="damage" value="yes"> Yes. Raise a damage claim against the deposit</label>
+          </fieldset>
+          <p class="field-error" id="claimError" role="alert"></p>
+          <div class="claim-fields" id="claimFields" hidden>
+            <div>
+              <label class="field-label" for="claimDescription">What is damaged?</label>
+              <textarea class="input-standard" id="claimDescription" rows="3" maxlength="2000" placeholder="e.g. The cover of the control panel is cracked" aria-describedby="claimDescriptionError"></textarea>
+              <p class="field-error" id="claimDescriptionError" role="alert"></p>
+            </div>
+            <div>
+              <label class="field-label" for="claimCost">Repair estimate (LKR)</label>
+              <input class="input-standard claim-cost" id="claimCost" type="number" min="1" step="0.01" inputmode="decimal" aria-describedby="claimCostError">
+              <p class="field-error" id="claimCostError" role="alert"></p>
+            </div>
+            <p class="panel__text">The customer accepts or disputes it, and then Equipify decides how the deposit is divided.</p>
+          </div>
+        </section>
+
+        <p class="field-error" id="formError" role="alert"></p>
+        <div>
+          <button class="btn-primary" type="submit" id="saveBtn">Save Condition Check</button>
+        </div>
+      </form>
+
+      <div class="check-grid" id="checkView" hidden>
+        <!-- What was recorded -->
+        <article class="card panel" id="recordCard" aria-labelledby="recordHeading">
+          <div>
+            <h2 class="type-card-heading" id="recordHeading"></h2>
+            <p class="panel__meta" id="recordMeta"></p>
+          </div>
+          <div id="checkRecord"></div>
+        </article>
+
+        <!-- What happens next: the customer confirms, then the code -->
+        <section class="card panel" id="nextPanel" aria-labelledby="nextHeading" tabindex="-1">
+          <h2 class="type-card-heading" id="nextHeading">Handover</h2>
+          <p class="panel__text next-text" id="nextText"></p>
+          <form class="code-form" id="codeForm" novalidate hidden>
+            <label class="field-label" id="codeLabel" for="code">Customer's 6-digit handover code</label>
+            <input class="input-standard code-input" id="code" type="text" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000000" aria-describedby="codeError">
+            <p class="field-error" id="codeError" role="alert"></p>
+            <button class="btn-primary btn-block" type="submit" id="codeBtn">Confirm Handover</button>
+          </form>
+        </section>
+      </div>
+
+    </div>
+  </main>
+
+  <script src="../../shared/api.js"></script>
+  <script src="../../shared/session.js?v=2"></script>
+  <script src="../../shared/script.js"></script>
+  <script src="../../shared/inbox-mock.js"></script>
+  <script src="../../shared/inbox-badges.js"></script>
+  <script src="../../shared/rental-timing.js"></script>
+  <script src="../../shared/condition-check.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

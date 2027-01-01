@@ -7,6 +7,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../shared/styles.css">
+<link rel="stylesheet" href="../../shared/reviews.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-require-auth="customer">
@@ -78,6 +79,12 @@
         </a>
       </li>
       <li>
+        <a class="sidenav-link" href="../Payment History/index.html">
+          <span class="icon" aria-hidden="true">receipt_long</span>
+          <span>Payments</span>
+        </a>
+      </li>
+      <li>
         <a class="sidenav-link" href="../Job History/index.html">
           <span class="icon" aria-hidden="true">history</span>
           <span>Job History</span>
@@ -143,7 +150,7 @@
       <!-- How a request moves -->
       <p class="flow-note">
         <span class="icon icon-sm" aria-hidden="true">info</span>
-        <span>After you place a request, the renting party has until the end of the next day to accept or reject it. Once it's accepted, you have until the end of the following day to pay. Requests that miss either deadline are cancelled automatically.</span>
+        <span>After you place a request, the renting party has until the end of the next day to accept or reject it. Once it's accepted, you have until the end of the following day to sign the agreement and pay. Requests that miss either deadline are cancelled automatically.</span>
       </p>
 
       <!-- Filter tabs -->
@@ -204,6 +211,7 @@
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/list.js"></script>
   <script src="../../shared/rental-timing.js"></script>
+  <script src="../../shared/reviews.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

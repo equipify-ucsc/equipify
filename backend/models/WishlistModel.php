@@ -49,6 +49,13 @@ final class WishlistModel
         return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
+    public static function countForCustomer(int $customerId): int
+    {
+        $stmt = getDbConnection()->prepare('SELECT COUNT(*) FROM wishlists WHERE customer_id = ?');
+        $stmt->execute([$customerId]);
+        return (int) $stmt->fetchColumn();
+    }
+
     /** @return bool false when it was already saved: the composite key keeps one row */
     public static function insert(int $customerId, int $equipmentId): bool
     {

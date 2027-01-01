@@ -2,10 +2,9 @@
    Equipify — Delivery Personnel Profile
    Real data: GET /profile fills the name, location, email and phone, and
    PUT /profile saves what delivery personnel own (name, phone, NIC,
-   address). Email is the login and the district is set by the area manager,
-   so neither is editable here. The bio, experience and vehicle type are
-   still sample content (no columns yet). The photo is changed through
-   shared/profile.js. Needs shared/api.js, shared/session.js, shared/profile.js.
+   address, experience, vehicle type, bio). Email is the login and the district
+   is set by the area manager, so neither is editable here. The photo is
+   changed through shared/profile.js. Needs shared/api.js, shared/session.js, shared/profile.js.
    ========================================================================== */
 
 (function () {
@@ -34,32 +33,23 @@
     setText('profileLocation', profile.district ? profile.district + ', Sri Lanka' : '');
     setText('profileEmail', profile.email);
     setText('profilePhone', profile.phone);
+    setText('profileYears', profile.years_experience === null
+      ? '' : profile.years_experience + (profile.years_experience === 1 ? ' Year' : ' Years'));
+    setText('profileVehicle', profile.vehicle_type);
+    document.getElementById('profileBio').textContent =
+      profile.bio || 'No bio yet. Use Edit Profile to describe your experience.';
 
     form.elements.full_name.value = profile.full_name || '';
     document.getElementById('emailInput').value = profile.email || '';
     form.elements.phone.value = profile.phone || '';
     form.elements.nic_number.value = profile.nic_number || '';
     form.elements.address_line.value = profile.address_line || '';
+    form.elements.years_experience.value = profile.years_experience === null ? '' : profile.years_experience;
+    form.elements.vehicle_type.value = profile.vehicle_type || '';
+    form.elements.bio.value = profile.bio || '';
 
     photo.setHasPhoto(!!profile.photo_url);
   }
-
-  /**
-   * The bio, experience and vehicle type. These come from /profile-extras
-   * rather than /profile because the delivery_personnel table has no columns
-   * for them yet — unlike maintenance_techs, which carries all three. Until it
-   * does, they are served from backend/fixtures/profile-extras.json.
-   */
-  function fillExtras(extras) {
-    var bio = document.getElementById('profileBio');
-    if (bio) bio.textContent = extras.bio || '';
-    setText('profileYears', extras.years_experience ? extras.years_experience + ' Years' : '');
-    setText('profileVehicle', extras.vehicle_type);
-  }
-
-  EquipifyApi.get('/profile-extras').then(function (res) {
-    if (res.ok) fillExtras(res.data);
-  });
 
   function setEditing(on) {
     editCard.hidden = !on;
@@ -79,6 +69,21 @@
       return;
     }
     fill(res.data);
+  });
+
+  // ---------- What customers said (GET /reviews) ----------
+  EquipifyList.create({
+    endpoint: '/reviews',
+    container: document.getElementById('reviewList'),
+    pager: document.getElementById('reviewPager'),
+    perPage: 6,
+    emptyMessage: 'No ratings yet. Customers can rate you after a delivery.',
+    renderItem: EquipifyReviews.card,
+    onLoad: function (data) {
+      var of = data.summary.delivery;
+      document.getElementById('reviewsSummary').textContent = of.count === 0
+        ? '' : of.average.toFixed(1) + ' out of 5, from ' + of.count + (of.count === 1 ? ' rating' : ' ratings');
+    }
   });
 
   editBtn.addEventListener('click', function () {
@@ -101,7 +106,10 @@
       full_name: form.elements.full_name.value,
       phone: form.elements.phone.value,
       nic_number: form.elements.nic_number.value,
-      address_line: form.elements.address_line.value
+      address_line: form.elements.address_line.value,
+      years_experience: form.elements.years_experience.value || null,
+      vehicle_type: form.elements.vehicle_type.value,
+      bio: form.elements.bio.value
     }).then(function (res) {
       saveBtn.disabled = false;
       if (!res.ok) {

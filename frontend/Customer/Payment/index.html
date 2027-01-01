@@ -78,6 +78,12 @@
         </a>
       </li>
       <li>
+        <a class="sidenav-link" href="../Payment History/index.html">
+          <span class="icon" aria-hidden="true">receipt_long</span>
+          <span>Payments</span>
+        </a>
+      </li>
+      <li>
         <a class="sidenav-link" href="../Job History/index.html">
           <span class="icon" aria-hidden="true">history</span>
           <span>Job History</span>
@@ -138,12 +144,12 @@
       </a>
 
       <div class="page-header">
-        <h1 class="type-page-title">Complete Payment</h1>
-        <p class="page-header__sub" id="pageSub">The renting party accepted your request. Pay before the deadline to confirm your rental.</p>
+        <h1 class="type-page-title">Payment</h1>
+        <p class="page-header__sub" id="pageSub">Loading…</p>
       </div>
 
       <!-- Request lifecycle -->
-      <ol class="stepper" id="stepper" aria-label="Rental request steps">
+      <ol class="stepper" id="stepper" aria-label="Rental request steps" hidden>
         <li class="stepper__step is-done">
           <span class="stepper__num"><span class="icon icon-sm" aria-hidden="true">check</span></span>
           <span class="stepper__text">
@@ -158,31 +164,40 @@
             <span class="stepper__meta">Accepted</span>
           </span>
         </li>
-        <li class="stepper__step is-current" id="stepPayment">
-          <span class="stepper__num">3</span>
+        <li class="stepper__step is-done">
+          <span class="stepper__num"><span class="icon icon-sm" aria-hidden="true">check</span></span>
           <span class="stepper__text">
-            <span class="stepper__title">Payment</span>
-            <span class="stepper__meta">By the end of the day after acceptance</span>
+            <span class="stepper__title">Agreement</span>
+            <span class="stepper__meta">Signed</span>
           </span>
         </li>
-        <li class="stepper__step" id="stepHandover">
-          <span class="stepper__num">4</span>
+        <li class="stepper__step is-current" id="stepPay">
+          <span class="stepper__num" id="stepPayNum">4</span>
           <span class="stepper__text">
-            <span class="stepper__title" id="stepHandoverTitle">Delivery</span>
-            <span class="stepper__meta" id="stepHandoverDate">The day before the start</span>
+            <span class="stepper__title">Payment</span>
+            <span class="stepper__meta" id="stepPayMeta">Confirms your rental</span>
           </span>
         </li>
       </ol>
 
-      <!-- Unknown or missing request -->
+      <!-- Nothing to pay here: unknown rental, not signed yet, or expired -->
       <div class="state-panel" id="errorState" hidden>
         <span class="icon state-panel__icon" aria-hidden="true">receipt_long</span>
-        <h2 class="type-section-heading">Payment not found</h2>
-        <p class="state-panel__text">We couldn't find a rental waiting for payment. It may already be paid or cancelled.</p>
-        <a class="btn-outline btn-inline" href="../Rental History/index.html">Back to rentals</a>
+        <h2 class="type-section-heading" id="errorHeading"></h2>
+        <p class="state-panel__text" id="errorText"></p>
+        <a class="btn-outline btn-inline" id="errorLink" href="../Rental History/index.html">Back to rentals</a>
       </div>
 
       <div id="paymentView" hidden>
+
+        <!-- How the last try ended: cancelled or failed -->
+        <div class="deadline-banner deadline-banner--closed" id="resultBanner" role="alert" hidden>
+          <span class="icon" aria-hidden="true">error</span>
+          <div>
+            <p class="deadline-banner__title" id="resultTitle"></p>
+            <p class="deadline-banner__text" id="resultText"></p>
+          </div>
+        </div>
 
         <!-- Payment deadline -->
         <div class="deadline-banner" id="deadlineBanner" role="status">
@@ -193,65 +208,27 @@
           </div>
         </div>
 
-        <div class="deadline-banner deadline-banner--closed" id="closedBanner" hidden role="alert">
-          <span class="icon" aria-hidden="true">timer_off</span>
-          <div>
-            <p class="deadline-banner__title">Payment window closed</p>
-            <p class="deadline-banner__text">The deadline passed before payment, so this request was cancelled. You can place a new request from the equipment page.</p>
-          </div>
-        </div>
-
         <div class="confirm-grid">
 
-          <!-- Card payment -->
-          <form class="card form-section pay-form" id="payForm" novalidate>
-            <div class="form-section__head">
-              <h2 class="type-card-heading">Card payment</h2>
-              <span class="card-brands" aria-hidden="true">
-                <span class="icon">credit_card</span>
-              </span>
-            </div>
-            <p class="form-section__desc">Visa, Mastercard and Amex are accepted.</p>
-
-            <fieldset class="pay-fieldset" id="payFieldset">
-              <legend class="sr-only">Card details</legend>
-              <div class="form-grid">
-                <div class="field field--full">
-                  <label class="field-label" for="cardName">Name on card</label>
-                  <input class="input-standard" id="cardName" type="text" maxlength="60" autocomplete="cc-name">
-                  <p class="field-error" id="cardNameError">Enter the name shown on the card.</p>
-                </div>
-                <div class="field field--full">
-                  <label class="field-label" for="cardNumber">Card number</label>
-                  <input class="input-standard" id="cardNumber" type="text" inputmode="numeric" maxlength="23" autocomplete="cc-number" placeholder="1234 5678 9012 3456">
-                  <p class="field-error" id="cardNumberError">Enter a card number of 13 to 19 digits.</p>
-                </div>
-                <div class="field">
-                  <label class="field-label" for="cardExpiry">Expiry (MM/YY)</label>
-                  <input class="input-standard" id="cardExpiry" type="text" inputmode="numeric" maxlength="5" autocomplete="cc-exp" placeholder="MM/YY">
-                  <p class="field-error" id="cardExpiryError">Enter a future expiry date.</p>
-                </div>
-                <div class="field">
-                  <label class="field-label" for="cardCvc">CVC</label>
-                  <input class="input-standard" id="cardCvc" type="text" inputmode="numeric" maxlength="4" autocomplete="cc-csc" placeholder="123">
-                  <p class="field-error" id="cardCvcError">Enter the 3 or 4 digit code.</p>
-                </div>
-              </div>
-            </fieldset>
+          <!-- PayHere takes the card details, never this site -->
+          <section class="card form-section" aria-labelledby="payHeading">
+            <h2 class="type-card-heading" id="payHeading">Pay with PayHere</h2>
+            <p class="form-section__desc">You pay on PayHere's secure page and come straight back here. Visa, Mastercard and Amex are accepted.</p>
 
             <p class="info-note">
               <span class="icon icon-sm" aria-hidden="true">lock</span>
-              <span>Demo only: no card is charged, so any 16-digit number with a future expiry works. The payment gateway will be connected when the rentals module goes live.</span>
+              <span>Your card details go to PayHere only. Equipify never sees or stores them.</span>
             </p>
+            <p class="field-error" id="payError" role="alert"></p>
 
             <div class="form-actions">
               <a class="btn-outline" href="../Rental History/index.html">Pay Later</a>
-              <button class="btn-primary" type="submit" id="payBtn">
+              <button class="btn-primary" type="button" id="payBtn">
                 <span class="icon icon-sm" aria-hidden="true">lock</span>
                 <span id="payBtnText">Pay</span>
               </button>
             </div>
-          </form>
+          </section>
 
           <!-- Order summary -->
           <aside class="card summary-card" aria-labelledby="summaryHeading">
@@ -279,7 +256,7 @@
 
             <div class="price-list">
               <div class="price-list__row">
-                <span id="priceRateLine"></span>
+                <span>Rental fee <span class="price-list__row--muted" id="priceRateLine"></span></span>
                 <span id="priceRateTotal"></span>
               </div>
               <div class="price-list__row" id="priceDeliveryRow">
@@ -304,13 +281,24 @@
         </div>
       </div>
 
-      <!-- Shown after payment -->
+      <!-- Back from PayHere: waiting for its confirmation -->
+      <section class="card success-panel" id="checkingPanel" role="status" hidden>
+        <span class="icon success-panel__icon" aria-hidden="true">hourglass_top</span>
+        <h2 class="type-section-heading" id="checkingHeading"></h2>
+        <p class="success-panel__text" id="checkingText"></p>
+        <div class="form-actions form-actions--center" id="checkingActions" hidden>
+          <a class="btn-outline" href="../Rental History/index.html">View my rentals</a>
+          <button class="btn-primary" type="button" id="checkAgainBtn">Check again</button>
+        </div>
+      </section>
+
+      <!-- Shown once the server says it is paid -->
       <section class="card success-panel" id="successPanel" hidden aria-labelledby="successHeading" tabindex="-1">
         <span class="icon icon-fill success-panel__icon" aria-hidden="true">check_circle</span>
         <h2 class="type-section-heading" id="successHeading">Payment received</h2>
         <p class="success-panel__text" id="successText"></p>
         <div class="form-actions form-actions--center">
-          <a class="btn-outline" href="../Browsing page/index.html">Keep browsing</a>
+          <a class="btn-outline" id="invoiceLink" hidden>View invoice</a>
           <a class="btn-primary" href="../Rental History/index.html">View my rentals</a>
         </div>
       </section>
@@ -324,6 +312,7 @@
   <script src="../../shared/inbox-mock.js"></script>
   <script src="../../shared/inbox-badges.js"></script>
   <script src="../../shared/rental-timing.js"></script>
+  <script src="../../shared/payhere.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

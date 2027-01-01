@@ -21,6 +21,10 @@ that district and `other_district_fee_lkr` if not. It is charged once per
 rental, not per unit. Without a delivery district (the price preview), use the
 listing's own.
 
+**Return delivery.** There is no separate fee: `total_lkr` is fixed when the
+request is placed, and the customer chooses how to return the equipment only
+afterwards. This also holds for a customer who picked it up themselves.
+
 ## What the payee earns
 
 ```
@@ -60,9 +64,14 @@ Equipify keeps 6,720 + 15,000 and holds the 25,000.
 - **Late fee:** `daily_rate_lkr × late_fee_pct_of_daily_rate ÷ 100 × units` for
   each day or part of a day after the rental becomes `overdue`. It builds up in
   `rentals.late_fee_lkr`, is never added to `total_lkr`, and is a payment of its own.
+- **Extension:** extra days × the daily rate the rental was booked at × units, a
+  payment of its own (`purpose` `extension`). Once it is paid, it is added to the
+  rental's `rental_fee_lkr` and `total_lkr`.
 - **Early return:** unused days × daily rate × units, refunded in full. It is
-  recorded as a negative `rental_change_requests.amount_difference_lkr`. The
-  sandbox moves no money, so this is a record only.
+  recorded as a negative `rental_change_requests.amount_difference_lkr` and taken
+  off the rental's `rental_fee_lkr` and `total_lkr`. The sandbox moves no money, so
+  this is a record only: the admins are told to refund it. The commission on the
+  first payment is not recalculated.
 - **Deposit:** `deposit_ledger` (052) gets a `hold` when the rental is paid, then
   - no damage: a `release` of all of it to the customer;
   - a settled claim: a `capture` of `damage_claims.awarded_lkr` to the renting
@@ -88,5 +97,6 @@ These are seeded as proposals. An admin can change them later without code.
 | Delivery, other district | LKR 15,000 | what the pages hard-code today |
 | Delivery, same district | LKR 10,000 | proposal |
 
-Also still open: the deposit is **per unit** here, as the rental contract
+Also still open: whether Equipify should charge for collecting equipment that the
+customer had picked up themselves (free today, see Return delivery). And the deposit is **per unit** here, as the rental contract
 proposes, but the pages show it once per rental.

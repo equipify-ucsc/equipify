@@ -81,6 +81,31 @@ final class Upload
         return $folder . '/' . $name;
     }
 
+    /**
+     * Streams a stored image and ends the request. A path that did not come from
+     * store(), or a file that is gone, is a 404 rather than a leak of the
+     * filesystem. The caller has already checked who may see it.
+     */
+    public static function sendImage(?string $path): void
+    {
+        $type = $path === null
+            ? false
+            : array_search(strtolower((string) pathinfo($path, PATHINFO_EXTENSION)), self::IMAGES, true);
+        $full = __DIR__ . '/../storage/' . $path;
+        if ($type === false || !self::isStoredPath((string) $path) || !is_file($full)) {
+            Response::error('Photo not found.', 404);
+        }
+
+        header('Content-Type: ' . $type);
+        header('Content-Length: ' . (string) filesize($full));
+        header('Content-Disposition: inline');
+        // A stored file never changes under its id; "private" keeps shared caches out.
+        header('Cache-Control: private, max-age=86400');
+        header('X-Content-Type-Options: nosniff');
+        readfile($full);
+        exit;
+    }
+
     /** Removes a stored file (used to clean up when the database write fails, or on replacement). */
     public static function discard(string $path): void
     {

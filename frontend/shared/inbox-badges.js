@@ -2,8 +2,10 @@
    Equipify — unread counts in the sidenav and topbar (vanilla JS)
    Exposes window.EquipifyInboxBadges.refresh().
 
-   Loaded after shared/inbox-mock.js on every dashboard-shell page, and on the
-   Customer Browsing and Detailed pages. Fills every
+   Loaded on every dashboard-shell page, and on the Customer Browsing and
+   Detailed pages, after the page's inbox file if it has one (it adds the
+   unread messages; the Freelance Worker pages have none). Asks the server again
+   every 30 seconds while the page is on screen. Fills every
      [data-inbox-count="messages"]       unread messages
      [data-inbox-count="notifications"]  unread notifications
    with its number, and hides it at 0. A badge with data-inbox-dot is a plain
@@ -28,10 +30,26 @@
     });
   }
 
+  var POLL_MS = 30 * 1000;
+  var signedOut = false;
+
   function refresh() {
-    if (!window.EquipifyInbox) return Promise.resolve();
-    return window.EquipifyInbox.counts().then(function (res) {
-      render(res.ok ? res.data : null);
+    var counts = window.EquipifyInbox ? window.EquipifyInbox.counts() : EquipifyApi.get('/notifications/counts');
+    return counts.then(function (res) {
+      if (res.ok) render(res.data);
+      signedOut = res.status === 401 || res.status === 403;
+      if (signedOut) render(null);
+      // Any other failure keeps the last numbers until the next try.
+    });
+  }
+
+  function start() {
+    refresh();
+    window.setInterval(function () {
+      if (!document.hidden && !signedOut) refresh();
+    }, POLL_MS);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && !signedOut) refresh();
     });
   }
 
@@ -43,9 +61,9 @@
   if (publicRole && window.EquipifyApi) {
     render(null);
     EquipifyApi.get('/auth/me').then(function (res) {
-      if (res.ok && res.data.role === publicRole) refresh();
+      if (res.ok && res.data.role === publicRole) start();
     });
   } else {
-    refresh();
+    start();
   }
 })();

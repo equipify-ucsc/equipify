@@ -1,6 +1,6 @@
 -- schema/dump/demo_full.sql
 -- Demo data for the whole platform: one ready-to-use account for every role
--- plus a few equipment listings. This is the FIRST version (Week 1); every
+-- plus a few equipment listings and rentals in most states. Every
 -- week adds the rows its module needs (rentals in each state, deliveries,
 -- reviews, ...) so that by Week 10 a fresh database shows every page with
 -- something on it.
@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 058_create_login_attempts.sql applied.
+-- It needs every migration up to 063_drop_equipment_on_rent_status.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --
@@ -28,8 +28,10 @@
 -- listings the demo renting party owns and every rental that involves either,
 -- before creating them again. No other account is read or written. The deletes
 -- run in foreign-key order, because several FKs are ON DELETE RESTRICT:
--- rentals before their listing and customer, listings before their owner,
--- staff before the area manager who registered them, the area manager before
+-- ledger entries and invoices before their payment, reviews before their work,
+-- payments before their change request, damage claims, agreements, deliveries, condition checks and codes before their rental, rentals
+-- before their listing and customer, listings before their owner, staff and
+-- vehicles before the area manager who registered them, the area manager before
 -- the admin.
 --
 -- The area manager and the staff belong to one demo area, 'Demo Western Area'.
@@ -42,6 +44,55 @@ SET NAMES utf8mb4;
 SET @old_rp = (SELECT user_id FROM users WHERE email = 'demo.rentingparty@equipify.test');
 SET @old_cust = (SELECT user_id FROM users WHERE email = 'demo.customer@equipify.test');
 
+-- Everything they paid or earned: ledger entries and invoices point at their payment.
+DELETE l FROM deposit_ledger l
+  JOIN rentals r   ON r.rental_id = l.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+DELETE i FROM invoices i
+  JOIN payments p ON p.payment_id = i.payment_id
+ WHERE p.payer_id = @old_cust OR p.payee_id = @old_rp;
+DELETE FROM payments WHERE payer_id = @old_cust OR payee_id = @old_rp;
+
+-- Everything they were rated for, and the customer's jobs with their bids.
+DELETE v FROM reviews v
+  LEFT JOIN deliveries d ON d.delivery_id = v.delivery_id
+  LEFT JOIN rentals r    ON r.rental_id = COALESCE(v.rental_id, d.rental_id)
+  LEFT JOIN equipment e  ON e.equipment_id = r.equipment_id
+  LEFT JOIN jobs j       ON j.job_id = v.job_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp OR j.customer_id = @old_cust;
+DELETE FROM jobs WHERE customer_id = @old_cust;
+
+DELETE c FROM rental_change_requests c
+  JOIN rentals r   ON r.rental_id = c.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+
+DELETE c FROM damage_claims c
+  JOIN rentals r   ON r.rental_id = c.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+
+DELETE d FROM deliveries d
+  JOIN rentals r   ON r.rental_id = d.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+
+-- The photos of a condition check go with it (ON DELETE CASCADE).
+DELETE i FROM inspections i
+  JOIN rentals r   ON r.rental_id = i.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+DELETE h FROM handover_codes h
+  JOIN rentals r   ON r.rental_id = h.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+
+DELETE a FROM rental_agreements a
+  JOIN rentals r   ON r.rental_id = a.rental_id
+  JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @old_cust OR e.owner_id = @old_rp;
+
 -- Their status log goes with them (ON DELETE CASCADE).
 DELETE FROM rentals
  WHERE customer_id = @old_cust
@@ -50,6 +101,7 @@ DELETE FROM wishlists WHERE equipment_id IN (SELECT equipment_id FROM equipment 
 DELETE FROM equipment WHERE owner_id = @old_rp;
 
 DELETE FROM users WHERE email IN ('demo.delivery@equipify.test', 'demo.technician@equipify.test');
+DELETE FROM vehicles WHERE managed_by = (SELECT user_id FROM users WHERE email = 'demo.areamanager@equipify.test');
 DELETE FROM users WHERE email = 'demo.areamanager@equipify.test';
 DELETE FROM users
  WHERE email IN (
@@ -72,11 +124,14 @@ SET @admin = LAST_INSERT_ID();
 INSERT INTO admins (user_id) VALUES (@admin);
 
 -- ----------------------------------------------------------------------
--- 2. One area, its manager, and the field staff they registered
+-- 2. One area, its manager, and the field staff and vehicles they registered
 
 INSERT INTO areas (name, description) VALUES
     ('Demo Western Area', 'Colombo, Gampaha and Kalutara districts.');
 SET @area = LAST_INSERT_ID();
+-- IGNORE leaves a district alone when one of your own areas already covers it.
+INSERT IGNORE INTO area_districts (district, area_id) VALUES
+    ('Colombo', @area), ('Gampaha', @area), ('Kalutara', @area);
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.areamanager@equipify.test', @pw, 'area_manager', 'Chamara Wickramasinghe', '+94709000002', '198812300002', '18 Galle Road', 'Colombo');
@@ -86,8 +141,15 @@ INSERT INTO area_managers (user_id, area_id, registered_by) VALUES (@am, @area, 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.delivery@equipify.test', @pw, 'delivery_personnel', 'Sunil Ranasinghe', '+94709000003', '199011200003', '7 High Level Road', 'Colombo');
 SET @dp = LAST_INSERT_ID();
-INSERT INTO delivery_personnel (user_id, area_id, registered_by, driving_license_no, license_class, license_expiry) VALUES
-    (@dp, @area, @am, 'DEMO000003', 'B', DATE_ADD(CURDATE(), INTERVAL 3 YEAR));
+INSERT INTO delivery_personnel (user_id, area_id, registered_by, driving_license_no, license_class, license_expiry,
+                                bio, years_experience, vehicle_type) VALUES
+    (@dp, @area, @am, 'DEMO000003', 'CE', DATE_ADD(CURDATE(), INTERVAL 3 YEAR),
+     'Moves heavy equipment to construction and industrial sites across the Western Province.', 5, '6-wheeler flatbed truck');
+
+INSERT INTO vehicles (managed_by, plate_number, vehicle_type, max_load_kg, cargo_length_m, cargo_width_m) VALUES
+    (@am, 'WP-DEM-0001', 'low_bed_trailer', 25000, 9.00, 2.80),
+    (@am, 'WP-DEM-0002', 'flatbed', 8000, 6.00, 2.40);
+SET @vehicle = (SELECT vehicle_id FROM vehicles WHERE managed_by = @am AND plate_number = 'WP-DEM-0002');
 
 INSERT INTO users (email, password_hash, role, full_name, phone, nic_number, address_line, district) VALUES
     ('demo.technician@equipify.test', @pw, 'maintenance_tech', 'Pradeep Kumara', '+94709000004', '198705600004', '22 Kandy Road', 'Gampaha');
@@ -156,7 +218,8 @@ SELECT @cust, equipment_id FROM equipment
 -- ----------------------------------------------------------------------
 -- 7. The demo customer's rental requests, one for each way a request can stand
 --    before it is accepted. Dates are relative to the day this file is run; the
---    waiting request expires by itself at the end of the next day.
+--    waiting request expires by itself at the end of the next day. Accept it as
+--    the demo renting party to get an agreement to sign: PHP writes that text.
 
 INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, delivery_address, delivery_district,
                      onsite_contact_name, onsite_contact_phone, notes, daily_rate_lkr, rental_fee_lkr, delivery_fee_lkr,
@@ -197,3 +260,194 @@ SELECT rental_id, 'requested', status,
        COALESCE(reject_reason, cancel_reason, 'No response by the deadline'),
        COALESCE(rejected_at, cancelled_at, expired_at)
   FROM rentals WHERE customer_id = @cust AND status <> 'requested';
+
+-- ----------------------------------------------------------------------
+-- 8. The notifications the app sent along the way, so the feeds are not empty.
+
+INSERT INTO notifications (user_id, type, title, body, link, is_read, read_at, created_at)
+SELECT @rp, 'rental', 'New rental request',
+       CONCAT(r.rental_ref, ': Perera Builders (Pvt) Ltd wants to rent ', e.title, '.'),
+       CONCAT('../Rental Requests/index.html?rental=', r.rental_id),
+       r.status <> 'requested', IF(r.status <> 'requested', r.created_at, NULL), r.created_at
+  FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @cust;
+
+INSERT INTO notifications (user_id, type, title, body, link, created_at)
+SELECT IF(r.status = 'cancelled', @rp, @cust), 'rental', CONCAT('Request ', r.status),
+       CONCAT(r.rental_ref, ' for ', e.title, ': ', COALESCE(r.reject_reason, r.cancel_reason, 'no response by the deadline'), '.'),
+       CONCAT(IF(r.status = 'cancelled', '../Rental Requests', '../Rental History'), '/index.html?rental=', r.rental_id),
+       COALESCE(r.rejected_at, r.cancelled_at, r.expired_at)
+  FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.customer_id = @cust AND r.status <> 'requested';
+
+-- ----------------------------------------------------------------------
+-- 9. Four rentals further on, to try an extension or a return without going
+--    through all the steps before it:
+--      active    due back today: choose how to return it
+--      active    five days to go: ask for an extension or an early return
+--      returned  with a damage claim to accept or dispute
+--      closed    no damage, the deposit released
+--    There are no photos (files are not part of a dump) and no return code yet
+--    (it is encrypted with your own key when the customer chooses).
+
+SET @paid_from = (SELECT COALESCE(MAX(rental_id), 0) FROM rentals);
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, delivery_address, delivery_district,
+                     onsite_contact_name, onsite_contact_phone, daily_rate_lkr, rental_fee_lkr, delivery_fee_lkr,
+                     deposit_lkr, total_lkr, status)
+SELECT @cust, equipment_id, 1, CURDATE() - INTERVAL 5 DAY, CURDATE(), 'platform_delivery',
+       'No. 42, Temple Road, Maharagama', 'Colombo', 'Nimal Perera', '+94709000005',
+       7500.00, 37500.00, 15000.00, 20000.00, 72500.00, 'active'
+  FROM equipment WHERE owner_id = @rp AND title = 'Genie GS-1930 Scissor Lift (19 ft)';
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, onsite_contact_name,
+                     onsite_contact_phone, daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status)
+SELECT @cust, equipment_id, 1, CURDATE() - INTERVAL 3 DAY, CURDATE() + INTERVAL 5 DAY, 'self_pickup', 'Nimal Perera',
+       '+94709000005', 28000.00, 224000.00, 50000.00, 274000.00, 'active'
+  FROM equipment WHERE owner_id = @rp AND title = 'CAT 320 Hydraulic Excavator';
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, return_logistics, onsite_contact_name,
+                     onsite_contact_phone, daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status)
+SELECT @cust, equipment_id, 1, CURDATE() - INTERVAL 9 DAY, CURDATE() - INTERVAL 2 DAY, 'self_pickup', 'self_return', 'Nimal Perera',
+       '+94709000005', 18000.00, 126000.00, 30000.00, 156000.00, 'returned'
+  FROM equipment WHERE owner_id = @rp AND title = 'Perkins 100 kVA Diesel Generator';
+
+INSERT INTO rentals (customer_id, equipment_id, units, start_date, end_date, logistics, return_logistics, onsite_contact_name,
+                     onsite_contact_phone, daily_rate_lkr, rental_fee_lkr, deposit_lkr, total_lkr, status)
+SELECT @cust, equipment_id, 1, CURDATE() - INTERVAL 30 DAY, CURDATE() - INTERVAL 25 DAY, 'self_pickup', 'self_return', 'Nimal Perera',
+       '+94709000005', 12000.00, 60000.00, 25000.00, 85000.00, 'closed'
+  FROM equipment WHERE owner_id = @rp AND title = 'Bobcat S650 Skid-Steer Loader';
+
+UPDATE rentals
+   SET rental_ref          = CONCAT('RQ-', LPAD(rental_id, 6, '0')),
+       created_at          = TIMESTAMP(start_date - INTERVAL 6 DAY, '09:00:00'),
+       respond_by          = TIMESTAMP(start_date - INTERVAL 5 DAY, '23:59:59'),
+       accepted_at         = TIMESTAMP(start_date - INTERVAL 6 DAY, '15:00:00'),
+       pay_by              = TIMESTAMP(start_date - INTERVAL 5 DAY, '23:59:59'),
+       agreement_signed_at = TIMESTAMP(start_date - INTERVAL 5 DAY, '10:00:00'),
+       paid_at             = TIMESTAMP(start_date - INTERVAL 5 DAY, '10:15:00'),
+       active_at           = TIMESTAMP(start_date - INTERVAL 1 DAY, '11:00:00'),
+       returned_at         = IF(status = 'active', NULL, TIMESTAMP(end_date, '10:00:00')),
+       closed_at           = IF(status = 'closed', TIMESTAMP(end_date, '14:00:00'), NULL)
+ WHERE rental_id > @paid_from AND customer_id = @cust;
+
+INSERT INTO rental_status_log (rental_id, from_status, to_status, changed_by, note, created_at)
+SELECT * FROM (
+    SELECT rental_id, NULL AS from_status, 'requested' AS to_status, @cust AS changed_by, NULL AS note, created_at AS at FROM rentals
+    UNION ALL SELECT rental_id, 'requested', 'accepted', @rp, NULL, accepted_at FROM rentals
+    UNION ALL SELECT rental_id, 'accepted', 'agreement_signed', @cust, NULL, agreement_signed_at FROM rentals
+    UNION ALL SELECT rental_id, 'agreement_signed', 'paid', NULL, NULL, paid_at FROM rentals
+    UNION ALL SELECT rental_id, 'paid', 'active', IF(logistics = 'self_pickup', @rp, @dp), NULL, active_at FROM rentals
+    UNION ALL SELECT rental_id, 'active', 'returned', @rp, NULL, returned_at FROM rentals
+    UNION ALL SELECT rental_id, 'returned', 'closed', @rp, 'No new damage', closed_at FROM rentals
+) AS steps
+ WHERE rental_id > @paid_from AND at IS NOT NULL
+ ORDER BY rental_id, at;
+
+-- Not the real template (AgreementService writes that), but signed and intact.
+INSERT INTO rental_agreements (rental_id, template_version, body, body_sha256, status, signed_at, signed_by, signed_ip, created_at)
+SELECT rental_id, 'demo', body, SHA2(body, 256), 'signed', agreement_signed_at, @cust, '127.0.0.1', accepted_at
+  FROM (SELECT r.*, CONCAT('EQUIPMENT RENTAL AGREEMENT (DEMO DATA)\nReference: ', r.rental_ref,
+                           '\n\nLanka Earthmovers rents ', e.title, ' to Perera Builders (Pvt) Ltd from ',
+                           r.start_date, ' to ', r.end_date, '.') AS body
+          FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
+         WHERE r.rental_id > @paid_from AND r.customer_id = @cust) AS signed;
+
+INSERT INTO payments (purpose, rental_id, payer_id, payee_id, base_amount_lkr, delivery_fee_lkr, deposit_lkr, amount_lkr,
+                      commission_pct, commission_lkr, payee_earning_lkr, status, payhere_payment_id, payhere_method,
+                      payhere_status_code, paid_at, created_at)
+SELECT 'rental', rental_id, @cust, @rp, rental_fee_lkr, delivery_fee_lkr, deposit_lkr, total_lkr,
+       8.00, ROUND(rental_fee_lkr * 0.08, 2), rental_fee_lkr - ROUND(rental_fee_lkr * 0.08, 2), 'paid',
+       CONCAT('DEMO-', rental_id), 'VISA', 2, paid_at, paid_at
+  FROM rentals WHERE rental_id > @paid_from AND customer_id = @cust;
+UPDATE payments SET order_id = CONCAT('PAY-', LPAD(payment_id, 6, '0')) WHERE payer_id = @cust AND order_id IS NULL;
+
+INSERT INTO invoices (payment_id, audience, issued_to, total_lkr, issued_at)
+SELECT payment_id, 'payer', payer_id, amount_lkr, paid_at FROM payments WHERE payer_id = @cust
+UNION ALL
+SELECT payment_id, 'payee', payee_id, payee_earning_lkr, paid_at FROM payments WHERE payer_id = @cust;
+UPDATE invoices SET invoice_no = CONCAT('INV-', LPAD(invoice_id, 6, '0'))
+ WHERE issued_to IN (@cust, @rp) AND invoice_no IS NULL;
+
+INSERT INTO deposit_ledger (rental_id, payment_id, entry_type, amount_lkr, created_at)
+SELECT rental_id, payment_id, 'hold', deposit_lkr, paid_at FROM payments WHERE payer_id = @cust;
+INSERT INTO deposit_ledger (rental_id, entry_type, amount_lkr, recipient_id, note, created_at)
+SELECT rental_id, 'release', deposit_lkr, @cust, 'No new damage after the return', closed_at
+  FROM rentals WHERE rental_id > @paid_from AND customer_id = @cust AND status = 'closed';
+
+-- The trip that brought the active one to the customer.
+INSERT INTO deliveries (rental_id, trip_type, area_id, pickup_address, pickup_district, dropoff_address, dropoff_district,
+                        contact_name, contact_phone, scheduled_at, scheduled_end_at, vehicle_id, delivery_personnel_id,
+                        assigned_by, status, assigned_at, picked_up_at, in_transit_at, delivered_at, created_at)
+SELECT r.rental_id, 'outbound', @area, e.address, e.district, r.delivery_address, r.delivery_district,
+       r.onsite_contact_name, r.onsite_contact_phone, TIMESTAMP(DATE(r.active_at), '08:00:00'),
+       TIMESTAMP(DATE(r.active_at), '12:00:00'), @vehicle, @dp, @am, 'delivered', r.paid_at + INTERVAL 1 HOUR,
+       r.active_at - INTERVAL 2 HOUR, r.active_at - INTERVAL 1 HOUR, r.active_at, r.paid_at
+  FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.rental_id > @paid_from AND r.customer_id = @cust AND r.logistics = 'platform_delivery';
+UPDATE deliveries SET delivery_ref = CONCAT('DL-', LPAD(delivery_id, 6, '0')) WHERE delivery_personnel_id = @dp;
+INSERT INTO delivery_status_log (delivery_id, from_status, to_status, changed_by, created_at)
+SELECT * FROM (
+    SELECT delivery_id, NULL AS from_status, 'pending' AS to_status, NULL AS changed_by, created_at AS at FROM deliveries WHERE delivery_personnel_id = @dp
+    UNION ALL SELECT delivery_id, 'pending', 'assigned', @am, assigned_at FROM deliveries WHERE delivery_personnel_id = @dp
+    UNION ALL SELECT delivery_id, 'assigned', 'picked_up', @dp, picked_up_at FROM deliveries WHERE delivery_personnel_id = @dp
+    UNION ALL SELECT delivery_id, 'picked_up', 'in_transit', @dp, in_transit_at FROM deliveries WHERE delivery_personnel_id = @dp
+    UNION ALL SELECT delivery_id, 'in_transit', 'delivered', @dp, delivered_at FROM deliveries WHERE delivery_personnel_id = @dp
+) AS steps
+ ORDER BY at;
+
+INSERT INTO inspections (rental_id, inspection_type, inspected_by, checklist, damage_noted, notes, acknowledged_at, created_at)
+SELECT rental_id, 'pre_handover', @rp,
+       '[{"item":"Body and paint","ok":false,"note":"Light scratches on the left side"},{"item":"Engine and fluids","ok":true,"note":""},{"item":"Controls and safety devices","ok":true,"note":""}]',
+       1, 'Handed over clean.', active_at - INTERVAL 3 HOUR, active_at - INTERVAL 5 HOUR
+  FROM rentals WHERE rental_id > @paid_from AND customer_id = @cust;
+INSERT INTO inspections (rental_id, inspection_type, inspected_by, checklist, damage_noted, notes, created_at)
+SELECT rental_id, 'post_return', @rp,
+       IF(status = 'closed',
+          '[{"item":"Body and paint","ok":true,"note":"Same scratches as before"},{"item":"Engine and fluids","ok":true,"note":""},{"item":"Controls and safety devices","ok":true,"note":""}]',
+          '[{"item":"Body and paint","ok":true,"note":"Same scratches as before"},{"item":"Engine and fluids","ok":true,"note":""},{"item":"Controls and safety devices","ok":false,"note":"Control panel cover is cracked"}]'),
+       status <> 'closed', NULL, returned_at + INTERVAL 3 HOUR
+  FROM rentals WHERE rental_id > @paid_from AND customer_id = @cust AND status IN ('returned', 'closed');
+
+INSERT INTO damage_claims (rental_id, description, estimated_cost_lkr, created_at)
+SELECT rental_id, 'The cover of the control panel is cracked and has to be replaced.', 18500.00, returned_at + INTERVAL 3 HOUR
+  FROM rentals WHERE rental_id > @paid_from AND customer_id = @cust AND status = 'returned';
+
+INSERT INTO notifications (user_id, type, title, body, link, created_at)
+SELECT @cust, 'rental',
+       CASE r.status WHEN 'active' THEN 'Rental started' WHEN 'returned' THEN 'Damage claim: please answer' ELSE 'Rental completed' END,
+       CONCAT(r.rental_ref, ': ', CASE r.status
+           WHEN 'active'   THEN CONCAT('you have received ', e.title, '. Choose how you return it.')
+           WHEN 'returned' THEN CONCAT('Lanka Earthmovers found damage on ', e.title, ' and estimates LKR 18,500.00 to repair it.')
+           ELSE CONCAT('no new damage was found on ', e.title, '. Your deposit of LKR 25,000.00 is released to you.') END),
+       CONCAT('../Return/index.html?rental=', r.rental_id),
+       COALESCE(r.closed_at, r.returned_at + INTERVAL 3 HOUR, r.active_at)
+  FROM rentals r JOIN equipment e ON e.equipment_id = r.equipment_id
+ WHERE r.rental_id > @paid_from AND r.customer_id = @cust;
+
+-- ----------------------------------------------------------------------
+-- 10. A finished job, and what three people said about the demo customer. The
+--     customer has not rated anybody yet: that is there to try.
+
+INSERT INTO jobs (customer_id, title, equipment, description, district, site, start_date, end_date, budget_lkr, status,
+                  hired_worker_id, published_at, hired_at, completed_at, created_at) VALUES
+    (@cust, 'Excavator operator for drainage trench', 'CAT 320 Hydraulic Excavator', '120 m of trench, 1.5 m deep. Soil stays on site.',
+     'Colombo', 'Maharagama, Temple Road', CURDATE() - INTERVAL 12 DAY, CURDATE() - INTERVAL 10 DAY, 45000.00, 'completed',
+     @fw, NOW() - INTERVAL 18 DAY, NOW() - INTERVAL 16 DAY, NOW() - INTERVAL 9 DAY, NOW() - INTERVAL 18 DAY);
+SET @job = LAST_INSERT_ID();
+INSERT INTO job_bids (job_id, worker_id, bid_amount_lkr, message, status, submitted_at) VALUES
+    (@job, @fw, 45000.00, 'I have done many trenches like this and can start on the first day.', 'won', NOW() - INTERVAL 17 DAY);
+
+INSERT INTO reviews (reviewer_id, reviewee_id, context, rental_id, rating, comment, created_at)
+SELECT @rp, @cust, 'rental', rental_id, 5, 'Returned on time and clean. Happy to rent to them again.', closed_at + INTERVAL 1 HOUR
+  FROM rentals WHERE rental_id > @paid_from AND customer_id = @cust AND status = 'closed';
+INSERT INTO reviews (reviewer_id, reviewee_id, context, job_id, rating, comment, created_at) VALUES
+    (@fw, @cust, 'job', @job, 4, 'Clear instructions and a safe site. The fuel came a little late.', NOW() - INTERVAL 8 DAY);
+INSERT INTO reviews (reviewer_id, reviewee_id, context, delivery_id, rating, comment, created_at)
+SELECT @dp, @cust, 'delivery', delivery_id, 5, 'Gate was open and somebody was there to unload.', delivered_at + INTERVAL 1 HOUR
+  FROM deliveries WHERE delivery_personnel_id = @dp AND status = 'delivered';
+UPDATE customers
+   SET renting_party_avg_rating = 5.00, renting_party_rating_count = 1,
+       freelancer_avg_rating = 4.00, freelancer_rating_count = 1,
+       delivery_avg_rating = 5.00, delivery_rating_count = 1
+ WHERE user_id = @cust;

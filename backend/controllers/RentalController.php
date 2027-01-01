@@ -13,7 +13,9 @@ require_once __DIR__ . '/../models/EquipmentModel.php';
 require_once __DIR__ . '/../models/RentalModel.php';
 require_once __DIR__ . '/../services/AvailabilityService.php';
 require_once __DIR__ . '/../services/PricingService.php';
+require_once __DIR__ . '/../services/RentalChangeService.php';
 require_once __DIR__ . '/../services/RentalService.php';
+require_once __DIR__ . '/../services/ReturnService.php';
 require_once __DIR__ . '/RentingPartyEquipmentController.php';
 
 final class RentalController
@@ -39,7 +41,7 @@ final class RentalController
     ];
 
     /** Once paid, the parties see each other's phone and the pickup address. */
-    private const PAID_STATUSES = ['paid', 'active', 'overdue', 'returned', 'closed'];
+    public const PAID_STATUSES = ['paid', 'active', 'overdue', 'returned', 'closed'];
 
     /** POST /customer/rentals/quote. Saves nothing. */
     public static function quote(array $params = []): void
@@ -85,11 +87,7 @@ final class RentalController
         $page       = ListQuery::page();
         $perPage    = ListQuery::perPage();
 
-        $byStatus = RentalModel::statusCountsForCustomer($customerId);
-        $counts   = ['all' => array_sum($byStatus)];
-        foreach (self::CUSTOMER_TABS as $name => $statuses) {
-            $counts[$name] = array_sum(array_intersect_key($byStatus, array_flip($statuses)));
-        }
+        $counts     = self::tabCounts(RentalModel::statusCountsForCustomer($customerId), self::CUSTOMER_TABS);
 
         $rows = RentalModel::pageForCustomer(
             $customerId,
@@ -108,7 +106,7 @@ final class RentalController
     public static function show(array $params = []): void
     {
         RentalService::expireOverdueDeadlines();
-        $row = self::findOr404($params);
+        $row = self::customerRentalOr404($params);
         Response::ok(self::present($row, 'customer') + ['history' => self::presentHistory((int) $row['rental_id'])]);
     }
 
@@ -132,7 +130,7 @@ final class RentalController
     public static function cancel(array $params = []): void
     {
         RentalService::expireOverdueDeadlines();
-        $row = self::findOr404($params);
+        $row = self::customerRentalOr404($params);
 
         if ($row['status'] !== 'requested') {
             Response::error(self::cannotCancel((string) $row['status']), 409);
@@ -167,6 +165,8 @@ final class RentalController
         $status      = (string) $row['status'];
         $isPaid      = in_array($status, self::PAID_STATUSES, true);
         // A hidden listing's photos are only served to its owner.
+        $isOut       = in_array($status, ReturnService::WITH_CUSTOMER, true);
+        $changes     = $forCustomer ? RentalChangeService::options($row) : [];
         $hasPhoto    = $row['cover_photo_id'] !== null && (!$forCustomer || (bool) $row['listing_is_public']);
 
         return [
@@ -207,6 +207,10 @@ final class RentalController
             'delivery_address'     => $row['delivery_address'],
             'delivery_district'    => $row['delivery_district'],
             'pickup_address'       => $isPaid && $row['logistics'] === 'self_pickup' ? $row['equipment_address'] : null,
+            // Where the equipment goes back to, once somebody has it.
+            'return_address'       => $isOut || $status === 'returned'
+                ? $row['equipment_address'] . ', ' . $row['equipment_district']
+                : null,
             'onsite_contact_name'  => $row['onsite_contact_name'],
             'onsite_contact_phone' => $row['onsite_contact_phone'],
             'notes'                => $row['notes'],
@@ -229,7 +233,65 @@ final class RentalController
                 'can_reject' => !$forCustomer && $status === 'requested',
                 'can_sign'   => $forCustomer && $status === 'accepted',
                 'can_pay'    => $forCustomer && $status === 'agreement_signed',
+                'can_acknowledge' => $forCustomer && $status === 'paid'
+                    && $row['inspected_at'] !== null && $row['acknowledged_at'] === null,
+                // The code itself has an endpoint of its own, for the customer only.
+                'can_see_code'    => $forCustomer && $status === 'paid' && $row['acknowledged_at'] !== null,
+                'can_see_return_code' => $forCustomer && $isOut && $row['return_logistics'] !== null,
+                'can_answer_claim'    => $forCustomer && $row['claim_status'] === 'submitted',
+                'can_extend'          => isset($changes[RentalChangeService::EXTENSION]),
+                'can_return_early'    => isset($changes[RentalChangeService::EARLY_RETURN]),
+                'can_answer_change'   => !$forCustomer && $row['change_status'] === 'pending',
+                'can_take_back'       => !$forCustomer && $isOut && $row['return_logistics'] === ReturnService::SELF,
+                'can_inspect_return'  => !$forCustomer && ReturnService::canInspect($row),
+                'can_inspect'         => !$forCustomer && $status === 'paid' && $row['inspected_at'] === null,
+                'can_hand_over'       => !$forCustomer && $status === 'paid'
+                    && $row['logistics'] === 'self_pickup' && $row['acknowledged_at'] !== null,
             ],
+            'return_choices'      => $forCustomer ? ReturnService::choices($row) : [],
+            'change_request'      => $row['change_request_id'] === null ? null : [
+                'change_request_id'  => (int) $row['change_request_id'],
+                'type'               => $row['change_type'],
+                'status'             => $row['change_status'],
+                'requested_end_date' => $row['change_end_date'],
+                'amount_lkr'         => (float) $row['change_amount_lkr'],
+                'pay_by'             => $row['change_pay_by'],
+                'applied_at'         => $row['change_applied_at'],
+            ],
+            'reviews'             => self::presentReviews($row, $forCustomer),
+            'condition_check'     => $row['inspected_at'] === null ? null : [
+                'recorded_at'     => $row['inspected_at'],
+                'acknowledged_at' => $row['acknowledged_at'],
+            ],
+            'delivery'            => $row['delivery_ref'] === null ? null : [
+                'delivery_ref'     => $row['delivery_ref'],
+                'status'           => $row['delivery_status'],
+                'scheduled_at'     => $row['scheduled_at'],
+                'scheduled_end_at' => $row['scheduled_end_at'],
+            ],
+            'return_delivery'     => $row['return_ref'] === null ? null : [
+                'delivery_ref'     => $row['return_ref'],
+                'status'           => $row['return_status'],
+                'scheduled_at'     => $row['return_scheduled_at'],
+                'scheduled_end_at' => $row['return_scheduled_end_at'],
+                'pickup_address'   => $row['return_pickup_address'] . ', ' . $row['return_pickup_district'],
+            ],
+            'return_check'        => $row['return_inspected_at'] === null ? null : [
+                'recorded_at'  => $row['return_inspected_at'],
+                'damage_noted' => (bool) $row['return_damage_noted'],
+            ],
+            'damage_claim'        => $row['claim_status'] === null ? null : [
+                'status'             => $row['claim_status'],
+                'estimated_cost_lkr' => (float) $row['estimated_cost_lkr'],
+                'awarded_lkr'        => $row['awarded_lkr'] === null ? null : (float) $row['awarded_lkr'],
+            ],
+            'deposit'             => [
+                'released_lkr' => (float) $row['deposit_released_lkr'],
+                'captured_lkr' => (float) $row['deposit_captured_lkr'],
+            ],
+            'invoice_id'          => $forCustomer && $row['payer_invoice_id'] !== null
+                ? (int) $row['payer_invoice_id']
+                : null,
             'created_at'          => $row['created_at'],
             'accepted_at'         => $row['accepted_at'],
             'agreement_signed_at' => $row['agreement_signed_at'],
@@ -244,6 +306,39 @@ final class RentalController
         ];
     }
 
+    /**
+     * Who the viewer can rate for this rental, and the rating once they have
+     * (null before). Only work that is finished is in it: ReviewService decides
+     * the same way.
+     *
+     * @return array<int,array{context:string,item_id:int,role:string,name:string,rating:?int}>
+     */
+    private static function presentReviews(array $row, bool $forCustomer): array
+    {
+        $reviews = [];
+        $add     = static function (string $context, $itemId, string $role, $name, $rating) use (&$reviews): void {
+            $reviews[] = [
+                'context' => $context,
+                'item_id' => (int) $itemId,
+                'role'    => $role,
+                'name'    => (string) $name,
+                'rating'  => $rating === null ? null : (int) $rating,
+            ];
+        };
+        if ($row['status'] === 'closed') {
+            $forCustomer
+                ? $add('rental', $row['rental_id'], 'renting_party', $row['business_name'], $row['customer_gave_rental'])
+                : $add('rental', $row['rental_id'], 'customer', $row['company_name'] ?? $row['customer_name'], $row['owner_gave_rental']);
+        }
+        if ($forCustomer && $row['delivery_status'] === 'delivered') {
+            $add('delivery', $row['delivery_id'], 'delivery_personnel', $row['delivery_person_name'], $row['customer_gave_delivery']);
+        }
+        if ($forCustomer && $row['return_status'] === 'delivered') {
+            $add('delivery', $row['return_id'], 'delivery_personnel', $row['return_person_name'], $row['customer_gave_return']);
+        }
+        return $reviews;
+    }
+
     /** The status log as the pages show it: a role, never a user id. @return array<int,array<string,mixed>> */
     public static function presentHistory(int $rentalId): array
     {
@@ -254,6 +349,22 @@ final class RentalController
             'note'        => $row['note'],
             'at'          => $row['created_at'],
         ], RentalModel::history($rentalId));
+    }
+
+    /**
+     * How many rentals each tab shows, plus 'all'.
+     *
+     * @param array<string,int>      $byStatus
+     * @param array<string,string[]> $tabs
+     * @return array<string,int>
+     */
+    public static function tabCounts(array $byStatus, array $tabs): array
+    {
+        $counts = ['all' => array_sum($byStatus)];
+        foreach ($tabs as $tab => $statuses) {
+            $counts[$tab] = array_sum(array_intersect_key($byStatus, array_flip($statuses)));
+        }
+        return $counts;
     }
 
     /** @param array<string,string[]> $tabs */
@@ -371,19 +482,8 @@ final class RentalController
         $logistics = self::str($in, 'logistics');
         $units     = filter_var($in['units'] ?? null, FILTER_VALIDATE_INT);
         $quantity  = (int) $listing['quantity'];
-        $earliest  = RentalService::earliestStart();
+        $errors   += self::checkDates($start, $end);
 
-        if ($m = Validator::date($start, 'Start date')) {
-            $errors['start_date'] = $m;
-        } elseif ($start < $earliest) {
-            $errors['start_date'] = 'The earliest start date is '
-                . (new DateTimeImmutable($earliest))->format('j M Y') . '.';
-        }
-        if ($m = Validator::date($end, 'End date')) {
-            $errors['end_date'] = $m;
-        } elseif (!isset($errors['start_date']) && $end <= $start) {
-            $errors['end_date'] = 'The end date must be after the start date.';
-        }
         if ($units === false || $units < 1 || $units > $quantity) {
             $errors['units'] = $quantity === 1
                 ? 'Only 1 unit of this equipment can be rented.'
@@ -435,7 +535,7 @@ final class RentalController
      *
      * @return array<string,mixed>
      */
-    private static function findOr404(array $params): array
+    public static function customerRentalOr404(array $params): array
     {
         $id  = filter_var($params['id'] ?? null, FILTER_VALIDATE_INT);
         $row = ($id === false || $id < 1)
@@ -447,7 +547,26 @@ final class RentalController
         return $row;
     }
 
-    private static function checkDistrict(string $district): ?string
+    /** What is wrong with the dates of a rental, by field. @return array<string,string> */
+    public static function checkDates(string $start, string $end): array
+    {
+        $errors   = [];
+        $earliest = RentalService::earliestStart();
+        if ($m = Validator::date($start, 'Start date')) {
+            $errors['start_date'] = $m;
+        } elseif ($start < $earliest) {
+            $errors['start_date'] = 'The earliest start date is '
+                . (new DateTimeImmutable($earliest))->format('j M Y') . '.';
+        }
+        if ($m = Validator::date($end, 'End date')) {
+            $errors['end_date'] = $m;
+        } elseif (!isset($errors['start_date']) && $end <= $start) {
+            $errors['end_date'] = 'The end date must be after the start date.';
+        }
+        return $errors;
+    }
+
+    public static function checkDistrict(string $district): ?string
     {
         return Validator::oneOf($district, RentingPartyEquipmentController::DISTRICTS, 'district');
     }

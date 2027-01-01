@@ -95,6 +95,16 @@ final class JobBidModel
         return $stmt->rowCount() === 1;
     }
 
+    /** Who placed the undecided bids on a job. @return int[] */
+    public static function undecidedWorkers(int $jobId): array
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT worker_id FROM job_bids WHERE job_id = :job_id AND status IN ' . self::UNDECIDED
+        );
+        $stmt->execute([':job_id' => $jobId]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
     /** Every undecided bid on the job except $keepBidId (0 = all of them) loses. */
     public static function markLost(int $jobId, int $keepBidId = 0): void
     {

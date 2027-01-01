@@ -7,8 +7,8 @@
      GET /freelancer/dashboard for the remaining tiles, the earnings chart, the
        latest offers and the activity feed. The offer and bid figures there are
        real (they come from the jobs/job_bids tables, same as the Job Offers
-       page); active jobs, earnings and the activity feed are still placeholder
-       until those tables exist
+       page) and so is the activity feed (the newest notifications); active jobs
+       and earnings are still placeholder until those tables exist
 
    Changing the availability select saves immediately with
    PUT /freelancer/availability, which writes freelance_workers.availability_status.

@@ -90,7 +90,8 @@ backend/
 │   └── index.php      front controller: the only entry point for the browser
 ├── config/
 │   ├── db_config.php  database settings and getDbConnection()
-│   ├── app_config.php the site's own address, for links in emails
+│   ├── app_config.php the site's own address, for links in emails and PayHere
+│   ├── payhere_config.php  PayHere merchant id and secret — git ignored, copy the .example file
 │   └── app_key.php    encryption key, generated on first use — git ignored, never committed
 ├── core/              small hand-written framework, built once and reused everywhere
 │   ├── Router.php     matches method + URL to a controller method and runs the role check
@@ -139,7 +140,7 @@ NotificationService::notify($customerId, 'rental', 'Request accepted',
     '../Rental History/index.html?rental=42');   // a page of the reader's own role, or null
 ```
 
-It stores a row in `notifications`. The Notifications pages still show placeholder data until Week 3, when email is added behind the same call.
+It stores a row in `notifications`, which the reader sees on their Notifications page and in the badges, and emails them the same message. If the transaction rolls back, neither happens. `NotificationService::notifyAdmins()` does the same for every active admin. A new `type` also needs a label and an icon in `TYPES` in `frontend/shared/notifications.js`.
 
 ### Accounts and access
 
@@ -184,8 +185,8 @@ The database is built step by step from numbered migration files in `schema/`, n
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
-- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in.
-- **Current:** `001`–`058`. `041`–`058` add areas, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads. `063_drop_equipment_on_rent_status.sql` makes listings that were marked On Rent by hand bookable again.
+- **Current:** `001`–`063`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -197,21 +198,132 @@ mysql -u root -p equipify < 001_create_users.sql
 
 …and so on for each file in order. In phpMyAdmin, select the `equipify` database and **Import** each file in order.
 
-### Password reset emails
+### Emails
 
-Nothing in the project sends email yet. `backend/core/Mailer.php` is a mock
-transport that writes each message to `backend/storage/mail/` as a plain
-`.eml` text file instead, so on localhost you read the reset link off disk:
+Every notification is also emailed, and so are password reset links and the
+6-digit codes that sign a rental agreement. `backend/core/Mailer.php` sends them
+after the response has gone out, so no page waits for the mail server.
+
+**By default nothing is really sent.** Each message is written to
+`backend/storage/mail/` as an `.eml` text file, so on localhost you read a reset
+link or a signing code off disk. To see the latest signing code:
 
 ```bash
-cat "$(ls -t backend/storage/mail/*.eml | head -1)"
+grep -hA3 "Use this code" $(ls -t backend/storage/mail/*.eml) | head -3
 ```
 
-The same line is also logged, so it appears in the terminal running the dev
-server. That folder is blocked over HTTP and gitignored — the files hold live
-reset links. The address in the link comes from `backend/config/app_config.php`,
-never from the request. Swapping in a real transport means rewriting `Mailer::send()` and
-nothing else.
+That folder is blocked over HTTP and git-ignored, because the files hold live
+links and codes.
+
+**To send real email with XAMPP:**
+
+1. Copy `backend/config/mail_config.example.php` to `mail_config.php` in the same
+   folder (git-ignored) and put in the address you send from.
+2. Put the mail account in `C:/xampp/sendmail/sendmail.ini`. The example file
+   lists the lines for Gmail, which needs an app password.
+
+A message that cannot be sent is written to the folder instead, and the reason
+is in the PHP error log and `C:/xampp/sendmail/error.log`. Messages to the demo
+accounts (`@equipify.test`) always go to the folder: that address has no mailbox.
+
+Links in emails use the address in `backend/config/app_config.php`, never the
+request.
+
+### Payments
+
+Customers pay on PayHere's sandbox page. Copy
+`backend/config/payhere_config.example.php` to `payhere_config.php` (git-ignored)
+and put in your sandbox merchant id and secret. Without it nobody can pay.
+
+PayHere cannot reach `localhost` to confirm a payment, so after paying, confirm
+the order by hand. The Payment page shows the order id:
+
+```bash
+php backend/tools/simulate_notify.php PAY-000001 124000.00
+```
+
+That call marks the rental paid, holds the deposit, writes both invoices, creates
+the delivery request and tells everybody. See
+[payhere-integration.md](docs/payhere-integration.md).
+
+### Areas and deliveries
+
+An admin groups districts into areas and gives each manager an area, on the
+Area Managers page. When a platform-delivery rental is paid,
+`DeliveryService::createFromRental()` creates the delivery request in the area
+that covers the pickup district. If no area does, the admins are told and the
+request waits until one is given that district.
+
+The area manager then picks a vehicle, a delivery person and a time window on the
+Delivery Assignments page. The delivery person moves the trip on from their
+Dashboard: picked up, in transit, then delivered or failed. A trip that is over moves
+to their Delivery History, which can be searched and filtered by dates.
+
+### Availability
+
+A renting party only sets a listing to Available or Maintenance. Whether it is on rent
+is worked out from its rentals by `AvailabilityService`, the one place that knows the
+rule ([availability-rules.md](docs/availability-rules.md)). On the Browsing page,
+customers can choose a start and an end date to see only what is free for all of them;
+"Available now" means free today.
+
+### Handover
+
+A paid rental becomes active in three steps:
+
+1. The renting party records the condition of the equipment, with photos (Rental
+   Requests → Record Condition).
+2. The customer confirms it (Rental History → Confirm Condition) and gets a
+   6-digit handover code, on the rental card and by email.
+3. The delivery person types that code in to complete the delivery. For a self
+   pickup, the renting party does it on the same page as step 1.
+
+**This needs PHP's `sodium` extension**, as freelancer payout methods do: both are
+stored encrypted. XAMPP ships it switched off. Remove the `;` in front of
+`extension=sodium` in `C:/xampp/php/php.ini` and restart Apache. Without it,
+confirming a condition check answers "Something went wrong".
+
+### Return
+
+1. The customer chooses how the equipment goes back (Rental History → Arrange
+   Return) and gets a 6-digit return code. If Equipify collects it, the area manager
+   plans the return trip like any delivery.
+2. Whoever takes it from the customer types the code in: the delivery person on
+   their Dashboard, or the renting party. The rental is then returned.
+3. The renting party inspects it. With no new damage the deposit is released and the
+   rental closes. Otherwise they raise a damage claim, which the customer accepts or
+   disputes on the same Return page, and an admin settles.
+
+The renting party does both from Rental Requests (Enter Return Code, then Inspect
+Return), and the admin settles on Damage Mediation, which closes the rental. To do
+the renting party's part in one go while testing, once the customer has chosen:
+
+```bash
+php -d extension=sodium backend/tools/simulate_return.php RQ-000042                # no damage
+php -d extension=sodium backend/tools/simulate_return.php RQ-000042 damage 35000   # a claim
+```
+
+### Extensions and early returns
+
+While a rental is active, the customer can ask for another end date (Rental History
+→ Extend or End Early, or Extend on their Profile). The renting party answers:
+
+- **Extension:** the customer then pays the extra days by the end of the next day,
+  through PayHere like a rental. Only then does the end date move. Until that
+  deadline the extra days are held for them.
+- **Early return:** the end date moves at once, and the admins are told what to
+  refund. The sandbox moves no money back.
+
+They answer on Rental Requests, with the calendar button on the rental or from the
+notification. If nobody answers before the day it is about, the request expires and
+the end date stays as it was.
+
+### Ratings
+
+Both sides of finished work can rate each other once, with 1 to 5 stars: a closed
+rental, a completed job, a delivered trip. The button is on the card of the rental,
+job or delivery (for a delivery person, in their Delivery History). Every rating updates the average on the other person's profile.
+See [the contract](docs/rental-api-contract.md), B.8.
 
 ### Demo data
 
@@ -234,7 +346,7 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-The demo customer also has two saved listings and four rental requests: waiting, rejected, cancelled and expired.
+The demo customer also has two saved listings, a completed job and eight rentals: four requests (waiting, rejected, cancelled and expired), one that is due back today, one with five days to go (to try an extension), one returned with a damage claim to answer, and one completed. Three people have rated them, and they have not rated anybody yet. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to.
 
 Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 

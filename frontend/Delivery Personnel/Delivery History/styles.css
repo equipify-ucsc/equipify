@@ -1,0 +1,36 @@
+/* ==========================================================================
+   Equipify — Delivery Personnel / Delivery History
+   The cards, tabs and search controls are the Dashboard's
+   (../Dashboard/styles.css, loaded first). Only what is new here is below.
+   ========================================================================== */
+
+.history-tools {
+  margin-bottom: var(--space-lg);
+}
+.history-trip {
+  min-width: 130px;
+}
+.history-date {
+  min-width: 0;
+}
+
+/* ---------- When it got to each step ---------- */
+.history-steps {
+  list-style: none;
+  margin: 0 0 var(--space-md);
+  padding: 0;
+  font-size: 13px;
+}
+.history-steps li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-surface-variant);
+  color: var(--color-on-surface-variant);
+}
+.history-steps li:last-child {
+  border-bottom: none;
+  color: var(--color-on-surface);
+  font-weight: 600;
+}

@@ -61,11 +61,44 @@ final class DeliveryPersonnelModel
         return $stmt->fetchAll();
     }
 
+    /**
+     * Holds the row until the transaction ends, so two assignments cannot both
+     * take the person.
+     */
+    public static function lock(int $userId): void
+    {
+        getDbConnection()->prepare('SELECT user_id FROM delivery_personnel WHERE user_id = ? FOR UPDATE')
+            ->execute([$userId]);
+    }
+
+    /** @param array{bio:?string,years_experience:?int,vehicle_type:?string} $d */
+    public static function updateDetails(int $userId, array $d): void
+    {
+        $stmt = getDbConnection()->prepare(
+            'UPDATE delivery_personnel
+                SET bio = :bio, years_experience = :years_experience, vehicle_type = :vehicle_type
+              WHERE user_id = :id'
+        );
+        $stmt->execute([
+            ':bio'              => $d['bio'],
+            ':years_experience' => $d['years_experience'],
+            ':vehicle_type'     => $d['vehicle_type'],
+            ':id'               => $userId,
+        ]);
+    }
+
+    public static function setRating(int $userId, string $average, int $count): void
+    {
+        getDbConnection()->prepare('UPDATE delivery_personnel SET avg_rating = ?, rating_count = ? WHERE user_id = ?')
+            ->execute([$average, $count, $userId]);
+    }
+
     /** The subtype row for a profile page (the `users` part comes from UserModel::findAccount). */
     public static function findDetails(int $userId): ?array
     {
         $stmt = getDbConnection()->prepare(
-            'SELECT driving_license_no, license_class, license_expiry, availability_status
+            'SELECT driving_license_no, license_class, license_expiry, availability_status,
+                    bio, years_experience, vehicle_type, avg_rating, rating_count
                FROM delivery_personnel WHERE user_id = :id LIMIT 1'
         );
         $stmt->execute([':id' => $userId]);

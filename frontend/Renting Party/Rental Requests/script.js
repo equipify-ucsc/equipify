@@ -1,103 +1,40 @@
 /* ==========================================================================
    Equipify — Renting Party Rental Requests
    Incoming rental requests with their response / payment deadlines, the
-   status filter, and the details / accept / reject dialogs. Vanilla JS, no
-   dependencies. Mobile navigation drawer behavior lives in
-   ../../shared/script.js; deadline rules in ../../shared/rental-timing.js.
+   status filter, and the details / accept / reject dialogs. A customer who
+   wants another end date for a running rental is answered here too. Vanilla JS.
+   Mobile navigation drawer behavior lives in ../../shared/script.js; deadline
+   helpers in ../../shared/rental-timing.js.
 
-   UI only for now: REQUESTS is mock data and accepting or rejecting only
-   changes the page. The rentals module will load the list and
-   PATCH /rentals/{id}/accept | /reject; the server decides the deadlines.
+   GET  /renting-party/rentals?status=       the table and its counts
+   GET  /renting-party/rentals/{id}          one request (?rental= in the URL)
+   POST /renting-party/rentals/{id}/accept
+   POST /renting-party/rentals/{id}/reject   {reason, message}
+   GET  /renting-party/rentals/{id}/change-requests
+   POST /renting-party/rentals/{id}/change-requests/{id}/approve  {note}
+   POST /renting-party/rentals/{id}/change-requests/{id}/reject   {note}
+   The server sorts requests into filters, says why one ended and which actions
+   are allowed; this page only draws that.
    ========================================================================== */
 
 (function () {
   'use strict';
 
   var Timing = window.EquipifyRentalTiming;
-  var MINUTE_MS = 60 * 1000;
-  var now = Date.now();
 
-  function minutesAgo(minutes) {
-    return new Date(now - minutes * MINUTE_MS);
-  }
-
-  /* ---------------- Mock requests ----------------
-     status: response | payment | confirmed | rejected | expired
-     deadline: end of the day after the request (response) or after
-     acceptance (payment), via Timing.deadlineFrom. */
-
-  var REQUESTS = [
-    {
-      ref: 'RQ-2045', company: 'Summit Build Co.', contact: 'Sarah Jenkins',
-      equipment: 'Excavator CAT 320', equipmentId: 'EQ-4092',
-      start: '2026-10-04', end: '2026-10-11', units: 1, dailyRate: 28000, deposit: 50000,
-      logistics: 'delivery', place: 'Kaduwela, Colombo',
-      siteContact: 'Sarah Jenkins · 077 123 4567',
-      notes: 'Foundation excavation for a 3-storey building. Site access is through the north gate.',
-      status: 'response', deadline: Timing.deadlineFrom(minutesAgo(300), Timing.RESPONSE_DAYS)
-    },
-    {
-      ref: 'RQ-2044', company: 'Metro Roads (Pvt) Ltd', contact: 'Mahesh Rodrigo',
-      equipment: 'Asphalt Paver Volvo P6820', equipmentId: 'EQ-1120',
-      start: '2026-10-02', end: '2026-10-05', units: 1, dailyRate: 95000, deposit: 100000,
-      logistics: 'self', place: 'Collected from your yard',
-      siteContact: 'Ruwan Fernando · 071 555 0192',
-      notes: 'Resurfacing a 400 m access road. Our own low-bed truck will collect it.',
-      status: 'response', deadline: Timing.deadlineFrom(minutesAgo(1320), Timing.RESPONSE_DAYS)
-    },
-    {
-      ref: 'RQ-2041', company: 'Kandy Builders', contact: 'Nimal Perera',
-      equipment: 'Bobcat S650 Skid-Steer', equipmentId: 'EQ-2210',
-      start: '2026-10-03', end: '2026-10-10', units: 1, dailyRate: 12000, deposit: 25000,
-      logistics: 'delivery', place: 'Maharagama, Colombo',
-      siteContact: 'Nimal Perera · 076 845 2210',
-      notes: '',
-      status: 'payment', deadline: Timing.deadlineFrom(minutesAgo(120), Timing.PAYMENT_DAYS)
-    },
-    {
-      ref: 'RQ-2036', company: 'Apex Builders', contact: 'Janaka Bandara',
-      equipment: 'Scissor Lift 19ft', equipmentId: 'EQ-3301',
-      start: '2026-09-28', end: '2026-10-02', units: 2, dailyRate: 7500, deposit: 20000,
-      logistics: 'delivery', place: 'Nugegoda, Colombo',
-      siteContact: 'Janaka Bandara · 077 902 3345',
-      notes: 'Interior ceiling work, indoor use only.',
-      status: 'confirmed'
-    },
-    {
-      ref: 'RQ-2030', company: 'TerraCorp', contact: 'Tharindu Silva',
-      equipment: 'Backhoe Loader JCB 3CX', equipmentId: 'EQ-1877',
-      start: '2026-10-06', end: '2026-10-09', units: 1, dailyRate: 32000, deposit: 40000,
-      logistics: 'delivery', place: 'Negombo, Gampaha',
-      siteContact: 'Tharindu Silva · 070 118 4471',
-      notes: '',
-      status: 'rejected', outcome: 'Under maintenance'
-    },
-    {
-      ref: 'RQ-2027', company: 'Coastal Constructions', contact: 'Farah Ismail',
-      equipment: 'Concrete Mixer 350L', equipmentId: 'EQ-0954',
-      start: '2026-09-30', end: '2026-10-03', units: 1, dailyRate: 4500, deposit: 5000,
-      logistics: 'self', place: 'Collected from your yard',
-      siteContact: 'Farah Ismail · 075 330 6612',
-      notes: '',
-      status: 'expired', outcome: 'No response by the deadline'
-    },
-    {
-      ref: 'RQ-2025', company: 'BuildRight Lanka', contact: 'Kasun Jayawardena',
-      equipment: 'Diesel Generator 100kVA', equipmentId: 'EQ-2002',
-      start: '2026-10-01', end: '2026-10-04', units: 1, dailyRate: 18000, deposit: 30000,
-      logistics: 'delivery', place: 'Panadura, Kalutara',
-      siteContact: 'Kasun Jayawardena · 072 440 9018',
-      notes: 'Backup power for a wedding venue.',
-      status: 'expired', outcome: 'Customer did not pay in time'
-    }
-  ];
-
-  var STATUS = {
-    response: { label: 'Awaiting Response', badge: 'pending' },
-    payment: { label: 'Awaiting Payment', badge: 'completed' },
-    confirmed: { label: 'Confirmed', badge: 'active' },
-    rejected: { label: 'Rejected', badge: 'rejected' },
-    expired: { label: 'Expired', badge: 'draft' }
+  // status -> [label, badge style]
+  var STATUSES = {
+    requested: ['Awaiting Response', 'pending'],
+    accepted: ['Awaiting Signature', 'completed'],
+    agreement_signed: ['Awaiting Payment', 'completed'],
+    paid: ['Confirmed', 'active'],
+    active: ['On Rent', 'active'],
+    overdue: ['Overdue', 'rejected'],
+    returned: ['Returned', 'completed'],
+    closed: ['Completed', 'draft'],
+    rejected: ['Rejected', 'rejected'],
+    cancelled: ['Cancelled', 'draft'],
+    expired: ['Expired', 'draft']
   };
 
   /* ---------------- Helpers ---------------- */
@@ -128,163 +65,216 @@
       .map(function (w) { return w.charAt(0); }).join('').slice(0, 2).toUpperCase();
   }
 
-  function days(req) { return Timing.daysBetween(req.start, req.end); }
-  function total(req) { return req.dailyRate * days(req) * req.units; }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
 
-  function find(ref) {
-    for (var i = 0; i < REQUESTS.length; i++) {
-      if (REQUESTS[i].ref === ref) return REQUESTS[i];
-    }
-    return null;
+  function isDelivery(rental) { return rental.logistics === 'platform_delivery'; }
+
+  function handoverText(rental) {
+    return (isDelivery(rental) ? 'Platform delivery ' : 'Customer pickup ') + shortDate(rental.handover_date);
   }
 
-  function handoverText(req) {
-    return (req.logistics === 'delivery' ? 'Platform delivery' : 'Customer pickup') + ' ' + shortDate(Timing.dayBefore(req.start));
+  /** When the current step runs out: the owner's response, or the customer's payment. */
+  function deadline(rental) {
+    if (rental.tab !== 'response' && rental.tab !== 'payment') return null;
+    return Timing.parseServerTime(rental.tab === 'response' ? rental.respond_by : rental.pay_by);
   }
 
   /* ---------------- Table ---------------- */
 
   var tbody = $('requestsBody');
-  var statusFilter = $('statusFilter');
 
-  function badge(req) {
-    var meta = STATUS[req.status];
-    return el('span', 'badge-status badge-status--' + meta.badge, meta.label);
+  function badge(rental) {
+    var meta = STATUSES[rental.status];
+    return el('span', 'badge-status badge-status--' + meta[1], meta[0]);
   }
 
   // The line under the status badge: a live deadline or the outcome.
-  function statusSub(req) {
-    if (req.status === 'response' || req.status === 'payment') {
-      var line = el('span', 'status-sub deadline-inline');
-      line.setAttribute('data-deadline', req.deadline.toISOString());
-      line.setAttribute('data-ref', req.ref);
-      line.appendChild(icon(req.status === 'response' ? 'hourglass_top' : 'schedule'));
-      var text = el('span');
-      text.appendChild(document.createTextNode(req.status === 'response' ? 'Respond within ' : 'Customer pays within '));
-      var remaining = el('strong');
-      remaining.setAttribute('data-countdown-remaining', '');
-      text.appendChild(remaining);
-      line.appendChild(text);
-      line.title = 'Deadline: ' + Timing.formatDateTime(req.deadline);
-      return line;
+  function statusSub(rental) {
+    var due = deadline(rental);
+    if (!due) {
+      var isOut = rental.status === 'active' || rental.status === 'overdue';
+      return el('span', 'status-sub', rental.outcome || changeText(rental) ||
+        (isOut ? 'Due back ' + shortDate(rental.end_date) : returnText(rental)) || handoverText(rental));
     }
-    if (req.status === 'confirmed') {
-      return el('span', 'status-sub', 'Paid · ' + handoverText(req));
-    }
-    return el('span', 'status-sub', req.outcome || '');
+
+    var line = el('span', 'status-sub deadline-inline');
+    line.setAttribute('data-deadline', due.toISOString());
+    line.setAttribute('data-rental-id', rental.rental_id);
+    line.appendChild(icon(rental.tab === 'response' ? 'hourglass_top' : 'schedule'));
+    var text = el('span', null, rental.tab === 'response' ? 'Respond within ' : 'Customer pays within ');
+    var remaining = el('strong');
+    remaining.setAttribute('data-countdown-remaining', '');
+    text.appendChild(remaining);
+    line.appendChild(text);
+    line.title = 'Deadline: ' + Timing.formatDateTime(due);
+    return line;
   }
 
-  function actionButton(action, iconName, label, extraClass) {
+  function actionButton(iconName, label, extraClass, onClick) {
     var btn = el('button', 'action-btn' + (extraClass ? ' ' + extraClass : ''));
     btn.type = 'button';
     btn.title = label;
     btn.setAttribute('aria-label', label);
-    btn.setAttribute('data-action', action);
     btn.appendChild(icon(iconName));
+    btn.addEventListener('click', function () { onClick(btn); });
     return btn;
   }
 
-  function row(req) {
-    var tr = el('tr');
-    tr.setAttribute('data-ref', req.ref);
-    tr.setAttribute('data-status', req.status);
-    if (req.status === 'response') tr.className = 'needs-response';
+  function twoLines(wrapClass, mainClass, main, subClass, sub) {
+    var td = el('td');
+    var wrap = el('div', wrapClass);
+    wrap.appendChild(el('span', mainClass, main));
+    wrap.appendChild(el('span', subClass, sub));
+    td.appendChild(wrap);
+    return td;
+  }
+
+  /** Before the handover: ../Condition Check, where the customer's code is entered too. */
+  function checkUrl(rental) { return '../Condition Check/index.html?rental=' + rental.rental_id; }
+
+  function checkLabel(rental) {
+    if (rental.actions.can_inspect) return 'Record Condition';
+    return rental.actions.can_hand_over ? 'Enter Handover Code' : 'View Condition Check';
+  }
+
+  /** From the return on: the same page, for the check afterwards. */
+  function returnUrl(rental) { return checkUrl(rental) + '&stage=return'; }
+
+  /** What the return page is for now, or '' before there is anything on it. */
+  function returnLabel(rental) {
+    if (rental.actions.can_take_back) return 'Enter Return Code';
+    if (rental.actions.can_inspect_return) return 'Inspect Return';
+    return rental.return_check ? 'View Return Check' : '';
+  }
+
+  /** Who the customer's claim answer and the deposit are waiting for; '' without a claim. */
+  function claimText(rental) {
+    var claim = rental.damage_claim;
+    if (!claim) return '';
+    if (claim.status === 'submitted') return 'You claimed ' + formatLKR(claim.estimated_cost_lkr) + '. The customer has to answer it.';
+    if (claim.status === 'settled') return 'Equipify settled your claim: ' + formatLKR(claim.awarded_lkr) + ' of the deposit is paid to you.';
+    return 'The customer ' + claim.status + ' your claim of ' + formatLKR(claim.estimated_cost_lkr) + '. Equipify decides next.';
+  }
+
+  /** A customer who wants another end date, until that is settled; '' otherwise. */
+  function changeText(rental) {
+    var change = rental.change_request;
+    if (!change || rental.status !== 'active') return '';
+    var until = shortDate(change.requested_end_date);
+    if (change.status === 'pending') {
+      return change.type === 'extension' ? 'Asks to keep it until ' + until : 'Asks to return it on ' + until;
+    }
+    if (change.status === 'approved' && !change.applied_at) {
+      return 'You agreed to ' + until + '. The customer pays by ' + shortDate(Timing.parseServerTime(change.pay_by));
+    }
+    return '';
+  }
+
+  /** Once the customer has it: when it comes back, and how. '' before that. */
+  function returnText(rental) {
+    if (claimText(rental)) return claimText(rental);
+    if (rental.status === 'closed') return 'Returned without new damage.';
+    if (rental.status === 'returned') {
+      return rental.actions.can_inspect_return ? 'It is back. Inspect it to close the rental.' : 'Equipify is bringing it back to you.';
+    }
+    if (rental.status !== 'active' && rental.status !== 'overdue') return '';
+    return 'Due back on ' + shortDate(rental.end_date) + '. ' + ({
+      self_return: 'The customer brings it back: ask for their return code.',
+      platform_return: 'Equipify collects it and brings it to you.'
+    }[rental.return_logistics] || 'The customer has not chosen how yet.');
+  }
+
+  function renderRow(rental) {
+    var tr = el('tr', rental.tab === 'response' ? 'needs-response' : '');
 
     var customer = el('td');
     var cell = el('div', 'customer-cell');
-    cell.appendChild(el('div', 'avatar-circle', initials(req.company)));
+    cell.appendChild(el('div', 'avatar-circle', initials(rental.counterparty.name)));
     var info = el('div', 'customer-info');
-    info.appendChild(el('span', 'company-name', req.company));
-    info.appendChild(el('span', 'contact-name', req.contact));
+    info.appendChild(el('span', 'company-name', rental.counterparty.name));
+    info.appendChild(el('span', 'contact-name', rental.counterparty.district));
     cell.appendChild(info);
     customer.appendChild(cell);
+    tr.appendChild(customer);
 
-    var equipment = el('td');
-    var eq = el('div', 'equipment-info');
-    eq.appendChild(el('span', 'equipment-title', req.equipment));
-    eq.appendChild(el('span', 'equipment-id', 'ID: ' + req.equipmentId + (req.units > 1 ? ' · ' + req.units + ' units' : '')));
-    equipment.appendChild(eq);
-
-    var period = el('td');
-    var p = el('div', 'period-info');
-    p.appendChild(el('span', 'date-range', shortDate(req.start) + ' - ' + shortDate(req.end)));
-    p.appendChild(el('span', 'days-count', days(req) + (days(req) === 1 ? ' Day' : ' Days')));
-    period.appendChild(p);
-
-    var amount = el('td', 'amount-cell', formatLKR(total(req)));
+    tr.appendChild(twoLines('equipment-info', 'equipment-title', rental.equipment.title, 'equipment-id',
+      rental.rental_ref + (rental.units > 1 ? ' · ' + rental.units + ' units' : '')));
+    tr.appendChild(twoLines('period-info', 'date-range', shortDate(rental.start_date) + ' - ' + shortDate(rental.end_date),
+      'days-count', plural(rental.days, 'day')));
+    tr.appendChild(el('td', 'amount-cell', formatLKR(rental.price.rental_fee_lkr)));
 
     var status = el('td');
     var statusWrap = el('div', 'status-cell');
-    statusWrap.appendChild(badge(req));
-    statusWrap.appendChild(statusSub(req));
+    statusWrap.appendChild(badge(rental));
+    statusWrap.appendChild(statusSub(rental));
     status.appendChild(statusWrap);
+    tr.appendChild(status);
 
     var actions = el('td', 'actions-cell');
     var wrap = el('div', 'row-actions');
-    wrap.appendChild(actionButton('view', 'visibility', 'View request ' + req.ref));
-    if (req.status === 'response') {
-      wrap.appendChild(actionButton('accept', 'check', 'Accept request ' + req.ref, 'approve'));
-      wrap.appendChild(actionButton('reject', 'close', 'Reject request ' + req.ref, 'decline'));
+    wrap.appendChild(actionButton('visibility', 'View request ' + rental.rental_ref, '', function (btn) { showDetails(rental, btn); }));
+    if (rental.actions.can_accept) {
+      wrap.appendChild(actionButton('check', 'Accept request ' + rental.rental_ref, 'approve', function (btn) { showAccept(rental, btn); }));
+    }
+    if (rental.actions.can_reject) {
+      wrap.appendChild(actionButton('close', 'Reject request ' + rental.rental_ref, 'decline', function (btn) { showReject(rental, btn); }));
+    }
+    if (rental.actions.can_answer_change) {
+      wrap.appendChild(actionButton('edit_calendar', 'Answer date change for ' + rental.rental_ref, 'approve', function (btn) { showChange(rental, btn); }));
+    }
+    if (rental.actions.can_inspect || rental.actions.can_hand_over) {
+      wrap.appendChild(actionButton(rental.actions.can_inspect ? 'fact_check' : 'key', checkLabel(rental) + ' for ' + rental.rental_ref,
+        'approve', function () { window.location.href = checkUrl(rental); }));
+    }
+    if (rental.actions.can_take_back || rental.actions.can_inspect_return) {
+      wrap.appendChild(actionButton(rental.actions.can_take_back ? 'key' : 'fact_check', returnLabel(rental) + ' for ' + rental.rental_ref,
+        'approve', function () { window.location.href = returnUrl(rental); }));
     }
     actions.appendChild(wrap);
-
-    [customer, equipment, period, amount, status, actions].forEach(function (td) { tr.appendChild(td); });
+    tr.appendChild(actions);
     return tr;
   }
 
-  function render() {
-    var filter = statusFilter.value;
-    var shown = 0;
-    tbody.textContent = '';
-    REQUESTS.forEach(function (req) {
-      if (filter !== 'all' && req.status !== filter) return;
-      tbody.appendChild(row(req));
-      shown += 1;
-    });
+  var refreshCountdowns = null;
 
-    $('tableEmpty').hidden = shown !== 0;
-    $('paginationInfo').textContent = shown
-      ? 'Showing 1 to ' + shown + ' of ' + shown + (shown === 1 ? ' entry' : ' entries')
-      : 'No entries';
-
-    var waiting = REQUESTS.filter(function (req) { return req.status === 'response'; }).length;
-    $('attentionChip').hidden = waiting === 0;
-    $('attentionText').textContent = waiting + (waiting === 1 ? ' request needs' : ' requests need') + ' your response';
-
-    refreshCountdowns();
-  }
-
-  statusFilter.addEventListener('change', render);
-  $('attentionChip').addEventListener('click', function () {
-    statusFilter.value = 'response';
-    render();
+  // Not list.js's `filters`: the select's "all" has to be sent as no filter.
+  var list = EquipifyList.create({
+    endpoint: '/renting-party/rentals',
+    container: tbody,
+    pager: $('requestsPager'),
+    countLabel: $('requestsCount'),
+    columns: 6,
+    extraParams: { status: '' },
+    emptyMessage: 'No requests match this filter.',
+    renderItem: renderRow,
+    onLoad: function (data) {
+      var waiting = data.counts.response;
+      $('attentionChip').hidden = waiting === 0;
+      $('attentionText').textContent = waiting + (waiting === 1 ? ' request needs' : ' requests need') + ' your response';
+      if (refreshCountdowns) refreshCountdowns();
+    }
   });
 
-  /* ---------------- Deadlines ---------------- */
+  var statusFilter = $('statusFilter');
 
-  function expire(req) {
-    if (req.status === 'response') {
-      req.status = 'expired';
-      req.outcome = 'No response by the deadline';
-    } else if (req.status === 'payment') {
-      req.status = 'expired';
-      req.outcome = 'Customer did not pay in time';
-    }
+  function applyFilter() {
+    list.setParam('status', statusFilter.value === 'all' ? '' : statusFilter.value);
   }
 
-  var renderQueued = false;
+  statusFilter.addEventListener('change', applyFilter);
+  $('attentionChip').addEventListener('click', function () {
+    statusFilter.value = 'response';
+    applyFilter();
+  });
 
-  var refreshCountdowns = Timing.startCountdowns(tbody, function (line) {
-    var req = find(line.getAttribute('data-ref'));
-    if (!req) return;
-    expire(req);
-    // Re-render once, after this tick finishes walking the rows.
-    if (renderQueued) return;
-    renderQueued = true;
-    window.setTimeout(function () {
-      renderQueued = false;
-      render();
-    }, 0);
+  // At zero, load the list again: only the server decides that a request has
+  // expired. Once per rental, so a fast browser clock can't reload forever.
+  var reloadedFor = {};
+  refreshCountdowns = Timing.startCountdowns(tbody, function (line) {
+    var id = line.getAttribute('data-rental-id');
+    if (reloadedFor[id]) return;
+    reloadedFor[id] = true;
+    window.setTimeout(list.reload, 1000);
   });
 
   /* ---------------- Dialogs ---------------- */
@@ -324,115 +314,185 @@
     if (open.length) closeModal(open[open.length - 1]);
   });
 
-  function subtitle(req) {
-    return req.ref + ' · ' + req.company + ' · ' + req.equipment;
+  function subtitle(rental) {
+    return rental.rental_ref + ' · ' + rental.counterparty.name + ' · ' + rental.equipment.title;
+  }
+
+  function showModalError(id, text) {
+    $(id).textContent = text;
+    $(id).hidden = text === '';
   }
 
   // Details
-  function showDetails(req, trigger) {
-    current = req;
-    $('detailsSubtitle').textContent = subtitle(req);
+  function statusText(rental) {
+    var due = deadline(rental);
+    if (rental.status === 'requested') return 'Respond by ' + Timing.formatDateTime(due) + ', or the request expires.';
+    if (rental.status === 'accepted') return 'The customer must sign the agreement and pay by ' + Timing.formatDateTime(due) + '.';
+    if (rental.status === 'agreement_signed') return 'The customer signed the agreement and must pay by ' + Timing.formatDateTime(due) + '.';
+    return rental.outcome || (changeText(rental) && changeText(rental) + '. ') + returnText(rental) || handoverText(rental) + '.';
+  }
+
+  function showDetails(rental, trigger) {
+    current = rental;
+    $('detailsSubtitle').textContent = subtitle(rental);
 
     var statusBox = $('detailsStatus');
     statusBox.textContent = '';
-    statusBox.className = 'details-status details-status--' + req.status;
-    statusBox.appendChild(badge(req));
-    var statusText;
-    if (req.status === 'response') statusText = 'Respond by ' + Timing.formatDateTime(req.deadline) + ', or the request expires.';
-    else if (req.status === 'payment') statusText = 'The customer must pay by ' + Timing.formatDateTime(req.deadline) + '.';
-    else if (req.status === 'confirmed') statusText = 'Paid. ' + handoverText(req) + '.';
-    else statusText = req.outcome + (req.message ? ' — "' + req.message + '"' : '');
-    statusBox.appendChild(el('span', null, statusText));
+    statusBox.appendChild(badge(rental));
+    statusBox.appendChild(el('span', null, statusText(rental)));
 
-    $('dCompany').textContent = req.company;
-    $('dContact').textContent = req.contact;
-    $('dSiteContact').textContent = req.siteContact;
-    $('dEquipment').textContent = req.equipment + ' (' + req.equipmentId + ')';
-    $('dDates').textContent = Timing.formatDate(req.start) + ' – ' + Timing.formatDate(req.end) + ' (' + days(req) + ' days)';
-    $('dUnits').textContent = String(req.units);
-    $('dHandover').textContent = req.logistics === 'delivery' ? 'Equipify platform delivery' : 'Customer pickup';
-    $('dPlaceLabel').textContent = req.logistics === 'delivery' ? 'Delivery area' : 'Pickup';
-    $('dPlace').textContent = req.place;
-    $('dHandoverDate').textContent = Timing.formatDate(Timing.dayBefore(req.start));
-    $('dTotal').textContent = formatLKR(total(req)) + ' (' + formatLKR(req.dailyRate) + ' x ' + days(req) + ' days' +
-      (req.units > 1 ? ' x ' + req.units + ' units' : '') + ')';
-    $('dDeposit').textContent = formatLKR(req.deposit);
-    $('dNotes').textContent = req.notes || 'No notes.';
-    $('dNotes').classList.toggle('is-empty', !req.notes);
+    var delivery = isDelivery(rental);
+    $('dCustomer').textContent = rental.counterparty.name;
+    $('dDistrict').textContent = rental.counterparty.district || '-';
+    $('dSiteContact').textContent = rental.onsite_contact_name + ' · ' + rental.onsite_contact_phone;
+    $('dEquipment').textContent = rental.equipment.title + (rental.equipment.serial_no ? ' (' + rental.equipment.serial_no + ')' : '');
+    $('dDates').textContent = Timing.formatDate(rental.start_date) + ' – ' + Timing.formatDate(rental.end_date) +
+      ' (' + plural(rental.days, 'day') + ')';
+    $('dUnits').textContent = String(rental.units);
+    $('dHandover').textContent = delivery ? 'Equipify platform delivery' : 'Customer pickup';
+    $('dPlaceLabel').textContent = delivery ? 'Deliver to' : 'Pickup';
+    $('dPlace').textContent = delivery ? rental.delivery_address + ', ' + rental.delivery_district : 'Collected from your yard';
+    $('dHandoverDate').textContent = Timing.formatDate(rental.handover_date);
+    $('dFee').textContent = formatLKR(rental.price.rental_fee_lkr) + ' (' + formatLKR(rental.price.daily_rate_lkr) + ' x ' +
+      plural(rental.days, 'day') + (rental.units > 1 ? ' x ' + rental.units + ' units' : '') + ')';
+    $('dDeposit').textContent = formatLKR(rental.price.deposit_lkr);
+    $('dNotes').textContent = rental.notes || 'No notes.';
+    $('dNotes').classList.toggle('is-empty', !rental.notes);
 
-    var canRespond = req.status === 'response';
-    $('detailsAcceptBtn').hidden = !canRespond;
-    $('detailsRejectBtn').hidden = !canRespond;
-
+    $('detailsAcceptBtn').hidden = !rental.actions.can_accept;
+    $('detailsRejectBtn').hidden = !rental.actions.can_reject;
+    $('detailsChangeBtn').hidden = !rental.actions.can_answer_change;
+    var checkLink = $('detailsCheckLink');
+    checkLink.hidden = !rental.actions.can_inspect && !rental.condition_check;
+    checkLink.textContent = checkLabel(rental);
+    checkLink.href = checkUrl(rental);
+    var returnLink = $('detailsReturnLink');
+    returnLink.hidden = returnLabel(rental) === '';
+    returnLink.textContent = returnLabel(rental);
+    returnLink.href = returnUrl(rental);
+    // Only what has to be done now stands out.
+    checkLink.className = returnLink.hidden && !rental.actions.can_answer_change ? 'btn-primary' : 'btn-outline';
     openModal($('detailsModal'), trigger);
   }
 
+  /** Sends the decision. On failure the dialog stays open and says why. */
+  function decide(action, body, button, errorId) {
+    button.disabled = true;
+    showModalError(errorId, '');
+    EquipifyApi.post('/renting-party/rentals/' + current.rental_id + '/' + action, body).then(function (res) {
+      button.disabled = false;
+      if (res.ok) closeAll();
+      else showModalError(errorId, res.fields.reason || res.fields.message || res.fields.note || res.error);
+      // 409: it was decided, cancelled or expired meanwhile, so the row is old.
+      if (res.ok || res.status === 409) list.reload();
+    });
+  }
+
   // Accept
-  function showAccept(req, trigger) {
-    current = req;
-    $('acceptSubtitle').textContent = subtitle(req);
+  function showAccept(rental, trigger) {
+    current = rental;
+    $('acceptSubtitle').textContent = subtitle(rental);
     $('acceptPayBy').textContent = Timing.formatDateTime(Timing.deadlineFrom(new Date(), Timing.PAYMENT_DAYS));
+    showModalError('acceptError', '');
     openModal($('acceptModal'), trigger);
   }
 
   $('acceptConfirmBtn').addEventListener('click', function () {
-    if (current && current.status === 'response') {
-      current.status = 'payment';
-      current.deadline = Timing.deadlineFrom(new Date(), Timing.PAYMENT_DAYS);
-    }
-    closeAll();
-    render();
+    decide('accept', {}, $('acceptConfirmBtn'), 'acceptError');
   });
 
   // Reject
   var rejectReason = $('rejectReason');
 
-  function showReject(req, trigger) {
-    current = req;
-    $('rejectSubtitle').textContent = subtitle(req);
+  function markReason(missing) {
+    $('rejectReasonError').classList.toggle('is-visible', missing);
+    rejectReason.classList.toggle('input-error', missing);
+  }
+
+  function showReject(rental, trigger) {
+    current = rental;
+    $('rejectSubtitle').textContent = subtitle(rental);
     $('rejectForm').reset();
-    $('rejectReasonError').classList.remove('is-visible');
-    rejectReason.classList.remove('input-error');
+    markReason(false);
+    showModalError('rejectError', '');
     openModal($('rejectModal'), trigger);
   }
 
   rejectReason.addEventListener('change', function () {
-    if (rejectReason.value) {
-      $('rejectReasonError').classList.remove('is-visible');
-      rejectReason.classList.remove('input-error');
-    }
+    if (rejectReason.value) markReason(false);
   });
 
   $('rejectForm').addEventListener('submit', function (event) {
     event.preventDefault();
+    if ($('rejectConfirmBtn').disabled) return;
     if (!rejectReason.value) {
-      $('rejectReasonError').classList.add('is-visible');
-      rejectReason.classList.add('input-error');
+      markReason(true);
       rejectReason.focus();
       return;
     }
-    if (current && current.status === 'response') {
-      current.status = 'rejected';
-      current.outcome = rejectReason.value;
-      current.message = $('rejectMessage').value.trim();
-    }
-    closeAll();
-    render();
+    decide('reject', { reason: rejectReason.value, message: $('rejectMessage').value }, $('rejectConfirmBtn'), 'rejectError');
   });
 
+  // Answer a request for another end date
+  var change = null; // the one in the dialog
+
+  function renderChange(rental) {
+    var extend = change.type === 'extension';
+    $('changeTitle').textContent = extend ? 'Extend this rental?' : 'End this rental early?';
+    $('cNow').textContent = Timing.formatDate(change.original_end_date);
+    $('cNew').textContent = Timing.formatDate(change.requested_end_date) + ' (' +
+      plural(Timing.daysBetween(extend ? change.original_end_date : change.requested_end_date,
+        extend ? change.requested_end_date : change.original_end_date), 'day') + (extend ? ' longer)' : ' less)');
+    $('cAmountLabel').textContent = extend ? 'Customer pays' : 'Refund to customer';
+    $('cAmount').textContent = formatLKR(Math.abs(change.amount_lkr));
+    $('cEarningRow').hidden = !extend;
+    $('cEarning').textContent = extend ? formatLKR(change.earning_lkr) : '';
+    $('cReason').textContent = change.reason || 'No reason given.';
+    $('changeText').textContent = !change.available
+      ? 'The equipment is already booked or blocked on the extra days, so you can only decline this.'
+      : (extend
+        ? 'If you approve, the extra days are held for ' + rental.counterparty.name + ' until the end of tomorrow. The rental is extended once they have paid.'
+        : 'If you approve, the rental ends on the new date straight away.');
+    $('changeApproveBtn').disabled = !change.available;
+  }
+
+  function showChange(rental, trigger) {
+    current = rental;
+    EquipifyApi.get('/renting-party/rentals/' + rental.rental_id + '/change-requests').then(function (res) {
+      change = res.ok ? res.data.filter(function (item) { return item.actions.can_answer; })[0] : null;
+      // Withdrawn or expired since the table was drawn: show how it stands now.
+      if (!change) return list.reload();
+      $('changeSubtitle').textContent = subtitle(rental);
+      $('changeNote').value = '';
+      showModalError('changeError', '');
+      renderChange(rental);
+      closeAll();
+      openModal($('changeModal'), trigger);
+    });
+  }
+
+  function answerChange(answer, button) {
+    decide('change-requests/' + change.change_request_id + '/' + answer, { note: $('changeNote').value }, button, 'changeError');
+  }
+
+  $('changeApproveBtn').addEventListener('click', function () { answerChange('approve', this); });
+  $('changeRejectBtn').addEventListener('click', function () {
+    if (!$('changeNote').value.trim()) {
+      showModalError('changeError', 'Tell the customer why.');
+      return $('changeNote').focus();
+    }
+    answerChange('reject', this);
+  });
+
+  $('detailsChangeBtn').addEventListener('click', function () { showChange(current); });
   $('detailsAcceptBtn').addEventListener('click', function () { showAccept(current); });
   $('detailsRejectBtn').addEventListener('click', function () { showReject(current); });
 
-  tbody.addEventListener('click', function (event) {
-    var btn = event.target.closest('[data-action]');
-    if (!btn) return;
-    var req = find(btn.closest('tr').getAttribute('data-ref'));
-    if (!req) return;
-    var action = btn.getAttribute('data-action');
-    if (action === 'view') showDetails(req, btn);
-    else if (action === 'accept') showAccept(req, btn);
-    else if (action === 'reject') showReject(req, btn);
-  });
-
-  render();
+  // A notification links here with ?rental=<rental_id>: open that request.
+  var linkedId = new URLSearchParams(window.location.search).get('rental') || '';
+  if (/^\d+$/.test(linkedId)) {
+    EquipifyApi.get('/renting-party/rentals/' + linkedId).then(function (res) {
+      if (res.ok) showDetails(res.data);
+    });
+  }
 })();

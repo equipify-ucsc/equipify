@@ -2,7 +2,7 @@
 
 Owner: T.S.I. Peiris · Reviewer: S. Dishanthan · Week 1
 
-What the Week 3 payment code has to do. Checked against PayHere's
+How `PaymentService` and `PayHereGateway` take a payment. Checked against PayHere's
 [Checkout API](https://support.payhere.lk/api-&-mobile-sdk/checkout-api) and
 [Sandbox](https://support.payhere.lk/sandbox-and-testing) pages on 24 December 2026.
 
@@ -14,18 +14,11 @@ What the Week 3 payment code has to do. Checked against PayHere's
    can take up to 24 hours.
 3. Copy the **Merchant ID** (one per account) and the **Merchant Secret** (one
    per domain).
-4. Put them in `backend/config/payhere_config.php`. It is git-ignored: **the
-   secret must never be committed**, because anyone who has it can forge a
-   successful payment.
+4. Copy `backend/config/payhere_config.example.php` to `payhere_config.php` in
+   the same folder and put both in. It is git-ignored: **the secret must never
+   be committed**, because anyone who has it can forge a successful payment.
 
-```php
-<?php
-declare(strict_types=1);
-
-const PAYHERE_MERCHANT_ID     = '...';
-const PAYHERE_MERCHANT_SECRET = '...';
-const PAYHERE_CHECKOUT_URL    = 'https://sandbox.payhere.lk/pay/checkout';
-```
+Until that file exists, `POST /payments/checkout` answers 503 and nobody can pay.
 
 ## The flow
 
@@ -70,11 +63,10 @@ PayHere posts `merchant_id`, `order_id`, `payment_id`, `payhere_amount`,
 and `status_message`. Card payments add a masked card number, the holder's name
 and the expiry: do not store or log those.
 
-> **Our API refuses this request today.** It arrives as
-> `application/x-www-form-urlencoded`, and `api/index.php` answers 415 to every
-> write that is not JSON. Week 3 must let exactly this one path through. That is
-> safe because it uses no session and is protected by its signature. Read it from
-> `$_POST`; `Router::jsonBody()` cannot.
+It arrives as `application/x-www-form-urlencoded`. `api/index.php` answers 415 to
+every other write that is not JSON, and lets exactly this one path through. That
+is safe because it uses no session and is protected by its signature. It is read
+from `$_POST`; `Router::jsonBody()` cannot.
 
 ```php
 $expected = strtoupper(md5(
@@ -95,7 +87,7 @@ In this order:
    call more than once.
 5. Update the payment. If the new status is `paid`, then in the **same**
    transaction: rental → `paid`, deposit `hold`, both invoices,
-   `DeliveryModel::createFromRental()`, and notify both parties.
+   `DeliveryService::createFromRental()`, and notify both parties.
 6. Answer 200.
 
 | `status_code` | Means | `payments.status` |
@@ -108,7 +100,9 @@ In this order:
 
 **Paid after the deadline.** The money can arrive when `pay_by` has passed and
 the rental has already `expired`. Record the payment as `paid`, because it is,
-but leave the rental expired and alert the admins to refund it.
+but leave the rental expired and alert the admins to refund it. The same goes for
+a rental paid with two orders. If `pay_by` has passed but nothing has expired the
+rental yet, its dates are still held, so the payment confirms it.
 
 ## 3. Testing
 
@@ -123,33 +117,17 @@ Any name, CVV and future expiry date work. Every other card number fails.
 ### On localhost
 
 PayHere's servers cannot reach `localhost`, so the notify call never arrives.
-Send it yourself, correctly signed. Save this **outside the web folder**, or as a
-command-line tool in `backend/tools/`:
+Send it yourself, correctly signed:
 
-```php
-<?php
-// php simulate_notify.php PAY-000123 124000.00 [status_code]
-if (PHP_SAPI !== 'cli') { exit; }
-require 'C:/xampp/htdocs/equipify/backend/config/payhere_config.php';
-
-[, $orderId, $amount] = $argv;
-$status = $argv[3] ?? '2';
-$fields = [
-    'merchant_id' => PAYHERE_MERCHANT_ID, 'order_id' => $orderId,
-    'payment_id' => 'TEST' . time(), 'payhere_amount' => $amount, 'payhere_currency' => 'LKR',
-    'status_code' => $status, 'method' => 'TEST', 'status_message' => 'Simulated',
-    'custom_1' => '', 'custom_2' => '',
-    'md5sig' => strtoupper(md5(PAYHERE_MERCHANT_ID . $orderId . $amount . 'LKR' . $status
-        . strtoupper(md5(PAYHERE_MERCHANT_SECRET)))),
-];
-echo file_get_contents('http://localhost/equipify/backend/api/payments/payhere/notify', false,
-    stream_context_create(['http' => [
-        'method' => 'POST', 'ignore_errors' => true,
-        'header' => 'Content-Type: application/x-www-form-urlencoded',
-        'content' => http_build_query($fields),
-    ]]));
+```bash
+php backend/tools/simulate_notify.php PAY-000123 124000.00       # paid
+php backend/tools/simulate_notify.php PAY-000123 124000.00 -2    # failed
 ```
+
+The order id is on the page PayHere returns to, and in the `payments` table.
+Without a sandbox account you can still try everything except PayHere's own page:
+put any made-up merchant id and secret in `payhere_config.php`.
 
 Cases to try: the same call twice, a wrong amount, a wrong signature, each status
 code, and a payment after `pay_by`. For the demo a public tunnel to localhost can
-receive the real callback; set `notify_url` to the tunnel's address.
+receive the real callback; set `PAYHERE_NOTIFY_URL` to the tunnel's address.

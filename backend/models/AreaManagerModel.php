@@ -39,10 +39,54 @@ final class AreaManagerModel
     public static function all(): array
     {
         return getDbConnection()->query(
-            'SELECT u.user_id, u.full_name, u.email, u.phone, u.district, u.account_status, u.created_at
+            'SELECT u.user_id, u.full_name, u.email, u.phone, u.district, u.account_status, u.created_at,
+                    am.area_id, a.name AS area_name
                FROM area_managers am
-               JOIN users u ON u.user_id = am.user_id
+               JOIN users u      ON u.user_id = am.user_id
+               LEFT JOIN areas a ON a.area_id = am.area_id
               ORDER BY u.created_at DESC'
         )->fetchAll();
+    }
+
+    public static function exists(int $userId): bool
+    {
+        $stmt = getDbConnection()->prepare('SELECT 1 FROM area_managers WHERE user_id = :id');
+        $stmt->execute([':id' => $userId]);
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** @param int|null $areaId null = no area */
+    public static function setArea(int $userId, ?int $areaId): void
+    {
+        $stmt = getDbConnection()->prepare('UPDATE area_managers SET area_id = :area_id WHERE user_id = :id');
+        $stmt->execute([':area_id' => $areaId, ':id' => $userId]);
+    }
+
+    /** @return array{area_id:int|string,name:string}|null null when they have not been given one */
+    public static function areaOf(int $userId): ?array
+    {
+        $stmt = getDbConnection()->prepare(
+            'SELECT a.area_id, a.name
+               FROM area_managers am
+               JOIN areas a ON a.area_id = am.area_id
+              WHERE am.user_id = :id'
+        );
+        $stmt->execute([':id' => $userId]);
+        $row = $stmt->fetch();
+        return $row === false ? null : $row;
+    }
+
+    /** The managers to tell about something in an area. @return int[] */
+    public static function activeInArea(int $areaId): array
+    {
+        $stmt = getDbConnection()->prepare(
+            "SELECT am.user_id
+               FROM area_managers am
+               JOIN users u ON u.user_id = am.user_id
+              WHERE am.area_id = :area_id AND u.account_status = 'active'
+              ORDER BY am.user_id"
+        );
+        $stmt->execute([':area_id' => $areaId]);
+        return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 }

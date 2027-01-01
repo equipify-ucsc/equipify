@@ -10,21 +10,35 @@
  *         '../Rental History/index.html?rental=42'
  *     );
  *
- * For now it stores the row in the user's feed. Email is added inside this
- * class in Week 3, so callers do not change.
+ * It stores the row in the user's feed and emails them the same message.
  *
  * Call it inside the transaction of the change it reports. The two are then
  * saved or rolled back together, and nobody is told about something that did
- * not happen. (That is also why the Week 3 email has to be sent after the
- * commit, not from in here directly.)
+ * not happen: the email goes out at the end of the request, and only if the row
+ * is there by then.
  */
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/app_config.php';
+require_once __DIR__ . '/../core/Mailer.php';
 require_once __DIR__ . '/../models/NotificationModel.php';
+require_once __DIR__ . '/../models/UserModel.php';
+require_once __DIR__ . '/EmailTemplates.php';
 
 final class NotificationService
 {
+    /** users.role => its folder in frontend/, for the links in emails. */
+    private const ROLE_FOLDERS = [
+        'customer'           => 'Customer',
+        'renting_party'      => 'Renting Party',
+        'freelance_worker'   => 'Freelance Worker',
+        'maintenance_tech'   => 'Technician',
+        'delivery_personnel' => 'Delivery Personnel',
+        'area_manager'       => 'Area Manager',
+        'admin'              => 'Admin',
+    ];
+
     /**
      * @param string      $type  the feed's filter and icon, e.g. rental, payment,
      *                           assignment, complaint, message
@@ -51,7 +65,42 @@ final class NotificationService
             throw new InvalidArgumentException('Notification link must look like ../<Page>/index.html?query.');
         }
 
-        return NotificationModel::insert($userId, $type, $title, $body, $link);
+        $notificationId = NotificationModel::insert($userId, $type, $title, $body, $link);
+        self::email($userId, $title, $body, $link, $notificationId);
+        return $notificationId;
+    }
+
+    /** notify() for every active admin. */
+    public static function notifyAdmins(string $type, string $title, string $body, ?string $link = null): void
+    {
+        foreach (UserModel::activeAdminIds() as $adminId) {
+            self::notify($adminId, $type, $title, $body, $link);
+        }
+    }
+
+    private static function email(int $userId, string $title, string $body, ?string $link, int $notificationId): void
+    {
+        $user = UserModel::findById($userId);
+        if ($user === null || $user['account_status'] !== 'active') {
+            return;
+        }
+        $url = $link === null ? null : self::absoluteUrl($link, (string) $user['role']);
+        Mailer::send(
+            (string) $user['email'],
+            $title,
+            EmailTemplates::notification((string) $user['full_name'], $body, $url),
+            // Still inside a transaction means it was never committed.
+            static fn (): bool => !getDbConnection()->inTransaction() && NotificationModel::exists($notificationId)
+        );
+    }
+
+    /** '../Rental History/index.html?rental=42' as an address that works in an email. */
+    private static function absoluteUrl(string $link, string $role): string
+    {
+        [$path, $query] = array_pad(explode('?', substr($link, 3), 2), 2, '');
+        $path = self::ROLE_FOLDERS[$role] . '/' . $path;
+        return appUrl() . '/frontend/' . implode('/', array_map('rawurlencode', explode('/', $path)))
+            . ($query === '' ? '' : '?' . $query);
     }
 
     private static function check(string $value, int $max, string $name): void

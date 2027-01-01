@@ -13,8 +13,8 @@
 (function () {
   'use strict';
 
-  var STATUS_BADGE = { available: 'active', on_rent: 'completed', maintenance: 'pending', retired: 'draft' };
-  var STATUS_LABEL = { available: 'Available', on_rent: 'On Rent', maintenance: 'Maintenance', retired: 'Removed' };
+  var STATUS_BADGE = { available: 'active', maintenance: 'pending', retired: 'draft' };
+  var STATUS_LABEL = { available: 'Available', maintenance: 'Maintenance', retired: 'Removed' };
   var MAX_PHOTOS = 8;
   var MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 

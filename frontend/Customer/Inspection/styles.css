@@ -1,0 +1,155 @@
+/* ==========================================================================
+   Equipify — Customer Condition Check (read, confirm, handover code)
+   Design system: "Industrial Integrity" (topbar + sidenav shell, shared
+   with the other Customer dashboard pages) — vanilla CSS, no framework.
+   Shell, tokens, buttons and badges live in ../../shared/styles.css, the
+   checklist and photos in ../../shared/condition-check.css.
+   ========================================================================== */
+
+/* ---------- Topbar overrides (not in shared/styles.css) ---------- */
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: var(--space-sm);
+  padding-left: var(--space-md);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.avatar {
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  object-fit: cover;
+}
+
+/* ---------- Page header ---------- */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-navy);
+  text-decoration: none;
+  margin-bottom: var(--space-md);
+}
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: var(--space-lg);
+}
+
+.page-header__sub {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+/* ---------- Load / error states ---------- */
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-sm);
+  padding: 56px var(--space-lg);
+  background-color: var(--color-surface-container-lowest);
+  border: 1px dashed var(--color-outline-variant);
+  border-radius: var(--radius-lg);
+}
+
+.state-panel__icon {
+  font-size: 48px;
+  color: var(--color-outline-variant);
+}
+
+.state-panel__text {
+  max-width: 460px;
+  color: var(--color-on-surface-variant);
+  margin-bottom: var(--space-sm);
+}
+
+/* ---------- Layout: the record + confirming it ---------- */
+.check-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .check-grid {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .side-column {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-lg));
+  }
+}
+
+.check-card,
+.side-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--card-padding);
+  outline: none;
+}
+.check-card .type-card-heading,
+.side-card .type-card-heading {
+  color: var(--color-navy);
+}
+
+.check-card__meta {
+  font-size: 13px;
+  color: var(--color-on-surface-variant);
+}
+
+/* ---------- Confirming, and the code ---------- */
+.side-card__desc {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-on-surface-variant);
+}
+
+.handover-code {
+  padding: var(--space-md);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-active-bg);
+  color: var(--color-active-fg);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+.handover-code:empty {
+  display: none;
+}
+
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  font-size: 14px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.check-row input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--color-teal);
+}
+
+.field-error {
+  margin-top: var(--space-xs);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-rejected-fg);
+}
+.field-error:empty {
+  display: none;
+}

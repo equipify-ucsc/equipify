@@ -71,8 +71,9 @@ final class EquipmentModel
     }
 
     /**
-     * @param array{q?:string,category?:int,status?:string} $filters
-     *        status '' = every listing except retired ones
+     * @param array{q?:string,category?:int,status?:string,booked_out_today:int[]} $filters
+     *        status '' = every listing except retired ones. 'on_rent' is not a
+     *        stored status: it is an available listing in booked_out_today
      * @return array<int,array<string,mixed>>
      */
     public static function pageForOwner(int $ownerId, array $filters, string $sort, int $limit, int $offset): array
@@ -100,14 +101,21 @@ final class EquipmentModel
         return (int) $stmt->fetchColumn();
     }
 
-    /** @return array<string,int> status => count, for the owner's summary tiles */
-    public static function statusCountsForOwner(int $ownerId): array
+    /**
+     * @param int[] $bookedOutToday counted as on_rent instead of available
+     * @return array<string,int> status => count, for the owner's summary tiles
+     */
+    public static function statusCountsForOwner(int $ownerId, array $bookedOutToday): array
     {
+        $bind = [':owner_id' => $ownerId];
         $stmt = getDbConnection()->prepare(
-            'SELECT status, COUNT(*) AS n FROM equipment
-              WHERE owner_id = :owner_id GROUP BY status'
+            "SELECT IF(e.status = 'available' AND " . self::idIn($bookedOutToday, $bind) . ", 'on_rent', e.status) AS status,
+                    COUNT(*) AS n
+               FROM equipment e
+              WHERE e.owner_id = :owner_id
+              GROUP BY 1"
         );
-        $stmt->execute([':owner_id' => $ownerId]);
+        $stmt->execute($bind);
         $counts = ['available' => 0, 'on_rent' => 0, 'maintenance' => 0, 'retired' => 0];
         foreach ($stmt->fetchAll() as $row) {
             $counts[(string) $row['status']] = (int) $row['n'];
@@ -247,6 +255,9 @@ final class EquipmentModel
         $status = (string) ($filters['status'] ?? '');
         if ($status === '') {
             $where[] = "e.status <> 'retired'";
+        } elseif ($status === 'available' || $status === 'on_rent') {
+            $where[] = "e.status = 'available'";
+            $where[] = ($status === 'on_rent' ? '' : 'NOT ') . self::idIn($filters['booked_out_today'], $bind);
         } else {
             $where[] = 'e.status = :status';
             $bind[':status'] = $status;
@@ -265,7 +276,9 @@ final class EquipmentModel
      * Filters (all optional):
      *   q          text in title, brand, model, type or category name
      *   category   category_id           type      type_id
-     *   district   exact district        available true = status 'available' only
+     *   district   exact district
+     *   available  true = status 'available' only
+     *   booked_out equipment ids to leave out (AvailabilityService knows which)
      *   min_price / max_price  daily rate bounds (LKR)
      *   min_rating provider (renting party) rating of at least this many stars
      *   specs      list of [spec_field_id, op, value], op one of
@@ -294,6 +307,9 @@ final class EquipmentModel
         }
         if (!empty($filters['available'])) {
             $where[] = "e.status = 'available'";
+        }
+        if (!empty($filters['booked_out'])) {
+            $where[] = 'NOT ' . self::idIn($filters['booked_out'], $bind);
         }
         if (($filters['min_price'] ?? '') !== '') {
             $where[] = 'e.daily_rate_lkr >= :min_price';
@@ -341,6 +357,25 @@ final class EquipmentModel
         }
 
         return [implode(' AND ', $where), $bind];
+    }
+
+    /**
+     * "Is e.equipment_id one of these?", with a placeholder for each. Once per query.
+     *
+     * @param int[]               $ids
+     * @param array<string,mixed> $bind gets their values
+     */
+    private static function idIn(array $ids, array &$bind): string
+    {
+        if ($ids === []) {
+            return '(0 = 1)';
+        }
+        $names = [];
+        foreach (array_values($ids) as $i => $id) {
+            $names[] = ':id' . $i;
+            $bind[':id' . $i] = (int) $id;
+        }
+        return '(e.equipment_id IN (' . implode(', ', $names) . '))';
     }
 
     /** Adds "any of these columns contains $term", one placeholder per column. */

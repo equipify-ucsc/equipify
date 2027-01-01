@@ -24,7 +24,9 @@ require_once __DIR__ . '/../models/EquipmentCategoryModel.php';
 require_once __DIR__ . '/../models/EquipmentModel.php';
 require_once __DIR__ . '/../models/EquipmentPhotoModel.php';
 require_once __DIR__ . '/../models/EquipmentSpecValueModel.php';
+require_once __DIR__ . '/../models/RentalModel.php';
 require_once __DIR__ . '/../models/SpecFieldModel.php';
+require_once __DIR__ . '/../services/AvailabilityService.php';
 require_once __DIR__ . '/../services/EquipmentListingService.php';
 
 final class RentingPartyEquipmentController
@@ -44,13 +46,15 @@ final class RentingPartyEquipmentController
 
     public const STATUSES = [
         'available'   => 'Available',
-        'on_rent'     => 'On Rent',
         'maintenance' => 'Maintenance',
         'retired'     => 'Retired',
     ];
 
     /** The statuses a renting party picks by hand; retired comes from removing. */
-    private const EDITABLE_STATUSES = ['available', 'on_rent', 'maintenance'];
+    private const EDITABLE_STATUSES = ['available', 'maintenance'];
+
+    /** A filter, not a status: available, but every unit is in use today. */
+    private const ON_RENT = 'on_rent';
 
     private const MAX_PHOTOS      = 8;
     private const MAX_PHOTO_BYTES = 3145728; // 3 MB, same ceiling as portfolio photos
@@ -66,7 +70,8 @@ final class RentingPartyEquipmentController
         $filters  = [
             'q'        => ListQuery::search(),
             'category' => $category === false ? 0 : $category,
-            'status'   => ListQuery::enum('status', array_keys(self::STATUSES)),
+            'status'   => ListQuery::enum('status', array_merge(array_keys(self::STATUSES), [self::ON_RENT])),
+            'booked_out_today' => AvailabilityService::bookedOutToday(),
         ];
         $page    = ListQuery::page();
         $perPage = ListQuery::perPage(9);
@@ -76,7 +81,7 @@ final class RentingPartyEquipmentController
         $rows  = EquipmentModel::pageForOwner($ownerId, $filters, $sort, $perPage, ($page - 1) * $perPage);
 
         $data = ListQuery::envelope(array_map([self::class, 'presentSummary'], $rows), $page, $perPage, $total);
-        $data['status_counts'] = EquipmentModel::statusCountsForOwner($ownerId);
+        $data['status_counts'] = EquipmentModel::statusCountsForOwner($ownerId, $filters['booked_out_today']);
         Response::ok($data);
     }
 
@@ -131,7 +136,8 @@ final class RentingPartyEquipmentController
      *
      * Tries a hard delete first (spec values and photo rows cascade, and the
      * photo files are removed from disk). When rental history references the
-     * listing, the FK refuses and the listing is retired instead.
+     * listing, the FK refuses and the listing is retired instead. Neither while
+     * somebody has booked it or still has it.
      */
     public static function destroy(array $params = []): void
     {
@@ -142,8 +148,8 @@ final class RentingPartyEquipmentController
         if ($current['status'] === 'retired') {
             Response::error('This listing has already been removed.', 409);
         }
-        if ($current['status'] === 'on_rent') {
-            Response::error('This equipment is on rent. Mark it as returned before removing it.', 409);
+        if (RentalModel::listingHasOpen($equipmentId)) {
+            Response::error('This equipment has a rental that is not finished yet. You can remove it once that is completed.', 409);
         }
 
         $paths = EquipmentPhotoModel::pathsFor($equipmentId);
@@ -351,6 +357,8 @@ final class RentingPartyEquipmentController
             'quantity'           => (int) $row['quantity'],
             'status'             => $status,
             'status_label'       => self::STATUSES[$status] ?? $status,
+            // False while every unit is in use, which says nothing about later dates.
+            'free_today'         => $status === 'available' && !in_array($id, AvailabilityService::bookedOutToday(), true),
             'cover_photo_url'    => $row['cover_photo_id'] === null
                 ? null
                 : '/equipment/' . $id . '/photos/' . (int) $row['cover_photo_id'],

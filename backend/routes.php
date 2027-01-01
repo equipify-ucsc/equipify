@@ -33,6 +33,12 @@ $router->add('DELETE', '/profile/photo', [ProfileController::class, 'deletePhoto
 $router->add('GET',  '/admin/area-managers', [AreaManagerController::class, 'index'], ['admin']);
 $router->add('POST', '/admin/area-managers', [AreaManagerController::class, 'store'], ['admin']);
 
+// Admin: areas, the districts they cover, and which area a manager runs.
+$router->add('GET',  '/admin/areas',                   [AreaController::class, 'index'],         ['admin']);
+$router->add('POST', '/admin/areas',                   [AreaController::class, 'store'],         ['admin']);
+$router->add('PUT',  '/admin/areas/{id}',              [AreaController::class, 'update'],        ['admin']);
+$router->add('PUT',  '/admin/area-managers/{id}/area', [AreaController::class, 'assignManager'], ['admin']);
+
 // Admin: every non-admin account, and the account-status decision (suspend,
 // ban, deactivate, reactivate). Used by Complaints & Users and Area Managers.
 $router->add('GET',  '/admin/users',             [AdminUserController::class, 'index'],        ['admin']);
@@ -105,6 +111,12 @@ $router->add('PUT',    '/area-manager/vehicles/{id}',         [VehicleController
 $router->add('DELETE', '/area-manager/vehicles/{id}',         [VehicleController::class, 'destroy'], ['area_manager']);
 $router->add('POST',   '/area-manager/vehicles/{id}/restore', [VehicleController::class, 'restore'], ['area_manager']);
 
+// Area manager: the delivery requests of their area, and who makes each trip.
+$router->add('GET',  '/area-manager/deliveries',              [AreaDeliveryController::class, 'index'],   ['area_manager']);
+$router->add('GET',  '/area-manager/deliveries/{id}/options', [AreaDeliveryController::class, 'options'], ['area_manager']);
+$router->add('POST', '/area-manager/deliveries/{id}/assign',  [AreaDeliveryController::class, 'assign'],  ['area_manager']);
+$router->add('POST', '/area-manager/deliveries/{id}/cancel',  [AreaDeliveryController::class, 'cancel'],  ['area_manager']);
+
 // Freelance worker (equipment operator): own profile, credential documents and
 // portfolio.
 $router->add('GET',  '/freelancer/profile',      [FreelanceWorkerController::class, 'showProfile'],        ['freelance_worker']);
@@ -145,6 +157,83 @@ $router->add('POST', '/customer/rentals',             [RentalController::class, 
 $router->add('GET',  '/customer/rentals/{id}',        [RentalController::class, 'show'],   ['customer']);
 $router->add('POST', '/customer/rentals/{id}/cancel', [RentalController::class, 'cancel'], ['customer']);
 
+// Rental agreement: the customer reads it and signs with an emailed code (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/agreement',      [RentalAgreementController::class, 'show'],    ['customer']);
+$router->add('POST', '/customer/rentals/{id}/agreement/otp',  [RentalAgreementController::class, 'sendOtp'], ['customer']);
+$router->add('POST', '/customer/rentals/{id}/agreement/sign', [RentalAgreementController::class, 'sign'],    ['customer']);
+
+// Handover: the customer confirms the condition check and gets their code (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/inspection',                  [RentalHandoverController::class, 'showInspection'], ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/inspection/photos/{photoId}', [RentalHandoverController::class, 'photo'],          ['customer']);
+$router->add('POST', '/customer/rentals/{id}/inspection/acknowledge',      [RentalHandoverController::class, 'acknowledge'],    ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'showCode'],       ['customer']);
+$router->add('POST', '/customer/rentals/{id}/handover-code',               [RentalHandoverController::class, 'renewCode'],      ['customer']);
+
+// Return: the customer chooses how, reads the check made afterwards, and answers a
+// damage claim (Vidmantha)
+$router->add('POST', '/customer/rentals/{id}/return-logistics',                   [RentalReturnController::class, 'choose'],         ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-code',                        [RentalReturnController::class, 'showCode'],       ['customer']);
+$router->add('POST', '/customer/rentals/{id}/return-code',                        [RentalReturnController::class, 'renewCode'],      ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-inspection',                  [RentalReturnController::class, 'showInspection'], ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/return-inspection/photos/{photoId}', [RentalReturnController::class, 'photo'],          ['customer']);
+$router->add('GET',  '/customer/rentals/{id}/damage-claim',                       [RentalReturnController::class, 'showClaim'],      ['customer']);
+$router->add('POST', '/customer/rentals/{id}/damage-claim/accept',                [RentalReturnController::class, 'acceptClaim'],    ['customer']);
+$router->add('POST', '/customer/rentals/{id}/damage-claim/dispute',               [RentalReturnController::class, 'disputeClaim'],   ['customer']);
+
+// Changing the dates of a running rental: extension and early return (Vidmantha)
+$router->add('GET',  '/customer/rentals/{id}/change-requests',                   [RentalChangeController::class, 'index'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests',                   [RentalChangeController::class, 'store'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests/quote',             [RentalChangeController::class, 'quote'],  ['customer']);
+$router->add('POST', '/customer/rentals/{id}/change-requests/{changeId}/cancel', [RentalChangeController::class, 'cancel'], ['customer']);
+
+// Reviews: rating the other party of finished work, and the ratings a user has
+// received (Vidmantha). Who may rate whom is in ReviewService.
+$router->add('GET',  '/reviews', [ReviewController::class, 'index'], ['customer', 'renting_party', 'freelance_worker', 'delivery_personnel']);
+$router->add('POST', '/reviews', [ReviewController::class, 'store'], ['customer', 'renting_party', 'freelance_worker', 'delivery_personnel']);
+
+// Payments: the PayHere checkout, and PayHere's own call that confirms it, which
+// is public because its signature is checked instead of a session (Peiris).
+$router->add('POST', '/payments/checkout',            [PaymentController::class, 'checkout'], ['customer']);
+$router->add('POST', PaymentController::NOTIFY_PATH,  [PaymentController::class, 'notify']);
+
+// Customer: payment history, and an invoice for whoever it was issued to (Vidmantha)
+$router->add('GET', '/customer/payments',           [PaymentController::class, 'index'],   ['customer']);
+$router->add('GET', '/customer/payments/{orderId}', [PaymentController::class, 'show'],    ['customer']);
+$router->add('GET', '/invoices/{id}',               [PaymentController::class, 'invoice'], ['customer', 'renting_party']);
+
+// Rentals: renting party side (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals',             [RentingPartyRentalController::class, 'index'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}',        [RentingPartyRentalController::class, 'show'],   ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/accept', [RentingPartyRentalController::class, 'accept'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/reject', [RentingPartyRentalController::class, 'reject'], ['renting_party']);
+
+// Changing the dates of a running rental: the renting party's answer (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals/{id}/change-requests',                    [RentingPartyRentalController::class, 'changes'],       ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/change-requests/{changeId}/approve', [RentingPartyRentalController::class, 'approveChange'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/change-requests/{changeId}/reject',  [RentingPartyRentalController::class, 'rejectChange'],  ['renting_party']);
+
+// Handover: the renting party records the condition check, and enters the
+// customer's code when they collect it themselves (Rangajeewa)
+$router->add('GET',  '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'showInspection'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'photo'],           ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/inspection',                  [RentingPartyHandoverController::class, 'storeInspection'], ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/handover',                    [RentingPartyHandoverController::class, 'handOver'],        ['renting_party']);
+
+// Return: the renting party enters the customer's return code when they bring it
+// back themselves, and inspects the equipment (Rangajeewa)
+$router->add('POST', '/renting-party/rentals/{id}/return',                             [RentingPartyHandoverController::class, 'takeBack'],              ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/return-inspection',                  [RentingPartyHandoverController::class, 'showReturnInspection'],  ['renting_party']);
+$router->add('GET',  '/renting-party/rentals/{id}/return-inspection/photos/{photoId}', [RentingPartyHandoverController::class, 'returnPhoto'],           ['renting_party']);
+$router->add('POST', '/renting-party/rentals/{id}/return-inspection',                  [RentingPartyHandoverController::class, 'storeReturnInspection'], ['renting_party']);
+
+// Admin: damage mediation. Compares both condition checks and divides the
+// deposit, which closes the rental (Peiris)
+$router->add('GET',  '/admin/damage-claims',                         [AdminDamageClaimController::class, 'index'],  ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}',                    [AdminDamageClaimController::class, 'show'],   ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}/before/{photoId}',   [AdminDamageClaimController::class, 'photoBefore'], ['admin']);
+$router->add('GET',  '/admin/damage-claims/{id}/after/{photoId}',    [AdminDamageClaimController::class, 'photoAfter'],  ['admin']);
+$router->add('POST', '/admin/damage-claims/{id}/settle',             [AdminDamageClaimController::class, 'settle'], ['admin']);
+
 // Wishlist (Vidmantha)
 $router->add('GET',    '/wishlist',               [WishlistController::class, 'index'],   ['customer']);
 $router->add('GET',    '/wishlist/ids',           [WishlistController::class, 'ids'],     ['customer']);
@@ -168,18 +257,17 @@ $router->add('GET',  '/freelancer/invoices/{id}',            [FreelanceWorkerMoc
 $router->add('GET',  '/freelancer/conversations',            [FreelanceWorkerMockController::class, 'conversations'],         ['freelance_worker']);
 $router->add('GET',  '/freelancer/messages',                 [FreelanceWorkerMockController::class, 'messages'],              ['freelance_worker']);
 $router->add('POST', '/freelancer/messages',                 [FreelanceWorkerMockController::class, 'sendMessage'],           ['freelance_worker']);
-$router->add('GET',  '/freelancer/notifications',            [FreelanceWorkerMockController::class, 'notifications'],         ['freelance_worker']);
-$router->add('POST', '/freelancer/notifications/read',       [FreelanceWorkerMockController::class, 'markNotificationsRead'], ['freelance_worker']);
 
-// Messaging, notifications and complaints for the roles whose tables do not
+// Notifications: every role's own feed, written by NotificationService::notify().
+$router->add('GET', '/notifications',        [NotificationController::class, 'index'],    ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
+$router->add('PUT', '/notifications/read',   [NotificationController::class, 'markRead'], ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
+$router->add('GET', '/notifications/counts', [NotificationController::class, 'counts'],   ['customer', 'renting_party', 'freelance_worker', 'maintenance_tech', 'delivery_personnel', 'area_manager', 'admin']);
+
+// Messaging and complaints for the roles whose tables do not
 // exist yet. The rows come from backend/fixtures/*.json through the normal
 // API, so these pages are written against real endpoints — see the controllers.
 // Paths are role-neutral (like /profile above) because the resources are
 // per-user: widening them to another role is adding a string to the array.
-$router->add('GET',  '/notifications',        [NotificationController::class, 'index'],     ['delivery_personnel', 'maintenance_tech']);
-$router->add('PUT',  '/notifications/read',   [NotificationController::class, 'markRead'],  ['delivery_personnel', 'maintenance_tech']);
-$router->add('GET',  '/notifications/counts', [NotificationController::class, 'counts'],    ['delivery_personnel', 'maintenance_tech']);
-
 $router->add('GET',  '/conversations',        [MessageController::class, 'indexConversations'], ['delivery_personnel', 'maintenance_tech']);
 $router->add('POST', '/conversations',        [MessageController::class, 'storeConversation'],  ['delivery_personnel', 'maintenance_tech']);
 $router->add('GET',  '/conversations/{id}',   [MessageController::class, 'showConversation'],   ['delivery_personnel', 'maintenance_tech']);
@@ -190,11 +278,10 @@ $router->add('GET',  '/messaging/contacts',   [MessageController::class, 'contac
 $router->add('GET',  '/complaints',           [ComplaintController::class, 'index'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
 $router->add('POST', '/complaints',           [ComplaintController::class, 'store'], ['freelance_worker', 'delivery_personnel', 'maintenance_tech']);
 
-// Delivery personnel: assigned deliveries, and the three profile fields the
-// delivery_personnel table has no columns for.
-$router->add('GET',  '/deliveries',              [DeliveryController::class, 'index'],         ['delivery_personnel']);
-$router->add('PUT',  '/deliveries/{id}/status',  [DeliveryController::class, 'updateStatus'],  ['delivery_personnel']);
-$router->add('GET',  '/profile-extras',          [DeliveryController::class, 'profileExtras'], ['delivery_personnel']);
+// Delivery personnel: the trips assigned to them, and the ones they have finished (Vidmantha)
+$router->add('GET',  '/delivery-personnel/deliveries',             [DeliveryController::class, 'index'],        ['delivery_personnel']);
+$router->add('GET',  '/delivery-personnel/deliveries/history',     [DeliveryController::class, 'history'],      ['delivery_personnel']);
+$router->add('POST', '/delivery-personnel/deliveries/{id}/status', [DeliveryController::class, 'updateStatus'], ['delivery_personnel']);
 
 // Maintenance technician: booked appointments.
 $router->add('GET',  '/appointments',             [AppointmentController::class, 'index'],        ['maintenance_tech']);

@@ -3,16 +3,71 @@
    Exposes window.EquipifyNotifications.init().
 
    Needs, in order: shared/api.js, session.js, script.js, list.js,
-   inbox-mock.js, inbox-badges.js. Used by <Role>/Notifications/ for every role
-   but the freelance worker, and behaves like that page: a feed filtered by
-   type and an "unread only" flag, paged, newest first, with "Mark read" on
-   each unread item and "Mark all read" for the lot. The type filter's options
-   and the icons come from the signed-in role (EquipifyInbox.notificationTypes),
-   and an item that points somewhere gets a "View" link.
+   inbox-badges.js. Used by <Role>/Notifications/ for every role: a feed
+   filtered by type and an "unread only" flag, paged, newest first, with "Mark
+   read" on each unread item and "Mark all read" for the lot. An item that
+   points somewhere gets a "View" link.
+
+   GET /notifications?type=&unread=1&page=
+   PUT /notifications/read  {notification_id} or {all: true}
    ========================================================================== */
 
 (function () {
   'use strict';
+
+  var COMPLAINT = { value: 'complaint', label: 'Complaints', icon: 'flag', tone: 'rejected' };
+  var PAYMENT = { value: 'payment', label: 'Payments', icon: 'payments', tone: 'completed' };
+  var ACCOUNT = { value: 'account', label: 'Account', icon: 'verified_user', tone: 'pending' };
+  var REVIEW = { value: 'review', label: 'Ratings', icon: 'star', tone: 'pending' };
+
+  // What each role is notified about: the filter options, the feed icon and its
+  // colour (a badge-status tone). `value` is the type passed to
+  // NotificationService::notify().
+  var TYPES = {
+    customer: [
+      { value: 'rental', label: 'Rentals', icon: 'construction', tone: 'active' },
+      PAYMENT,
+      { value: 'job', label: 'Jobs & bids', icon: 'work', tone: 'active' },
+      { value: 'delivery', label: 'Deliveries', icon: 'local_shipping', tone: 'active' },
+      REVIEW,
+      COMPLAINT
+    ],
+    renting_party: [
+      { value: 'rental', label: 'Rental requests', icon: 'receipt_long', tone: 'active' },
+      PAYMENT,
+      { value: 'maintenance', label: 'Maintenance', icon: 'build', tone: 'pending' },
+      ACCOUNT,
+      REVIEW,
+      COMPLAINT
+    ],
+    freelance_worker: [
+      { value: 'job', label: 'Jobs', icon: 'work', tone: 'active' },
+      { value: 'bid', label: 'Bids', icon: 'gavel', tone: 'pending' },
+      PAYMENT,
+      ACCOUNT,
+      REVIEW,
+      COMPLAINT
+    ],
+    maintenance_tech: [
+      { value: 'maintenance', label: 'Maintenance jobs', icon: 'build', tone: 'active' },
+      COMPLAINT
+    ],
+    delivery_personnel: [
+      { value: 'delivery', label: 'Deliveries', icon: 'local_shipping', tone: 'active' },
+      REVIEW,
+      COMPLAINT
+    ],
+    area_manager: [
+      { value: 'delivery', label: 'Delivery requests', icon: 'local_shipping', tone: 'active' },
+      { value: 'maintenance', label: 'Maintenance', icon: 'build', tone: 'pending' },
+      COMPLAINT
+    ],
+    admin: [
+      COMPLAINT,
+      { value: 'verification', label: 'Verifications', icon: 'fact_check', tone: 'pending' },
+      { value: 'system', label: 'System', icon: 'info', tone: 'draft' }
+    ]
+  };
 
   function element(tag, className, text) {
     var node = document.createElement(tag);
@@ -47,12 +102,11 @@
   }
 
   function init() {
-    var Inbox = window.EquipifyInbox;
     var types = {};
     var typeFilter = document.getElementById('typeFilter');
 
     // The filter lists this role's own notification types.
-    Inbox.notificationTypes().forEach(function (type) {
+    TYPES[document.body.getAttribute('data-require-auth')].forEach(function (type) {
       types[type.value] = type;
       var option = element('option', null, type.label);
       option.value = type.value;
@@ -60,7 +114,7 @@
     });
 
     var list = EquipifyList.create({
-      source: Inbox.notifications,
+      endpoint: '/notifications',
       container: document.getElementById('notificationFeed'),
       filters: {
         type: typeFilter,
@@ -95,9 +149,14 @@
       if (notification.link) {
         var view = element('a', 'btn-outline btn-sm', 'View');
         view.href = notification.link;
-        // Opening it counts as reading it.
-        view.addEventListener('click', function () {
-          if (!notification.is_read) Inbox.markRead({ notification_id: notification.notification_id });
+        // Opening it counts as reading it. In this tab, wait for that to be
+        // saved: leaving the page could cancel the request.
+        view.addEventListener('click', function (event) {
+          if (notification.is_read) return;
+          var saved = EquipifyApi.put('/notifications/read', { notification_id: notification.notification_id });
+          if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+          event.preventDefault();
+          saved.then(function () { window.location.href = view.href; });
         });
         actions.appendChild(view);
       }
@@ -120,7 +179,7 @@
     });
 
     function markRead(body, successMessage) {
-      Inbox.markRead(body).then(function (res) {
+      EquipifyApi.put('/notifications/read', body).then(function (res) {
         if (!res.ok) {
           toast(res.error);
           return;
