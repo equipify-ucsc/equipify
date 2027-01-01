@@ -409,10 +409,10 @@ th[aria-sort="descending"] .th-sort .icon {
   margin-top: var(--space-sm);
 }
 
-/* The complaints table has ten columns: give it room and let .table-wrap
+/* The complaints table has eleven columns: give it room and let .table-wrap
    scroll sideways rather than squeezing IDs and badges onto several lines. */
 #complaintsTable {
-  min-width: 1100px;
+  min-width: 1200px;
 }
 .table td:first-child,
 .table .badge-status,
@@ -424,4 +424,76 @@ th[aria-sort="descending"] .th-sort .icon {
    table instead of letting .table-wrap scroll it sideways. */
 .main-content {
   min-width: 0;
+}
+
+/* ---------- One complaint in full ---------- */
+.modal--case {
+  width: min(720px, 100%);
+  max-height: calc(100vh - 2 * var(--space-lg));
+  overflow-y: auto;
+}
+.case-section {
+  border-top: 1px solid var(--color-surface-variant);
+  padding-top: var(--space-md);
+  margin-top: var(--space-md);
+}
+.case-heading {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-navy);
+  margin-bottom: var(--space-sm);
+}
+.case-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-on-surface-variant);
+}
+.case-account .case-hint {
+  display: block;
+  margin-top: var(--space-xs);
+}
+.case-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-sm);
+}
+.case-row .field {
+  flex: 1 1 150px;
+}
+.case-row .case-grow {
+  flex: 3 1 240px;
+}
+.case-section .modal-actions,
+.case-account + .case-row {
+  margin-top: var(--space-md);
+}
+/* Typed by people: keep their line breaks, and let long words wrap. */
+.case-text,
+.case-account {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.case-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+}
+.case-list li + li {
+  margin-top: var(--space-sm);
+}
+.case-error {
+  color: var(--color-rejected-fg);
+  font-size: 13px;
+  margin-top: var(--space-md);
+}
+.modal--case [hidden] {
+  display: none;
+}
+#caseEvidence a {
+  color: var(--color-teal);
+  font-weight: 600;
+  text-decoration: underline;
 }

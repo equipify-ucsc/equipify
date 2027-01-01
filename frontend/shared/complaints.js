@@ -1,7 +1,7 @@
 /* ==========================================================================
    Equipify — The complaint form + "My complaints" list, for every role
    Adds EquipifyComplaints.initPage() (needs shared/list.js and
-   shared/complaints-mock.js first).
+   shared/complaints-api.js first).
 
    There is exactly one complaint form on the platform, and it is built here.
    Every role's Complaints page (Customer, Renting Party, Freelance Worker,
@@ -37,6 +37,16 @@
     delivery_personnel: 'Driver name'
   };
 
+  // The references this role sees on its own pages.
+  var REFERENCE_HINTS = {
+    customer: 'e.g. RQ-000042, DL-000012 or JOB-15',
+    renting_party: 'e.g. RQ-000042 or DL-000012',
+    freelance_worker: 'e.g. JOB-15',
+    delivery_personnel: 'e.g. DL-000012'
+  };
+
+  var MAX_EVIDENCE_BYTES = 5 * 1024 * 1024;
+
   // ---------- small DOM helpers ----------
   function el(tag, className, text) {
     var node = document.createElement(tag);
@@ -63,7 +73,7 @@
   }
 
   function formatDate(value) {
-    var parsed = new Date(value);
+    var parsed = new Date(String(value).replace(' ', 'T'));
     if (isNaN(parsed.getTime())) return '';
     return parsed.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
@@ -81,11 +91,19 @@
     toast.timer = setTimeout(function () { node.classList.remove('is-visible'); }, 2600);
   }
 
-  /** The signed-in user's name as the shell shows it, once session.js has filled it. */
-  function complainantName() {
-    var node = document.querySelector('[data-display-name]') || document.querySelector('[data-user-name]');
-    var name = node ? node.textContent.trim() : '';
-    return name && name !== 'Loading…' ? name : '';
+  /** The chosen file as the API takes it, or null when none is chosen. Rejects when it cannot be read. */
+  function readEvidence(input) {
+    var file = input.files[0];
+    if (!file) return Promise.resolve(null);
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var result = String(reader.result);
+        resolve({ name: file.name, data: result.slice(result.indexOf(',') + 1) });
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
   }
 
   // ---------- the form ----------
@@ -104,6 +122,8 @@
     if (opts.maxLength) input.maxLength = opts.maxLength;
     if (opts.required) input.required = true;
     if (opts.placeholder) input.placeholder = opts.placeholder;
+    if (opts.type) input.type = opts.type;
+    if (opts.accept) input.accept = opts.accept;
     if (opts.tag === 'textarea') input.rows = 5;
     wrap.appendChild(input);
 
@@ -118,7 +138,7 @@
     return { wrap: wrap, input: input, error: error };
   }
 
-  function buildForm(mount) {
+  function buildForm(mount, role) {
     var backdrop = el('div', 'modal-backdrop');
     backdrop.id = 'complaintModal';
 
@@ -158,12 +178,17 @@
       against_role: field({ id: 'complaintAgainstRole', name: 'against_role', label: 'Complaint against', tag: 'select', required: true }),
       against_name: field({ id: 'complaintAgainstName', name: 'against_name', label: 'Name', maxLength: 150, required: true }),
       category: field({ id: 'complaintCategory', name: 'category', label: 'Category', tag: 'select', required: true }),
-      reference: field({ id: 'complaintReference', name: 'reference', label: 'Related reference (optional)', maxLength: 30, placeholder: 'e.g. RR-1011, DL-320 or JOB-3112' }),
+      reference: field({ id: 'complaintReference', name: 'reference', label: 'Related reference (optional)', maxLength: 30, placeholder: REFERENCE_HINTS[role] }),
       subject: field({ id: 'complaintSubject', name: 'subject', label: 'Subject', maxLength: 150, required: true, full: true, placeholder: 'A short summary' }),
       details: field({
         id: 'complaintDetails', name: 'details', label: 'What happened?', tag: 'textarea', maxLength: 2000,
         required: true, full: true, placeholder: 'Dates, the site, who you dealt with, and what went wrong.',
         hint: 'An admin reads every complaint. You can follow its status on this page.'
+      }),
+      evidence: field({
+        id: 'complaintEvidence', name: 'evidence', label: 'Evidence (optional)', type: 'file', full: true,
+        accept: 'application/pdf,image/jpeg,image/png,image/webp',
+        hint: 'One photo or PDF, up to 5 MB. Only you and the admins can open it.'
       })
     };
     Object.keys(fields).forEach(function (key) { grid.appendChild(fields[key].wrap); });
@@ -194,7 +219,7 @@
     var mount = document.getElementById('complaintFormMount');
     if (!againstRoles || !mount) return;
 
-    var ui = buildForm(mount);
+    var ui = buildForm(mount, role);
     var f = ui.fields;
 
     // "Complaint against": this role's allowed parties.
@@ -284,7 +309,7 @@
     }
 
     var list = EquipifyList.create({
-      source: function (params) { return C.mine(role, params); },
+      endpoint: '/complaints',
       container: document.querySelector('#complaintTable tbody'),
       searchInput: document.getElementById('complaintSearch'),
       filters: { status: statusFilter, category: categoryFilter },
@@ -307,6 +332,13 @@
       var subject = el('td');
       subject.appendChild(document.createTextNode(c.subject));
       subject.appendChild(el('div', 'cell-muted', c.details));
+      if (c.has_evidence) {
+        var evidence = el('a', 'complaint-evidence', 'View evidence');
+        evidence.href = EquipifyApi.url('/complaints/' + c.complaint_id + '/evidence');
+        evidence.target = '_blank';
+        evidence.rel = 'noopener';
+        subject.appendChild(evidence);
+      }
       tr.appendChild(subject);
 
       var against = el('td');
@@ -319,11 +351,11 @@
       tr.appendChild(el('td', 'cell-muted', formatDate(c.submitted_at)));
 
       var status = el('td');
-      var s = C.STATUSES[c.status] || { tone: 'draft', label: c.status };
+      var s = C.STATUSES[c.status];
       status.appendChild(badge(s.tone, s.label));
       tr.appendChild(status);
 
-      tr.appendChild(el('td', 'cell-muted', c.resolution || 'Last updated ' + formatDate(c.updated_at)));
+      tr.appendChild(el('td', 'cell-muted', c.resolution || s.news));
       return tr;
     }
 
@@ -332,15 +364,26 @@
       event.preventDefault();
       clearErrors();
 
+      var file = f.evidence.input.files[0];
+      if (file && file.size > MAX_EVIDENCE_BYTES) {
+        showErrors({ error: 'Please fix the highlighted fields.', fields: { evidence: 'Evidence must be at most 5 MB.' } });
+        return;
+      }
+
       ui.submitBtn.disabled = true;
-      C.submit(role, {
-        against_role: f.against_role.input.value,
-        against_name: f.against_name.input.value,
-        category: f.category.input.value,
-        reference: f.reference.input.value,
-        subject: f.subject.input.value,
-        details: f.details.input.value
-      }, complainantName()).then(function (res) {
+      readEvidence(f.evidence.input).then(function (evidence) {
+        return EquipifyApi.post('/complaints', {
+          against_role: f.against_role.input.value,
+          against_name: f.against_name.input.value,
+          category: f.category.input.value,
+          reference: f.reference.input.value,
+          subject: f.subject.input.value,
+          details: f.details.input.value,
+          evidence: evidence
+        });
+      }, function () {
+        return { ok: false, error: 'Please fix the highlighted fields.', fields: { evidence: 'Could not read that file.' } };
+      }).then(function (res) {
         ui.submitBtn.disabled = false;
         if (!res.ok) {
           showErrors(res);

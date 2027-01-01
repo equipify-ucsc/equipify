@@ -27,6 +27,7 @@ require_once __DIR__ . '/../controllers/PayoutMethodController.php';
 require_once __DIR__ . '/../controllers/NotificationController.php';
 require_once __DIR__ . '/../controllers/MessageController.php';
 require_once __DIR__ . '/../controllers/ComplaintController.php';
+require_once __DIR__ . '/../controllers/AdminComplaintController.php';
 require_once __DIR__ . '/../controllers/DeliveryController.php';
 require_once __DIR__ . '/../controllers/AppointmentController.php';
 require_once __DIR__ . '/../controllers/ProfileController.php';

@@ -12,7 +12,7 @@
 --
 --     "/c/xampp/mysql/bin/mysql.exe" -u root equipify < schema/dump/demo_full.sql
 --
--- It needs every migration up to 063_drop_equipment_on_rent_status.sql applied.
+-- It needs every migration up to 064_add_evidence_to_complaints.sql applied.
 --
 -- Every account below uses the same password: Demo2026
 --
@@ -28,7 +28,7 @@
 -- listings the demo renting party owns and every rental that involves either,
 -- before creating them again. No other account is read or written. The deletes
 -- run in foreign-key order, because several FKs are ON DELETE RESTRICT:
--- ledger entries and invoices before their payment, reviews before their work,
+-- complaints before the work they are about, ledger entries and invoices before their payment, reviews before their work,
 -- payments before their change request, damage claims, agreements, deliveries, condition checks and codes before their rental, rentals
 -- before their listing and customer, listings before their owner, staff and
 -- vehicles before the area manager who registered them, the area manager before
@@ -43,6 +43,17 @@ SET NAMES utf8mb4;
 
 SET @old_rp = (SELECT user_id FROM users WHERE email = 'demo.rentingparty@equipify.test');
 SET @old_cust = (SELECT user_id FROM users WHERE email = 'demo.customer@equipify.test');
+
+-- Complaints they filed or are named in, with their history (ON DELETE CASCADE).
+-- One between two other people stays, without what the demo admin did to it.
+DELETE c FROM complaints c
+  JOIN users u ON u.user_id IN (c.complainant_id, c.against_user_id)
+ WHERE u.email LIKE 'demo.%@equipify.test';
+DELETE a FROM complaint_actions a
+  JOIN users u ON u.user_id = a.actor_id
+ WHERE u.email = 'demo.admin@equipify.test';
+UPDATE complaints SET handled_by = NULL
+ WHERE handled_by = (SELECT user_id FROM users WHERE email = 'demo.admin@equipify.test');
 
 -- Everything they paid or earned: ledger entries and invoices point at their payment.
 DELETE l FROM deposit_ledger l
@@ -451,3 +462,34 @@ UPDATE customers
        freelancer_avg_rating = 4.00, freelancer_rating_count = 1,
        delivery_avg_rating = 5.00, delivery_rating_count = 1
  WHERE user_id = @cust;
+
+-- ----------------------------------------------------------------------
+-- 11. Complaints: one nobody has looked at, one under review, one resolved.
+
+SET @returned = (SELECT MAX(rental_id) FROM rentals WHERE customer_id = @cust AND status = 'returned');
+INSERT INTO complaints (complainant_id, against_role, against_name, against_user_id, category, related_ref, rental_id,
+                        job_id, subject, details, priority, severity, status, handled_by, resolution, closed_at, created_at)
+SELECT @cust, 'renting_party', business_name, @rp, 'payment', CONCAT('RQ-', LPAD(@returned, 6, '0')), @returned,
+       NULL, 'Charged for a scratch that was already there',
+       'The claim is about a scratch on the left panel. It is in the photos from before the handover.',
+       'medium', NULL, 'submitted', NULL, NULL, NULL, NOW() - INTERVAL 5 HOUR
+  FROM renting_parties WHERE user_id = @rp;
+INSERT INTO complaints (complainant_id, against_role, against_name, against_user_id, category, related_ref,
+                        job_id, subject, details, priority, severity, status, handled_by, resolution, closed_at, created_at) VALUES
+    (@fw, 'customer', 'Perera Builders (Pvt) Ltd', @cust, 'payment', CONCAT('JOB-', @job), @job, 'Extra hours not paid',
+     'The trench took three hours longer than agreed because the ground was not cleared.',
+     'high', 'medium', 'under_review', @admin, NULL, NULL, NOW() - INTERVAL 2 DAY),
+    (@dp, 'customer', 'Perera Builders (Pvt) Ltd', @cust, 'unsafe_conditions', NULL, NULL, 'No firm ground to unload on',
+     'The truck nearly tipped at the gate. There was nobody to guide me in.',
+     'high', 'high', 'resolved', @admin, 'The customer has put down a gravel pad and will have somebody at the gate.',
+     NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 6 DAY);
+UPDATE complaints SET complaint_ref = CONCAT('CP-', LPAD(complaint_id, 6, '0')) WHERE complaint_ref IS NULL;
+
+INSERT INTO complaint_actions (complaint_id, actor_id, action_type, created_at)
+SELECT complaint_id, complainant_id, 'submitted', created_at FROM complaints WHERE complainant_id IN (@cust, @fw, @dp);
+INSERT INTO complaint_actions (complaint_id, actor_id, action_type, from_status, to_status, created_at)
+SELECT complaint_id, @admin, 'status_changed', 'submitted', 'under_review', created_at + INTERVAL 4 HOUR
+  FROM complaints WHERE complainant_id IN (@fw, @dp);
+INSERT INTO complaint_actions (complaint_id, actor_id, action_type, from_status, to_status, note, created_at)
+SELECT complaint_id, @admin, 'status_changed', 'under_review', 'resolved', resolution, closed_at
+  FROM complaints WHERE complainant_id = @dp;

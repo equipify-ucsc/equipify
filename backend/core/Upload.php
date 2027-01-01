@@ -106,6 +106,29 @@ final class Upload
         exit;
     }
 
+    /**
+     * sendImage() for a file that may also be a PDF.
+     *
+     * @param string $name what the browser calls it when it is saved, without extension
+     */
+    public static function sendDocument(?string $path, string $name): void
+    {
+        $ext  = $path === null ? '' : strtolower((string) pathinfo($path, PATHINFO_EXTENSION));
+        $type = array_search($ext, self::DOCUMENTS, true);
+        $full = __DIR__ . '/../storage/' . $path;
+        if ($type === false || !self::isStoredPath((string) $path) || !is_file($full)) {
+            Response::error('File not found.', 404);
+        }
+
+        header('Content-Type: ' . $type);
+        header('Content-Length: ' . (string) filesize($full));
+        header('Content-Disposition: inline; filename="' . $name . '.' . $ext . '"');
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        readfile($full);
+        exit;
+    }
+
     /** Removes a stored file (used to clean up when the database write fails, or on replacement). */
     public static function discard(string $path): void
     {

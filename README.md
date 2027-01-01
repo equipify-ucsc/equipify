@@ -185,8 +185,8 @@ The database is built step by step from numbered migration files in `schema/`, n
 
 - **Run in order:** run `000_create_database.sql` once, then every later file in numeric order with the `equipify` database selected.
 - **Append-only:** never edit a migration once it is committed. To change the schema, add a new file with the next number (e.g. an `ALTER TABLE`). Claim the number in the team chat first.
-- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads. `063_drop_equipment_on_rent_status.sql` makes listings that were marked On Rent by hand bookable again.
-- **Current:** `001`–`063`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
+- **After every pull**, run the migrations you do not have yet. The code expects them: without `058_create_login_attempts.sql`, for example, nobody can log in, and without `061_add_payment_to_rental_change_requests.sql` and `062_add_delivery_ratings.sql` no rental and no profile loads. `063_drop_equipment_on_rent_status.sql` makes listings that were marked On Rent by hand bookable again. Without `064_add_evidence_to_complaints.sql` no complaint can be filed.
+- **Current:** `001`–`064`. `041`–`059` add areas and their districts, deliveries, complaints, notifications, fees and settings, payments, invoices, the deposit ledger, messaging, the audit log and login attempts.
 - **Conventions:** InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, plural snake_case table names, `BIGINT UNSIGNED` ids, and named constraints (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<col>`, `idx_<table>_<col>`, `chk_<table>_<rule>`).
 
 MySQL CLI, from the `schema/` folder:
@@ -325,6 +325,19 @@ rental, a completed job, a delivered trip. The button is on the card of the rent
 job or delivery (for a delivery person, in their Delivery History). Every rating updates the average on the other person's profile.
 See [the contract](docs/rental-api-contract.md), B.8.
 
+### Complaints
+
+Every role except area managers and admins can file a complaint on its Complaints page,
+with one photo or PDF as evidence. A reference such as `RQ-000042`, `DL-000012` or
+`JOB-15` must be the user's own work. It links the complaint to that work and, when it
+shows who was on the other side, to their account.
+
+Admins are told about each new complaint and work on it from Complaints & Users: they set
+a priority and severity, mark it under review, escalate, resolve or dismiss it, and can
+suspend or ban the account it was matched to. The complainant is told about every change
+of status, and reads the note when it is resolved or dismissed. `ComplaintService` holds
+who may complain about whom and which status can follow which.
+
 ### Demo data
 
 `schema/dump/` holds optional demo data — sample rows for trying the pages out, not part of the numbered build. Run these by hand after the migrations, and skip them entirely on a clean deployment:
@@ -346,7 +359,7 @@ mysql -u root -p equipify < dump/jobs_and_bids.sql
 | Renting party (verified, with 4 listings) | `demo.rentingparty@equipify.test` |
 | Freelance worker (verified) | `demo.freelancer@equipify.test` |
 
-The demo customer also has two saved listings, a completed job and eight rentals: four requests (waiting, rejected, cancelled and expired), one that is due back today, one with five days to go (to try an extension), one returned with a damage claim to answer, and one completed. Three people have rated them, and they have not rated anybody yet. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to.
+The demo customer also has two saved listings, a completed job and eight rentals: four requests (waiting, rejected, cancelled and expired), one that is due back today, one with five days to go (to try an extension), one returned with a damage claim to answer, and one completed. Three people have rated them, and they have not rated anybody yet. To try the agreement, accept the waiting request as the renting party (Rental Requests), then sign it and pay as the customer (Rental History → Payment Due). The demo area manager has two vehicles and the delivery person to assign it to. There are three complaints: one waiting for an admin, one under review and one resolved.
 
 Running it again deletes these accounts and their rentals and creates them afresh. It touches no other account.
 

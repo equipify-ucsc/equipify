@@ -414,3 +414,13 @@ select.input-standard {
     justify-content: center;
   }
 }
+
+/* ---------- Complaints list ---------- */
+#complaintTable td:first-child {
+  white-space: nowrap;
+}
+.complaint-evidence {
+  color: var(--color-teal);
+  font-weight: 600;
+  text-decoration: underline;
+}

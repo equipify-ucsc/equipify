@@ -1,18 +1,17 @@
 /* ==========================================================================
    Equipify — complaints data over the API (vanilla JS, needs shared/api.js)
+   Exposes window.EquipifyComplaints (complaints.js adds initPage to it).
 
-   The API-backed twin of shared/complaints-mock.js: same
-   window.EquipifyComplaints surface and the same
-   {ok, status, data, error, fields} results, so shared/complaints.js renders
-   the page against either without knowing which is loaded. A page chooses by
-   swapping one <script> tag.
+   Used by every role's Complaints page and by the admin's Complaints & Users
+   page, which draw from the same labels and choices.
 
-   Loaded by the Freelance Worker, Delivery Personnel and Technician Complaints
-   pages. The other roles still load complaints-mock.js, which is why the
-   tables below are copied rather than shared — when those roles move across,
-   the mock goes and this becomes the only copy. The server enforces the same
-   RULES and CATEGORIES; these exist so the form can be built before the first
-   request comes back.
+   RULES and CATEGORIES are who each role may complain about and which
+   categories fit which party. They are only here so the form can offer the
+   right choices: the server enforces the same tables (ComplaintService.php).
+
+     GET  /complaints?q=&status=&category=&page=
+     POST /complaints  {against_role, against_name, category, reference,
+                        subject, details, evidence: {name, data} | null}
    ========================================================================== */
 
 (function () {
@@ -49,12 +48,13 @@
     { value: 'other', label: 'Other', appliesTo: ALL }
   ];
 
-  /** tone = a .badge-status modifier. */
+  /** tone = a .badge-status modifier; news = what the complainant reads until there is an outcome. */
   var STATUSES = {
-    submitted: { label: 'Submitted', tone: 'pending' },
-    under_review: { label: 'Under review', tone: 'completed' },
-    resolved: { label: 'Resolved', tone: 'active' },
-    dismissed: { label: 'Dismissed', tone: 'draft' }
+    submitted: { label: 'Submitted', tone: 'pending', news: 'Waiting for an admin' },
+    under_review: { label: 'Under review', tone: 'completed', news: 'An admin is looking into it' },
+    escalated: { label: 'Escalated', tone: 'rejected', news: 'Waiting for a senior decision' },
+    resolved: { label: 'Resolved', tone: 'active', news: '' },
+    dismissed: { label: 'Dismissed', tone: 'draft', news: '' }
   };
 
   var PRIORITIES = {
@@ -63,57 +63,20 @@
     high: { label: 'High', tone: 'rejected' }
   };
 
+  var SEVERITIES = {
+    low: { label: 'Low', tone: 'completed' },
+    medium: { label: 'Medium', tone: 'pending' },
+    high: { label: 'High', tone: 'rejected' },
+    critical: { label: 'Critical', tone: 'rejected' }
+  };
+
   function categoriesFor(againstRole) {
     return CATEGORIES.filter(function (c) { return c.appliesTo.indexOf(againstRole) !== -1; });
   }
 
   function categoryLabel(value) {
-    var found = null;
-    CATEGORIES.forEach(function (c) { if (c.value === value) found = c; });
+    var found = CATEGORIES.filter(function (c) { return c.value === value; })[0];
     return found ? found.label : value;
-  }
-
-  /**
-   * The signed-in user's own complaints. `role` is accepted so the signature
-   * matches the mock, but it is ignored: the server takes the role from the
-   * session, which is the only trustworthy source.
-   */
-  function mine(role, params) {
-    return EquipifyApi.query('/complaints', params || {});
-  }
-
-  /**
-   * The platform-wide list. Only an admin may see it, and the admin pages
-   * still read complaints-mock.js, so nothing calls this yet — it exists so
-   * the surface matches the mock exactly.
-   */
-  function adminList(params) {
-    return Promise.resolve({
-      ok: false,
-      status: 403,
-      data: null,
-      error: 'The platform-wide complaint list is not available here.',
-      fields: {}
-    });
-  }
-
-  /** `complainantName` is accepted for signature parity; the server uses the session. */
-  function submit(role, body, complainantName) {
-    return EquipifyApi.post('/complaints', body || {});
-  }
-
-  /**
-   * Changing a complaint's status or priority is an admin action, and those
-   * pages still use the mock. Kept so the surface matches.
-   */
-  function update(reference, changes) {
-    return Promise.resolve({
-      ok: false,
-      status: 403,
-      data: null,
-      error: 'Only an admin can update a complaint.',
-      fields: {}
-    });
   }
 
   window.EquipifyComplaints = {
@@ -122,11 +85,8 @@
     CATEGORIES: CATEGORIES,
     STATUSES: STATUSES,
     PRIORITIES: PRIORITIES,
+    SEVERITIES: SEVERITIES,
     categoriesFor: categoriesFor,
-    categoryLabel: categoryLabel,
-    mine: mine,
-    adminList: adminList,
-    submit: submit,
-    update: update
+    categoryLabel: categoryLabel
   };
 })();
