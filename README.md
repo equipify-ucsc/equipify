@@ -351,6 +351,14 @@ suspend or ban the account it was matched to. The complainant is told about ever
 of status, and reads the note when it is resolved or dismissed. `ComplaintService` holds
 who may complain about whom and which status can follow which.
 
+### Dashboards
+
+The admin and area manager dashboards read `DashboardModel`: the top half is how things
+are now, the rest follows the chosen period. Equipify's income is the commission and the
+delivery fees of payments that were used ([pricing-rules.md](docs/pricing-rules.md)):
+deposits, charge-backs and money that arrived too late do not count. Charts are drawn by
+`frontend/shared/charts.js`.
+
 ### Demo data
 
 `schema/dump/` holds optional demo data — sample rows for trying the pages out, not part of the numbered build. Run these by hand after the migrations, and skip them entirely on a clean deployment:

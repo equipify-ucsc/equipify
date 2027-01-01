@@ -278,6 +278,10 @@ $router->add('PUT',  '/admin/complaints/{id}/assessment', [AdminComplaintControl
 $router->add('POST', '/admin/complaints/{id}/status',     [AdminComplaintController::class, 'updateStatus'], ['admin']);
 $router->add('POST', '/admin/complaints/{id}/account',    [AdminComplaintController::class, 'actOnAccount'], ['admin']);
 
+// The dashboards of the admin and the area manager (Dishanthan)
+$router->add('GET', '/admin/dashboard',        [DashboardController::class, 'admin'], ['admin']);
+$router->add('GET', '/area-manager/dashboard', [DashboardController::class, 'area'],  ['area_manager']);
+
 // Messaging for the roles whose tables do not
 // exist yet. The rows come from backend/fixtures/*.json through the normal
 // API, so these pages are written against real endpoints — see the controllers.
